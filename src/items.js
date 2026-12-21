@@ -53,25 +53,9 @@ export function fuseModel() {
   return grp;
 }
 
-// 배터리 (큰 D 전지): 검은 몸통 + 구리색 띠 + 양극 꼭지
-export function batteryModel() {
-  const grp = new THREE.Group();
-  const body = mat('batBody', { color: 0x1a1a1c, roughness: 0.35, metalness: 0.3 });
-  const copper = mat('batCopper', { color: 0xb5713a, roughness: 0.35, metalness: 0.7 });
-  const steel = mat('batSteel', { color: 0x9a9ca0, roughness: 0.3, metalness: 0.8 });
-  grp.add(
-    piece(cylZ(0.017, 0.017, 0.042), body, 0, 0, -0.01, 1),
-    piece(cylZ(0.0172, 0.0172, 0.02), copper, 0, 0, 0.021, 2),
-    piece(cylZ(0.0165, 0.0165, 0.004), steel, 0, 0, -0.033, 3),
-    piece(cylZ(0.006, 0.006, 0.005), steel, 0, 0, 0.0335, 3),
-  );
-  return grp;
-}
-
 export const ITEMS = {
   flashlight: { label: '손전등', model: flashlightModel, icon: 'flashlight' },
   fuse: { label: '퓨즈', model: fuseModel, icon: 'fuse' },
-  battery: { label: '배터리', model: batteryModel, icon: 'battery' },
 };
 
 // 바닥·책상 위에 놓인 주울 물건. 교실 안 interactables에 넣는다.

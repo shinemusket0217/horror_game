@@ -504,11 +504,10 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
   slab(0.15, 1.05, 0, 1.0, -3.72, -3.17, M.wood, { collide: true, tile: 1 });                  // 교탁
   slab(0.1, 1.1, 1.0, 1.04, -3.76, -3.13, M.wood, { tile: 1 });
 
-  // ── 처음 방에서 찾을 물건: 교탁 위 손전등, 충전함 앞 바닥에 떨어진 퓨즈 (E키로 줍는다). 배터리는 책상 배치 뒤에 ──
+  // ── 처음 방에서 찾을 물건: 교탁 위 손전등 (E키로 줍는다). 퓨즈는 책상 배치 뒤에 ──
   if (story) {
     const inRoom = (x, z) => x > -HX && x < HX && z > -HZ && z < HZ;
     interactables.push(placePickup(scene, 'flashlight', new THREE.Vector3(0.62, 1.04 + 0.026, -3.42), 0.9, inRoom));
-    interactables.push(placePickup(scene, 'fuse', new THREE.Vector3(-3.55, 0.018, -3.82), 0.7, inRoom));
   }
 
   // ── 뒷벽: 긴 게시판, 거울, 높은 책상 ──
@@ -765,13 +764,13 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
     seat: { x: wc.x + wf[0] * 0.05, z: wc.z + wf[1] * 0.05, yaw: wc.ry },
   };
 
-  // 배터리: 창가 쪽 맨 뒷자리 책상 두 개 중 의자가 올라가 있지 않은 책상 위
+  // 퓨즈: 창가 쪽 맨 뒷자리 책상 두 개 중 의자가 올라가 있지 않은 책상 위
   if (story) {
     const last = rowZs.length - 1;
     const bd = desks.find((d) => d.kind === 'desk' && d.r === last && (d.key === `${last},0` || d.key === `${last},1`) && d.chair !== 'on');
     if (bd) {
       const [ox, oz] = rot2(0.12, -0.06, bd.ry);
-      interactables.push(placePickup(scene, 'battery', new THREE.Vector3(bd.x + ox, DESK_TOP + 0.017, bd.z + oz), bd.ry + 1.2,
+      interactables.push(placePickup(scene, 'fuse', new THREE.Vector3(bd.x + ox, DESK_TOP + 0.018, bd.z + oz), bd.ry + 1.2,
         (x, z) => x > -HX && x < HX && z > -HZ && z < HZ));
     }
   }

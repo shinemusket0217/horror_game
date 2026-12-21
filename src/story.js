@@ -118,9 +118,6 @@ export class Objective {
 
 // ── 퀵바: 주운 물건이 순서대로 1, 2, … 칸에 들어간다. 숫자키로 꺼내고 같은 키로 넣는다 ──
 const ICONS = {
-  battery: `<svg viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round">
-    <rect x="7" y="16" width="30" height="16" rx="2"/><path d="M37 21 H41 V27 H37"/><path d="M27 16 V32" stroke-width="1.6"/>
-    <path d="M13 24 H19 M16 21 V27" stroke-width="1.8"/></g></svg>`,
   flashlight: `<svg viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round">
     <rect x="6" y="19" width="22" height="10" rx="2"/><path d="M28 19 L36 14 V34 L28 29 Z"/><path d="M36 14 H40 V34 H36"/>
     <path d="M14 19 v-3 h5 v3" /></g></svg>`,

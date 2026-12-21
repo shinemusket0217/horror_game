@@ -135,8 +135,6 @@ held.flashlight.updateMatrixWorld(true);
 flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)));
 held.fuse.position.set(0.2, -0.15, -0.42);
 held.fuse.rotation.set(0.25, -1.25, 0.15);
-held.battery.position.set(0.19, -0.15, -0.4);
-held.battery.rotation.set(0.3, -1.1, 0.2);
 let shownItem = null;    // 지금 손에 보이는 물건
 let handLift = 0;        // 0 = 화면 아래로 내림, 1 = 들어 올림
 function updateHand(dt, want) {
