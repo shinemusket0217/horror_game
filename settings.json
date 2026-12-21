@@ -1,6 +1,7 @@
 {
   "exposure": 0.5,
   "ambient": 0.04,
+  "moon": 1.2,
   "flashIntensity": 45,
   "flashAngle": 26,
   "flashSoftness": 0.55,

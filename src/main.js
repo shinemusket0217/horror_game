@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { buildLevel } from './level.js';
-import { CorridorLamps } from './lamps.js';
+import { buildClassroom, SPAWN } from './classroom.js';
+import { CeilingLamps } from './lamps.js';
 import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
@@ -24,11 +24,24 @@ scene.fog = new THREE.Fog(0x000000, 2, 14);
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
 scene.add(camera);
 
-const { colliders } = buildLevel(scene);
+const room = buildClassroom(scene);
 
 // ── 주변광: 완전한 검정이 아니라 '겨우 형체만' 보이는 정도 ──
 const ambient = new THREE.HemisphereLight(0x8a96a8, 0x1c1610, 0.04);
 scene.add(ambient);
+
+// ── 달빛: 창가 쪽 바깥 높은 곳에서 비스듬히 들어와 창틀·안전봉·의자 그림자를 바닥에 드리운다 ──
+const moon = new THREE.DirectionalLight(0x9fb6e0, 1.2);
+moon.position.set(-14, 9, -4);
+moon.target.position.set(0, 0, 0);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
+moon.shadow.bias = -0.0004;
+moon.shadow.normalBias = 0.03;
+moon.shadow.radius = 3;
+moon.shadow.camera.updateProjectionMatrix();
+scene.add(moon, moon.target);
 
 // ── 손전등 ──
 // 카메라를 그대로 따라가지 않고 손에 든 것처럼 약간 늦게 따라온다.
@@ -56,11 +69,13 @@ function updateFlashRig(dt) {
   flashRig.quaternion.slerp(camera.quaternion, k);
 }
 
-// ── 복도 등 ──
-const lamps = new CorridorLamps(scene, { onSwitch: (s) => lampSound(s === 'on') });
+// ── 교실 천장 등 ──
+const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on') });
 
 // ── 플레이어 ──
-const player = new Player(camera, renderer.domElement, colliders);
+const player = new Player(camera, renderer.domElement, room.colliders);
+player.pos.set(SPAWN.x, 0, SPAWN.z);
+player.yaw = SPAWN.yaw;
 player.update(0);
 flashRig.position.copy(camera.position);
 flashRig.quaternion.copy(camera.quaternion);
@@ -73,7 +88,7 @@ let settings = { ...DEFAULTS };
 function apply(s) {
   settings = s;
   renderer.toneMappingExposure = s.exposure;
-  ambient.intensity = s.ambient;
+  moon.intensity = s.moon;
   flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
   flash.penumbra = s.flashSoftness;
   flash.intensity = flashOn ? s.flashIntensity : 0;
@@ -147,7 +162,7 @@ function updateStatus() {
   const ls = lamps.state;
   statusEl.innerHTML =
     `손전등   ${on(flashOn)}\n` +
-    `복도 등  <span class="${ls === 'OFF' ? 'off' : 'on'}">${ls}</span>\n` +
+    `교실 등  <span class="${ls === 'OFF' ? 'off' : 'on'}">${ls}</span>\n` +
     `깜빡임   ${on(lamps.flicker)}\n` +
     `이동     ${player.running ? '달리기' : player.speed > 0.2 ? '걷기' : '정지'}`;
 }
@@ -174,7 +189,7 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'Digit1':
     case 'Numpad1':
-      toast(lamps.toggleSequence() ? '복도 등 켜는 중' : '복도 등 끔');
+      toast(lamps.toggleSequence() ? '교실 등 켜는 중' : '교실 등 끔');
       break;
     case 'Digit2':
     case 'Numpad2':
@@ -223,6 +238,9 @@ function frame(timestamp) {
   player.update(dt);
   updateFlashRig(dt);
   lamps.update(dt);
+  room.update(dt);
+  // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
+  ambient.intensity = settings.ambient + lamps.bounce * 0.7;
   post.render(scene, camera, elapsed);
   updateFps(dt);
   statusTimer += dt;

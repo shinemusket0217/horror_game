@@ -3,6 +3,7 @@
 export const SLIDERS = [
   { key: 'exposure',        label: '전체 밝기',      min: 0.2, max: 3,   step: 0.05, unit: '' },
   { key: 'ambient',         label: '주변광',         min: 0,   max: 0.6, step: 0.005, unit: '' },
+  { key: 'moon',            label: '창밖 달빛',      min: 0,   max: 2,   step: 0.01, unit: '' },
   { key: 'flashIntensity',  label: '손전등 밝기',    min: 0,   max: 150, step: 1,    unit: '' },
   { key: 'flashAngle',      label: '손전등 각도',    min: 8,   max: 60,  step: 1,    unit: '°' },
   { key: 'flashSoftness',   label: '손전등 가장자리', min: 0,   max: 1,   step: 0.01, unit: '' },
@@ -14,6 +15,7 @@ export const SLIDERS = [
 export const DEFAULTS = {
   exposure: 0.5,
   ambient: 0.04,
+  moon: 1.2,
   flashIntensity: 45,
   flashAngle: 26,
   flashSoftness: 0.55,
