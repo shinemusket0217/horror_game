@@ -12,7 +12,7 @@ const vertexShader = /* glsl */`
   uniform float uCosInner;
   uniform float uFlash;
   uniform float uAmbient;
-  uniform float uPixelRatio;
+  uniform float uPxScale;   // 거리 1m에서 1m가 몇 픽셀인지 (화면 크기·해상도와 상관없이 같은 크기로 보이게)
   uniform float uGain;
   varying float vAlpha;
   varying float vGain;
@@ -34,7 +34,11 @@ const vertexShader = /* glsl */`
     vGain = uGain;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = max((2.0 + seed * 3.0) * uPixelRatio * (2.6 / max(-mv.z, 0.3)), 1.5 * uPixelRatio);
+    // 먼지 한 톨의 실제 크기 6~14mm. 1픽셀보다 작아지면 1픽셀로 그리되 그만큼 흐리게
+    // (예전엔 픽셀 단위로 크기를 잡아서, 화면이 작은 크롬북에서는 먼지가 상대적으로 크고 진하게 보였다)
+    float size = (0.006 + 0.008 * seed) * uPxScale / max(-mv.z, 0.3);
+    vAlpha *= min(size * size, 1.0);
+    gl_PointSize = max(size, 1.0);
   }
 `;
 
@@ -72,7 +76,7 @@ export class Dust {
         uCosInner: { value: 0.95 },
         uFlash: { value: 1 },
         uAmbient: { value: 0 },
-        uPixelRatio: { value: 1 },
+        uPxScale: { value: 500 },
         uGain: { value: 1 },
       },
       vertexShader,
@@ -90,7 +94,8 @@ export class Dust {
 
   // flash: THREE.SpotLight, on: 손전등 켜짐 여부, ambient: 0..1 (천장 등 밝기)
   // exposure: 화면 전체 밝기. 어둡게 맞춰도 먼지 반짝임은 그대로 보이게 그만큼 키운다
-  update(time, flash, on, ambient, pixelRatio, exposure = 1) {
+  // pxScale: 거리 1m에서 1m의 픽셀 수 (main.js가 화면 높이와 시야각으로 계산)
+  update(time, flash, on, ambient, pxScale, exposure = 1) {
     const u = this.material.uniforms;
     u.uTime.value = time;
     flash.getWorldPosition(this._a);
@@ -101,7 +106,7 @@ export class Dust {
     u.uCosInner.value = Math.cos(flash.angle * (1 - flash.penumbra * 0.9));
     u.uFlash.value = on ? Math.min(flash.intensity / 45, 2) : 0;
     u.uAmbient.value = ambient * 0.015;   // 등이 켜졌을 때는 아주 희미하게만 (눈처럼 보이지 않게)
-    u.uPixelRatio.value = pixelRatio;
-    u.uGain.value = 1.8 / Math.max(exposure, 0.2);
+    u.uPxScale.value = pxScale;
+    u.uGain.value = 1.2 / Math.max(exposure, 0.2);
   }
 }

@@ -166,7 +166,7 @@ function updateFlashRig(dt) {
 const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on'), onSpark: sparkSound });
 
 // ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
-const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 3000);
+const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 2400);
 dust.points.position.y = room.groundY;
 
 // ── 플레이어 ──
@@ -491,7 +491,7 @@ function interact() {
     pickupSound();
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
-      : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
+      : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 2400);
     return;
   }
   if (aimed.kind === 'door') {          // 닫힌 문: 덜컹거리기만 한다
@@ -644,7 +644,9 @@ function frame(timestamp) {
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
   flash.intensity = lightOn ? settings.flashIntensity : 0;
-  lamps.pixelRatio = renderer.getPixelRatio();
+  // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
+  const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
+  lamps.pxScale = pxScale;
   lamps.update(dt);
   room.update(dt);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
@@ -653,7 +655,7 @@ function frame(timestamp) {
   ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
   floorLight.intensity = settings.minLight;
-  dust.update(elapsed, flash, lightOn, lamps.bounce, renderer.getPixelRatio(), settings.exposure);
+  dust.update(elapsed, flash, lightOn, lamps.bounce, pxScale, settings.exposure);
   post.render(scene, camera, elapsed);
   updateFps(dt);
   statusTimer += dt;

@@ -15,22 +15,27 @@ const _p = new THREE.Vector3();
 const SHOWER_MAX = 96;
 const showerVS = /* glsl */`
   attribute float life;
-  uniform float uPixelRatio;
+  uniform float uPxScale;   // 거리 1m에서 1m의 픽셀 수 (화면 크기와 상관없이 같은 크기로)
   varying float vLife;
+  varying float vCover;
   void main() {
     vLife = life;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = life > 0.0 ? max((4.0 + 7.0 * life) * uPixelRatio * (2.5 / max(-mv.z, 0.3)), 3.0 * uPixelRatio) : 0.0;
+    // 불똥 실제 크기 1.2~3.2cm (식을수록 작아짐). 1픽셀보다 작으면 1픽셀로 그리되 흐리게
+    float size = (0.012 + 0.02 * life) * uPxScale / max(-mv.z, 0.3);
+    vCover = min(size * size, 1.0);
+    gl_PointSize = life > 0.0 ? max(size, 1.0) : 0.0;
   }
 `;
 const showerFS = /* glsl */`
   uniform float uGain;
   varying float vLife;
+  varying float vCover;
   void main() {
     if (vLife <= 0.0) discard;
     float r = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.15, r) * (0.35 + 0.65 * vLife);
+    float a = smoothstep(0.5, 0.15, r) * (0.35 + 0.65 * vLife) * vCover;
     // 갓 튄 불똥은 희고, 식으면서 주황으로
     vec3 c = mix(vec3(1.0, 0.5, 0.12), vec3(1.0, 0.95, 0.8), vLife * vLife);
     gl_FragColor = vec4(c * a * uGain, 1.0);
@@ -48,7 +53,7 @@ class SparkShower {
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('life', new THREE.BufferAttribute(this.life, 1).setUsage(THREE.DynamicDrawUsage));
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) }, uGain: { value: 1 } },
+      uniforms: { uPxScale: { value: 500 }, uGain: { value: 1 } },
       vertexShader: showerVS, fragmentShader: showerFS,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
@@ -72,9 +77,9 @@ class SparkShower {
     this.alive = SHOWER_MAX;
   }
 
-  update(dt, gain, pixelRatio) {
-    this.material.uniforms.uGain.value = 3 * gain;
-    this.material.uniforms.uPixelRatio.value = pixelRatio;
+  update(dt, gain, pxScale) {
+    this.material.uniforms.uGain.value = 2.2 * gain;
+    this.material.uniforms.uPxScale.value = pxScale;
     if (!this.alive) return;
     let alive = 0;
     const p = this.pos, v = this.vel;
@@ -116,7 +121,7 @@ export class CeilingLamps {
     this.flicker = false;
     this.brightness = 1;   // 조절 패널 '천장 등 밝기' (빛, 패널 빛남, 간접광 모두에 곱한다)
     this.sparkGain = 1;    // 스파크 밝기 배율 (main.js: 전체 밝기가 낮을수록 키운다)
-    this.pixelRatio = 1;   // 불똥 크기 계산용 (main.js가 렌더 해상도에 맞춰 넣는다)
+    this.pxScale = 500;    // 불똥 크기 계산용: 거리 1m에서 1m의 픽셀 수 (main.js가 매 프레임 넣는다)
     this.time = 0;
     this.lamps = units.map((u, i) => {
       const light = new THREE.PointLight(LAMP_COLOR, 0, LAMP_DISTANCE, 2);
@@ -267,14 +272,14 @@ export class CeilingLamps {
         if (l.power && l.sparkSegs.length === 0 && t >= l.nextSparkAt) this._sparkEvent(l);
         while (l.sparkSegs.length && t >= l.sparkSegs[0][0]) l.sparkSegs.shift();
         const f = l.sparkSegs.length ? l.sparkSegs[0][1] : 0;
-        l.spark.light.intensity = 7 * this.sparkGain * f;
+        l.spark.light.intensity = 5 * this.sparkGain * f;
         l.spark.sprite.material.opacity = f;
-        l.spark.sprite.material.color.setScalar(2.5 * this.sparkGain);   // 빛나는 불꽃 (화면 밝기와 상관없이 눈부시게)
-        l.spark.sprite.scale.setScalar(0.25 + f * 0.55 * (0.6 + Math.random() * 0.8));
+        l.spark.sprite.material.color.setScalar(1.8 * this.sparkGain);   // 빛나는 불꽃 (화면 밝기와 상관없이 눈부시게)
+        l.spark.sprite.scale.setScalar(0.2 + f * 0.42 * (0.6 + Math.random() * 0.8));
         // 번쩍일 때마다 불똥이 쏟아진다
-        if (f > 0 && f !== l.lastSparkF) l.shower.emit(l.spark.sprite.getWorldPosition(_p), 10 + Math.floor(f * 16));
+        if (f > 0 && f !== l.lastSparkF) l.shower.emit(l.spark.sprite.getWorldPosition(_p), 6 + Math.floor(f * 10));
         l.lastSparkF = f;
-        l.shower.update(dt, this.sparkGain, this.pixelRatio);
+        l.shower.update(dt, this.sparkGain, this.pxScale);
       }
       if (!l.power && t >= l.startAt) {
         l.power = true;
