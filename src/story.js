@@ -158,6 +158,22 @@ export class Quickbar {
     return i;
   }
 
+  // 다 쓴 물건을 뺀다. 뒤 칸들이 한 칸씩 당겨진다. 손에 들고 있었으면 빈손이 된다.
+  remove(item) {
+    const i = this.items.indexOf(item);
+    if (i < 0) return;
+    const heldItem = this.held;
+    this.items.splice(i, 1);
+    this.slotEls.forEach((s, k) => {
+      const it = this.items[k];
+      s.querySelector('.icon').innerHTML = it ? ICONS[it] || '' : '';
+      s.querySelector('.name').textContent = it ? this.labels[it] || it : '';
+      s.classList.toggle('filled', !!it);
+    });
+    this.selected = heldItem && heldItem !== item ? this.items.indexOf(heldItem) : -1;
+    this.slotEls.forEach((s, k) => s.classList.toggle('selected', k === this.selected));
+  }
+
   // 숫자키: 그 칸을 손에 든다. 이미 들고 있으면 넣는다. 빈 칸이면 아무 일 없음.
   select(i) {
     if (i >= this.items.length) return false;

@@ -4,6 +4,8 @@ import * as THREE from 'three';
 // 눈높이와 몸 폭은 조절 패널에서 바꾼다 (eye, radius).
 const WALK = 1.9;   // m/s
 const RUN = 3.45;   // 처음 4.3에서 20% 늦춤
+const CROUCH = 1.0;     // 앉아서 걷기 (m/s)
+const CROUCH_DROP = 0.42; // 앉으면 눈높이가 이만큼(비율) 낮아진다
 const ACCEL = 10;
 const SENS = 0.0022;
 
@@ -24,6 +26,8 @@ export class Player {
     this.radius = 0.2;    // 몸 반지름 (m) — 벽·책상과 이만큼 떨어진다
     this.onStep = null;
     this.groundY = 0;     // 바닥 높이 (학교 맵의 층 높이)
+    this.crouch = false;  // C키: 앉아서 이동 (머리 흔들림·발소리 없음, 달리기 안 됨)
+    this.crouchK = 0;     // 앉은 정도 0..1 (부드럽게 바뀜)
     this.noclip = false;  // 벽 통과 (맵 둘러보기용)   // 발이 바닥에 닿을 때마다 불린다 ({ running })
 
     document.addEventListener('mousemove', (e) => {
@@ -51,8 +55,9 @@ export class Player {
     if (k.has('KeyS')) fz += 1;
     if (k.has('KeyA')) fx -= 1;
     if (k.has('KeyD')) fx += 1;
-    const running = k.has('ShiftLeft') || k.has('ShiftRight');
-    const speed = running ? RUN : WALK;
+    const running = !this.crouch && (k.has('ShiftLeft') || k.has('ShiftRight'));
+    const speed = this.crouch ? CROUCH : running ? RUN : WALK;
+    this.crouchK += ((this.crouch ? 1 : 0) - this.crouchK) * (1 - Math.exp(-dt * 9));
 
     const len = Math.hypot(fx, fz) || 1;
     fx /= len; fz /= len;
@@ -74,11 +79,11 @@ export class Player {
     const prevStep = Math.floor(this.bobPhase / Math.PI);
     this.bobPhase += dt * v * (running ? 2.6 : 3.2);
     // 머리 흔들림 한 번(위상 π) = 한 걸음. 머리가 가장 낮아질 즈음 발소리를 낸다.
-    if (Math.floor(this.bobPhase / Math.PI) !== prevStep && v > 0.35) this.onStep?.({ running: running && v > WALK + 0.2 });
-    const amp = Math.min(v / RUN, 1) * (running ? 0.045 : 0.03);
+    if (Math.floor(this.bobPhase / Math.PI) !== prevStep && v > 0.35 && !this.crouch) this.onStep?.({ running: running && v > WALK + 0.2 });
+    const amp = this.crouch ? 0 : Math.min(v / RUN, 1) * (running ? 0.045 : 0.03);
     this.bob += (Math.sin(this.bobPhase * 2) * amp - this.bob) * Math.min(1, dt * 12);
 
-    this.camera.position.set(this.pos.x, this.groundY + this.eye + this.bob, this.pos.z);
+    this.camera.position.set(this.pos.x, this.groundY + this.eye * (1 - CROUCH_DROP * this.crouchK) + this.bob, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bobPhase) * amp * 0.15, 'YXZ');
     this.speed = v;
     this.running = running && v > WALK + 0.2;

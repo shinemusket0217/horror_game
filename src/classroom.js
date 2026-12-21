@@ -25,8 +25,8 @@ const shared = (key, make) => {
 //   복도   x ∈ [4.6, 7.1], z ∈ [-12, 12]
 export const ROOM = { hx: 4.5, hz: 4.5, h: 2.7 };
 export const HALL = { x0: 4.6, x1: 7.1, z0: -12, z1: 12 };
-// 시작: 통로에 뒤쪽을 보고 놓인 의자(WAKE_CHAIR)에 앉아 졸다 깨어나, 일어서면 의자 바로 앞에 선다
-export const WAKE_CHAIR = { x: -1.4, z: 0.55, ry: Math.PI + 0.08 };
+// 시작: 통로에 칠판 쪽을 보고 놓인 의자(WAKE_CHAIR)에 앉아 졸다 깨어나, 일어서면 의자 바로 앞에 선다
+export const WAKE_CHAIR = { x: -1.4, z: 0.55, ry: 0.08 };
 const WAKE_FRONT = [-Math.sin(WAKE_CHAIR.ry), -Math.cos(WAKE_CHAIR.ry)];   // 의자에 앉은 사람이 보는 쪽
 export const SPAWN = { x: WAKE_CHAIR.x + WAKE_FRONT[0] * 0.5, z: WAKE_CHAIR.z + WAKE_FRONT[1] * 0.5, yaw: WAKE_CHAIR.ry, seatBack: 0.45 };
 // 교실이 차지하는 바닥 범위 (벽 바깥면까지). 학교 맵에 넣을 때 이 크기에 맞춰 맵을 키운다.
@@ -467,7 +467,16 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
   decal(0.26, 0.13, 3.3, 0.72, fz + 0.062, 'z+', new THREE.MeshStandardMaterial({ map: T.labelTexture('소화기'), roughness: 0.6 }));
   // 전등 스위치 (앞문 옆): 판 위에 딸깍 넘어가는 버튼 두 개. E키로 누른다 (main.js)
   slab(4.08, 4.24, 1.13, 1.32, fz, fz + 0.015, M.whitePlastic);
-  slab(4.1, 4.22, 1.4, 1.55, fz, fz + 0.015, M.whitePlastic);                                 // 다른 스위치 (장식)
+  // 스위치 위 퓨즈 상자: 퓨즈가 빠져 있어서, 퓨즈를 들고 E로 끼워야 스위치로 등을 켤 수 있다
+  slab(4.08, 4.24, 1.4, 1.6, fz, fz + 0.05, M.whitePlastic);
+  slab(4.085, 4.235, 1.578, 1.584, fz + 0.05, fz + 0.052, M.darkPlastic, { cast: false });   // 뚜껑 이음매
+  const fuseBox = {
+    kind: 'fuseBox',
+    position: new THREE.Vector3(4.16, 1.5, fz + 0.055),
+    powered: false,
+    inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
+  };
+  interactables.push(fuseBox);
   {
     const rockerMat = new THREE.MeshStandardMaterial({ color: 0xe9e5da, roughness: 0.45 });
     const rockers = [4.125, 4.195].map((x) => {
@@ -481,6 +490,7 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
       kind: 'lightSwitch',
       position: new THREE.Vector3(4.16, 1.225, fz + 0.03),
       on: false,
+      fuseBox,                          // 퓨즈를 끼우기 전에는 눌러도 아무 일 없음
       set(on) {
         this.on = on;
         for (const r of rockers) r.rotation.x = on ? 0.22 : -0.22;   // 켜짐: 아래쪽이 눌림
@@ -655,7 +665,7 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
     return true;
   };
   // 비워 둘 자리: 일어선 자리 (+ 예전 시작 자리. 이 자리 때문에 책상 배치가 정해졌으므로 그대로 둔다)
-  const spawnZones = [{ x: SPAWN.x, z: SPAWN.z, hx: 0.35, hz: 0.35, rot: 0 }, { x: 0, z: 3.95, hx: 0.4, hz: 0.4, rot: 0 }];
+  const spawnZones = [{ x: SPAWN.x, z: SPAWN.z, hx: 0.35, hz: 0.35, rot: 0 }, { x: 0, z: 3.95, hx: 0.4, hz: 0.4, rot: 0 }, { x: -1.34, z: 1.05, hx: 0.35, hz: 0.35, rot: 0 }];
   const blocked = (o) => spawnZones.some((z) => overlaps(o, z)) || colliders.some((c) => overlaps(o, c));
   // 몇 번 다시 던져 보고 자리가 없으면 포기한다
   const tryPlace = (tries, make) => {
@@ -666,7 +676,7 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
     return null;
   };
 
-  // 통로 한가운데, 뒤쪽을 향해 혼자 놓인 의자 (여기서 깨어난다) / 뒷벽에 붙은 의자
+  // 통로 한가운데 혼자 놓인 의자 (여기서 깨어난다) / 뒷벽에 붙은 의자
   placeChair('up', WAKE_CHAIR.x, WAKE_CHAIR.z, WAKE_CHAIR.ry);
   placeChair('up', 0.7, HZ - 0.3, 0.05);
 

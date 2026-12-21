@@ -48,6 +48,12 @@ export function doorRattleSound() {
   }, t));
 }
 
+// 퓨즈 끼우기: 금속이 맞물리는 '딸깍' 두 번
+export function fuseSound() {
+  noiseBurst(0.04, 2400, 2, 0.4);
+  setTimeout(() => noiseBurst(0.05, 1700, 2.5, 0.45), 140);
+}
+
 // 퀵바에서 꺼내기: 짧게 '슥'
 export function equipSound() {
   noiseBurst(0.09, 1100, 0.6, 0.12);

@@ -5,7 +5,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, setStepVolume, pickupSound, equipSound, doorRattleSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -345,7 +345,7 @@ function updateStatus() {
     `손전등   ${!quickbar.has('flashlight') ? '<span class="off">없음</span>' : shownItem === 'flashlight' ? on(flashOn) : '<span class="off">넣어 둠</span>'}\n` +
     `교실 등  <span class="${ls === 'OFF' ? 'off' : 'on'}">${ls}</span>\n` +
     `깜빡임   ${on(lamps.flicker)}\n` +
-    `이동     ${player.running ? '달리기' : player.speed > 0.2 ? '걷기' : '정지'}${player.noclip ? ' (벽 통과)' : ''}\n` +
+    `이동     ${player.crouch ? '앉음 ' : ''}${player.running ? '달리기' : player.speed > 0.2 ? '걷기' : '정지'}${player.noclip ? ' (벽 통과)' : ''}\n` +
     `좌표     x ${player.pos.x.toFixed(1)}  z ${player.pos.z.toFixed(1)}`;
 }
 
@@ -410,7 +410,7 @@ function updateAim() {
   let best = Infinity;
   camera.getWorldDirection(_fwd);
   for (const it of interactables) {
-    if (it.taken) continue;
+    if (it.taken || (it.kind === 'fuseBox' && it.powered)) continue;
     if (it.box) {                      // 문처럼 넓은 것: 시선이 그 상자에 닿는지
       if (!it.inside(player.pos.x, player.pos.z)) continue;
       it.toLocal ||= it.frame.matrixWorld.clone().invert();
@@ -430,9 +430,12 @@ function updateAim() {
   // 등이 있는 교실의 스위치는 등 상태를 따라간다 (1키로 켜고 꺼도 맞게)
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
   const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
-    : aimed.kind === 'door' ? `<b>E</b> ${aimed.label}` : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
+    : aimed.kind === 'door' ? `<b>E</b> ${aimed.label}`
+    : aimed.kind === 'fuseBox' ? (aimed.powered ? '' : quickbar.held === 'fuse' ? '<b>E</b> 퓨즈 끼우기' : '<b>E</b> 살펴보기')
+    : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
+  if (!text) aimed = null;
   if (promptEl.innerHTML !== text) promptEl.innerHTML = text;
-  promptEl.classList.toggle('show', !!aimed);
+  promptEl.classList.toggle('show', !!text);
 }
 function interact() {
   if (!aimed) return;
@@ -454,9 +457,19 @@ function interact() {
     toast(aimed.message, 1800);
     return;
   }
+  if (aimed.kind === 'fuseBox') {       // 스위치 위 퓨즈 상자
+    if (quickbar.held !== 'fuse') { toast('(퓨즈가 하나 빠져 있다)', 1800); return; }
+    aimed.powered = true;
+    quickbar.remove('fuse');
+    shownItem = null; handLift = 0;      // 손에 든 퓨즈는 상자 안으로
+    for (const m of Object.values(held)) m.visible = false;
+    fuseSound();
+    toast('퓨즈를 끼웠다', 1800);
+    return;
+  }
   clickSound();
   if (aimed.kind === 'lightSwitch') {
-    if (aimed.lit && lamps.lamps.length) {
+    if (aimed.lit && lamps.lamps.length && (!aimed.fuseBox || aimed.fuseBox.powered)) {
       lamps.toggleSequence();
       aimed.set(lamps.anyOn);
     } else {
@@ -484,6 +497,9 @@ window.addEventListener('keydown', (e) => {
   switch (e.code) {
     case 'KeyE':
       interact();
+      break;
+    case 'KeyC':                       // 앉기 / 일어서기
+      player.crouch = !player.crouch;
       break;
     case 'KeyL':                       // (테스트) 천장 등 차례로 켜기 / 끄기
       if (!lamps.lamps.length) { toast('이 맵에는 천장 등이 없습니다'); break; }
