@@ -5,7 +5,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, setStepVolume, pickupSound, equipSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, setStepVolume, pickupSound, equipSound, doorRattleSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -403,13 +403,21 @@ function startFuseCutscene() {
 const interactables = room.interactables || [];
 const promptEl = document.getElementById('prompt');
 let aimed = null;
-const _fwd = new THREE.Vector3(), _to = new THREE.Vector3();
+const _fwd = new THREE.Vector3(), _to = new THREE.Vector3(), _hit = new THREE.Vector3(), _ray = new THREE.Ray();
 function updateAim() {
   aimed = null;
   let best = Infinity;
   camera.getWorldDirection(_fwd);
   for (const it of interactables) {
     if (it.taken) continue;
+    if (it.box) {                      // 문처럼 넓은 것: 시선이 그 상자에 닿는지
+      if (!it.inside(player.pos.x, player.pos.z)) continue;
+      it.toLocal ||= it.frame.matrixWorld.clone().invert();
+      _ray.set(camera.position, _fwd).applyMatrix4(it.toLocal);
+      const hit = _ray.intersectBox(it.box, _hit);
+      if (hit && hit.distanceTo(_ray.origin) < 1.7 && 0.05 < best) { best = 0.05; aimed = it; }
+      continue;
+    }
     _to.copy(it.position).sub(camera.position);
     const dist = _to.length();
     if (dist > (it.kind === 'pickup' ? 2.0 : 1.7) || !it.inside(player.pos.x, player.pos.z)) continue;
@@ -420,7 +428,8 @@ function updateAim() {
   }
   // 등이 있는 교실의 스위치는 등 상태를 따라간다 (1키로 켜고 꺼도 맞게)
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
-  const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기` : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
+  const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
+    : aimed.kind === 'door' ? `<b>E</b> ${aimed.label}` : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
   if (promptEl.innerHTML !== text) promptEl.innerHTML = text;
   promptEl.classList.toggle('show', !!aimed);
 }
@@ -436,6 +445,12 @@ function interact() {
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
     checkObjective();
+    return;
+  }
+  if (aimed.kind === 'door') {          // 닫힌 문: 덜컹거리기만 한다
+    aimed.rattle();
+    doorRattleSound();
+    toast(aimed.message, 1800);
     return;
   }
   clickSound();

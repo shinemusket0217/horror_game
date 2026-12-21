@@ -361,17 +361,50 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
   slab(pc - 0.08, pc + 0.08, 1.05, 1.12, -2.3, 2.3, M.wood, { tile: 1 });
   decal(4.6, 0.98, pc, 1.61, 0, 'x-', M.glass);
   for (const z of [-1.15, 0, 1.15]) slab(pc - 0.06, pc + 0.06, 1.12, 2.1, z - (z ? 0.03 : 0.045), z + (z ? 0.03 : 0.045), M.wood, { tile: 1 });
-  // 미닫이문 2개: 한 짝은 닫혀 있고 한 짝 자리는 열려 있다
+  // 미닫이문: 앞문(칠판 쪽)과 뒷문 모두 두 짝이 닫혀 있다 (짝마다 다른 레일이라 살짝 어긋나 있음)
+  // E키로 열어 보려 하면 덜컹거리기만 한다: 앞문은 잠겨 있고, 뒷문은 열리지 않는다
   const doorH = 2.08;
-  for (const [z0, z1] of [[-3.2, -2.34], [2.34, 3.2]]) {
-    // 앞뒤(+z/-z) 면에 문 질감을 입히고, 상자를 돌려 칸막이 면에 맞춘다
-    const d = new THREE.Mesh(new THREE.BoxGeometry(z1 - z0, doorH, 0.045), [M.wood, M.wood, M.wood, M.wood, M.door, M.door]);
-    d.rotation.y = Math.PI / 2;
-    d.position.set(pc - 0.02, doorH / 2 + 0.01, (z0 + z1) / 2);
-    add(d);
-    colliders.push({ x: d.position.x, z: d.position.z, hx: 0.05, hz: (z1 - z0) / 2, rot: 0 });
-    slab(pc - 0.065, pc - 0.04, 0.95, 1.08, z0 + 0.06, z0 + 0.1, M.darkPlastic); // 손잡이
-    slab(pc + 0.0, pc + 0.025, 0.95, 1.08, z0 + 0.06, z0 + 0.1, M.darkPlastic);
+  for (const [which, o0, o1] of [['front', -4.06, -2.34], ['back', 2.34, 4.06]]) {
+    const mid = (o0 + o1) / 2;
+    const leaves = [];
+    for (const [z0, z1, dx] of [[o0, mid + 0.03, 0.022], [mid - 0.03, o1, -0.022]]) {
+      // 앞뒤(+z/-z) 면에 문 질감을 입히고, 상자를 돌려 칸막이 면에 맞춘다
+      const d = new THREE.Mesh(new THREE.BoxGeometry(z1 - z0, doorH, 0.04), [M.wood, M.wood, M.wood, M.wood, M.door, M.door]);
+      d.rotation.y = Math.PI / 2;
+      d.position.set(pc + dx, doorH / 2 + 0.01, (z0 + z1) / 2);
+      d.userData.dynamic = true;        // 덜컹거리므로 정적 메시 병합에서 뺀다
+      add(d);
+      leaves.push({ mesh: d, z: d.position.z });
+      // 손잡이 (문짝 안쪽 끝, 양면)
+      const hz = z0 < mid ? z1 - 0.1 : z0 + 0.06;
+      // 문짝 지역 좌표 (y축으로 90° 돌렸으므로 지역 x = 세계 -z, 지역 z = 세계 +x)
+      for (const side of [-1, 1]) {
+        const h = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.13, 0.025), M.darkPlastic);
+        h.position.set(-(hz + 0.02 - d.position.z), 1.015 - d.position.y, side * 0.0325);
+        h.castShadow = true;
+        d.add(h);
+      }
+    }
+    colliders.push({ x: pc, z: mid, hx: 0.07, hz: (o1 - o0) / 2, rot: 0 });
+    let shake = 0;
+    updaters.push((dt) => {
+      if (shake <= 0) return;
+      shake = Math.max(0, shake - dt);
+      const k = shake > 0 ? Math.sin(shake * 70) * 0.006 * Math.min(1, shake * 4) : 0;
+      leaves.forEach((l, i) => { l.mesh.position.z = l.z + (i ? -k : k); });
+    });
+    interactables.push({
+      kind: 'door',
+      which,
+      label: '문 열기',
+      message: which === 'front' ? '(잠겨있는 듯 하다)' : '(열리지 않는다)',
+      position: new THREE.Vector3(pc - 0.03, 1.02, mid),
+      // 바라보는 판정은 점이 아니라 문 전체 사각형으로 (지역 좌표, frame = 교실을 담은 부모)
+      box: new THREE.Box3(new THREE.Vector3(pc - 0.08, 0, o0), new THREE.Vector3(pc + 0.08, doorH, o1)),
+      frame: scene,
+      rattle() { shake = 0.45; },
+      inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
+    });
   }
   for (const [z0, z1] of [[-4.06, -2.34], [2.34, 4.06]]) slab(pc - 0.05, pc + 0.05, 0, 0.012, z0, z1, M.alu, { cast: false }); // 문 레일
 

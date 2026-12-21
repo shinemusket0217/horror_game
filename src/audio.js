@@ -40,6 +40,14 @@ export function pickupSound() {
   setTimeout(() => noiseBurst(0.12, 1500, 0.7, 0.12), 70);
 }
 
+// 닫힌 미닫이문을 당겨 볼 때: 레일에 걸려 '덜컥 덜컥'
+export function doorRattleSound() {
+  [0, 120, 230].forEach((t, i) => setTimeout(() => {
+    noiseBurst(0.07, 260 + Math.random() * 60, 1.4, 0.55 - i * 0.12);
+    noiseBurst(0.03, 1300 + Math.random() * 400, 2, 0.12);
+  }, t));
+}
+
 // 퀵바에서 꺼내기: 짧게 '슥'
 export function equipSound() {
   noiseBurst(0.09, 1100, 0.6, 0.12);

@@ -75,16 +75,8 @@ export function placePickup(scene, item, pos, ry, inside) {
 // 손에 든 모양: 세상 물체보다 항상 앞에 그린다. 반투명 물체(유리 등)까지 다 그린 뒤 맨 마지막에
 // 깊이 버퍼만 비우고 그리므로 벽에 바짝 붙어도 손이 벽 속으로 파묻히지 않는다.
 // (재질을 투명으로 표시해야 반투명 차례 맨 끝에 그려진다. 불투명도는 1이라 겉보기는 같다)
-const HAND = { flashlight: [0, -0.006, -0.03], fuse: [0, -0.03, -0.005] };
 export function viewModel(item) {
   const obj = ITEMS[item].model();
-  // 쥔 손 (주먹 모양 상자 둘)
-  const skin = new THREE.MeshStandardMaterial({ color: 0x8c6a58, roughness: 0.7 });
-  const [hx, hy, hz] = HAND[item];
-  obj.add(
-    piece(new THREE.BoxGeometry(0.05, 0.05, 0.075), skin, hx, hy, hz, 7),
-    piece(new THREE.BoxGeometry(0.06, 0.035, 0.07), skin, hx + 0.012, hy - 0.035, hz + 0.004, 7),
-  );
   let lastFrame = -1;
   const clearOnce = (renderer) => {
     const f = renderer.info.render.frame;
