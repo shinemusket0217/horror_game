@@ -550,10 +550,12 @@ function frame(timestamp) {
   const dt = Math.min(timer.getDelta(), 0.1);
   elapsed += dt;
   // 시작 컷신 중에는 카메라를 컷신이 움직인다 (마우스를 풀면 멈춤)
-  const pose = intro.active ? intro.update(player.locked ? dt : 0, player.eye) : null;
+  const sp0 = room.spawns[spawnIndex];
+  const pose = intro.active ? intro.update(player.locked ? dt : 0, player.eye, sp0.seatBack || 0) : null;
   if (pose) {
-    const sp = room.spawns[spawnIndex];
-    camera.position.set(player.pos.x, room.groundY + pose.eye, player.pos.z);
+    const sp = sp0;
+    // 의자에 앉은 자리 = 선 자리에서 바라보는 방향 반대로 back만큼
+    camera.position.set(player.pos.x + Math.sin(sp.yaw) * pose.back, room.groundY + pose.eye, player.pos.z + Math.cos(sp.yaw) * pose.back);
     camera.rotation.set(pose.pitch, sp.yaw + pose.yaw, pose.roll, 'YXZ');
     player.yaw = sp.yaw;
     player.pitch = 0;

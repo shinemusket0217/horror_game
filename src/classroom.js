@@ -25,7 +25,10 @@ const shared = (key, make) => {
 //   복도   x ∈ [4.6, 7.1], z ∈ [-12, 12]
 export const ROOM = { hx: 4.5, hz: 4.5, h: 2.7 };
 export const HALL = { x0: 4.6, x1: 7.1, z0: -12, z1: 12 };
-export const SPAWN = { x: 0, z: 3.95, yaw: 0 };
+// 시작: 통로에 뒤쪽을 보고 놓인 의자(WAKE_CHAIR)에 앉아 졸다 깨어나, 일어서면 의자 바로 앞에 선다
+export const WAKE_CHAIR = { x: -1.4, z: 0.55, ry: Math.PI + 0.08 };
+const WAKE_FRONT = [-Math.sin(WAKE_CHAIR.ry), -Math.cos(WAKE_CHAIR.ry)];   // 의자에 앉은 사람이 보는 쪽
+export const SPAWN = { x: WAKE_CHAIR.x + WAKE_FRONT[0] * 0.5, z: WAKE_CHAIR.z + WAKE_FRONT[1] * 0.5, yaw: WAKE_CHAIR.ry, seatBack: 0.45 };
 // 교실이 차지하는 바닥 범위 (벽 바깥면까지). 학교 맵에 넣을 때 이 크기에 맞춰 맵을 키운다.
 export const FOOTPRINT = { x0: -ROOM.hx - 0.2, x1: ROOM.hx + 0.1, z0: -ROOM.hz - 0.2, z1: ROOM.hz + 0.2 };
 // 달빛이 들어오는 방향: 창가(-x) 바깥 높은 곳 → 교실 가운데
@@ -651,8 +654,9 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
     }
     return true;
   };
-  const spawnZone = { x: SPAWN.x, z: SPAWN.z, hx: 0.4, hz: 0.4, rot: 0 };
-  const blocked = (o) => overlaps(o, spawnZone) || colliders.some((c) => overlaps(o, c));
+  // 비워 둘 자리: 일어선 자리 (+ 예전 시작 자리. 이 자리 때문에 책상 배치가 정해졌으므로 그대로 둔다)
+  const spawnZones = [{ x: SPAWN.x, z: SPAWN.z, hx: 0.35, hz: 0.35, rot: 0 }, { x: 0, z: 3.95, hx: 0.4, hz: 0.4, rot: 0 }];
+  const blocked = (o) => spawnZones.some((z) => overlaps(o, z)) || colliders.some((c) => overlaps(o, c));
   // 몇 번 다시 던져 보고 자리가 없으면 포기한다
   const tryPlace = (tries, make) => {
     for (let i = 0; i < tries; i++) {
@@ -662,8 +666,8 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
     return null;
   };
 
-  // 통로 한가운데, 뒤쪽을 향해 혼자 놓인 의자 / 뒷벽에 붙은 의자
-  placeChair('up', -1.4, 0.8, Math.PI + 0.08);
+  // 통로 한가운데, 뒤쪽을 향해 혼자 놓인 의자 (여기서 깨어난다) / 뒷벽에 붙은 의자
+  placeChair('up', WAKE_CHAIR.x, WAKE_CHAIR.z, WAKE_CHAIR.ry);
   placeChair('up', 0.7, HZ - 0.3, 0.05);
 
   // 1) 서 있는 책상

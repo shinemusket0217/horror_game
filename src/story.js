@@ -6,7 +6,8 @@ const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
 const span = (t, a, b) => ease((t - a) / (b - a));
 const lerp = (a, b, k) => a + (b - a) * k;
 
-// ── 시작 컷신: 바닥에 누운 채 깨어나 눈을 몇 번 깜빡이고, 일어나 앉아 둘러본 뒤 선다 ──
+// ── 시작 컷신: 통로 의자에 앉아 고개를 떨군 채 졸다 깨어난다. 눈을 몇 번 깜빡이고, 고개를 들어
+// 둘러본 뒤 의자에서 일어나 앞으로 한 발 나선다.
 // 카메라만 직접 움직이고, 끝나면 플레이어에게 조작을 돌려준다.
 export class WakeUpIntro {
   constructor({ eyesEl, skipEl, canvas }) {
@@ -23,7 +24,7 @@ export class WakeUpIntro {
     this.canvas.style.filter = 'blur(10px)';
   }
 
-  static DURATION = 10.5;
+  static DURATION = 10.2;
 
   start() {
     if (this.started) return;
@@ -48,22 +49,25 @@ export class WakeUpIntro {
     return lerp(0.15, 1, span(t, 3.55, 4.6));
   }
 
-  // 카메라 자세 (스폰 기준): 눈높이, 위아래(pitch), 좌우(yaw 더하기), 기울기(roll)
-  static poseAt(t, standEye) {
-    const lieEye = 0.17, sitEye = 0.78;
-    // 누워서 천장을 본다 → 일어나 앉는다 → 둘러본다 → 일어선다
-    const sitUp = span(t, 5.0, 6.8);
-    const stand = span(t, 8.9, 10.3);
-    const eye = lerp(lerp(lieEye, sitEye, sitUp), standEye, stand);
-    const lookAround = Math.sin(clamp01((t - 6.9) / 2.0) * Math.PI * 2) * 0.55 * (1 - stand) * (t > 6.9 ? 1 : 0);
-    const drift = Math.sin(t * 0.7) * 0.05 * (1 - sitUp);
-    const pitch = lerp(lerp(1.32, -0.18, sitUp), 0, stand) + Math.sin(t * 1.3) * 0.02 * (1 - stand);
-    const roll = lerp(0.12, 0, sitUp) + Math.sin(t * 0.9) * 0.015 * (1 - stand);
-    return { eye, pitch, yaw: lookAround + drift, roll };
+  // 카메라 자세: 눈높이, 위아래(pitch), 좌우(yaw 더하기), 기울기(roll),
+  // back = 선 자리(의자 바로 앞)에서 의자 쪽으로 얼마나 뒤에 있는지 (앉아 있을 때 seatBack)
+  static poseAt(t, standEye, seatBack) {
+    const sitEye = standEye * 0.8;
+    const lift = span(t, 4.4, 6.0);            // 떨군 고개를 든다
+    const stand = span(t, 8.3, 9.9);           // 의자에서 일어나 한 발 앞으로
+    const slump = 0.1 * (1 - lift);            // 고개를 떨구면 눈도 조금 낮다
+    // 일어날 때는 상체를 앞으로 숙였다가 편다
+    const lean = Math.sin(stand * Math.PI) * 0.28;
+    const eye = lerp(sitEye - slump, standEye, stand) - Math.sin(stand * Math.PI) * 0.06;
+    const look = t > 6.2 ? Math.sin(clamp01((t - 6.2) / 2.0) * Math.PI * 2) * 0.5 : 0;   // 좌우로 둘러본다
+    const sway = Math.sin(t * 0.8) * 0.03 * (1 - lift);
+    const pitch = lerp(-0.85, -0.05, lift) * (1 - stand) - lean + Math.sin(t * 1.3) * 0.015 * (1 - stand);
+    const roll = lerp(0.08, 0, lift) + Math.sin(t * 0.9) * 0.012 * (1 - stand);
+    return { eye, pitch, yaw: look * (1 - stand) + sway, roll, back: seatBack * (1 - stand) };
   }
 
   // 반환: 카메라 자세. 컷신이 끝나면 null
-  update(dt, standEye) {
+  update(dt, standEye, seatBack = 0) {
     if (!this.active) return null;
     if (this.started) this.t += dt;
     const t = this.t;
@@ -71,7 +75,7 @@ export class WakeUpIntro {
     const blur = t < 3.6 ? 10 : 10 * (1 - span(t, 3.6, 6.5));
     this.canvas.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : '';
     if (t >= WakeUpIntro.DURATION) { this.finish(); return null; }
-    return WakeUpIntro.poseAt(t, standEye);
+    return WakeUpIntro.poseAt(t, standEye, seatBack);
   }
 
   skip() {

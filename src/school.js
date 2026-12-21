@@ -330,7 +330,7 @@ export function buildFloor(scene, map, floorNo) {
       rot,
       window: [wx, wz],
       zone: { x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d },
-      spawn: { x: sp.x, z: sp.z, yaw: P.spawn.yaw + rot },
+      spawn: { x: sp.x, z: sp.z, yaw: P.spawn.yaw + rot, seatBack: P.spawn.seatBack },
       // 달빛은 교실에만 닿도록 멀리서 교실을 비추는 좁은 원뿔 빛으로 (방향광은 층 전체를 비춰 버린다)
       moonSpot: { position: moonPos, target: moonTarget, angle: Math.atan(reach / moonPos.distanceTo(moonTarget)) + 0.04 },
     });
