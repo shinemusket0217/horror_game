@@ -25,10 +25,10 @@ const shared = (key, make) => {
 //   복도   x ∈ [4.6, 7.1], z ∈ [-12, 12]
 export const ROOM = { hx: 4.5, hz: 4.5, h: 2.7 };
 export const HALL = { x0: 4.6, x1: 7.1, z0: -12, z1: 12 };
-// 시작: 통로에 칠판 쪽을 보고 놓인 의자(WAKE_CHAIR)에 앉아 졸다 깨어나, 일어서면 의자 바로 앞에 선다
-export const WAKE_CHAIR = { x: -1.4, z: 0.55, ry: 0.08 };
-const WAKE_FRONT = [-Math.sin(WAKE_CHAIR.ry), -Math.cos(WAKE_CHAIR.ry)];   // 의자에 앉은 사람이 보는 쪽
-export const SPAWN = { x: WAKE_CHAIR.x + WAKE_FRONT[0] * 0.5, z: WAKE_CHAIR.z + WAKE_FRONT[1] * 0.5, yaw: WAKE_CHAIR.ry, seatBack: 0.45 };
+// 처음 정한 시작 자리. 책상 배치가 이 자리를 비워 두도록 정해졌으므로 배치용으로 그대로 둔다.
+// (실제 시작은 buildClassroom이 돌려주는 spawn: 맨 뒤 가운데 의자 두 개 중 앞쪽 의자에서 깨어난다)
+export const SPAWN = { x: 0, z: 3.95, yaw: 0 };
+const WAKE_NEAR = { x: 0.71, z: 3.37 };   // 깨어나는 의자 (이 근처에 바로 놓인 의자)
 // 교실이 차지하는 바닥 범위 (벽 바깥면까지). 학교 맵에 넣을 때 이 크기에 맞춰 맵을 키운다.
 export const FOOTPRINT = { x0: -ROOM.hx - 0.2, x1: ROOM.hx + 0.1, z0: -ROOM.hz - 0.2, z1: ROOM.hz + 0.2 };
 // 달빛이 들어오는 방향: 창가(-x) 바깥 높은 곳 → 교실 가운데
@@ -632,11 +632,13 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
   const bagGeo = shared('bag', backpackGeometry);
   const rot2 = (lx, lz, ry) => [Math.cos(ry) * lx + Math.sin(ry) * lz, -Math.sin(ry) * lx + Math.cos(ry) * lz];
   // 의자 놓기: on(책상 위에 뒤집어) / up(바닥에 바로) / side(옆으로 쓰러짐) / back(뒤로 넘어감)
+  const upChairs = [];   // 바로 선 의자들 (깨어날 의자를 고르는 데 쓴다)
   function placeChair(state, x, z, ry, deskMatrix) {
     if (state === 'on') {
       chairMats.push(deskMatrix.clone().multiply(matrix(0, DESK_TOP + 0.4425, 0.05, 0, 0, Math.PI)));
     } else if (state === 'up') {
       chairMats.push(matrix(x, 0, z, 0, ry, 0));
+      upChairs.push({ x, z, ry });
       colliders.push({ x, z, hx: 0.22, hz: 0.22, rot: ry });
     } else if (state === 'side') {
       chairMats.push(matrix(x, 0.2, z, 0, ry, 0).multiply(matrix(0, 0, 0, 0, 0, Math.PI / 2)));
@@ -665,8 +667,8 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
     return true;
   };
   // 비워 둘 자리: 일어선 자리 (+ 예전 시작 자리. 이 자리 때문에 책상 배치가 정해졌으므로 그대로 둔다)
-  const spawnZones = [{ x: SPAWN.x, z: SPAWN.z, hx: 0.35, hz: 0.35, rot: 0 }, { x: 0, z: 3.95, hx: 0.4, hz: 0.4, rot: 0 }, { x: -1.34, z: 1.05, hx: 0.35, hz: 0.35, rot: 0 }];
-  const blocked = (o) => spawnZones.some((z) => overlaps(o, z)) || colliders.some((c) => overlaps(o, c));
+  const spawnZone = { x: SPAWN.x, z: SPAWN.z, hx: 0.4, hz: 0.4, rot: 0 };
+  const blocked = (o) => overlaps(o, spawnZone) || colliders.some((c) => overlaps(o, c));
   // 몇 번 다시 던져 보고 자리가 없으면 포기한다
   const tryPlace = (tries, make) => {
     for (let i = 0; i < tries; i++) {
@@ -676,8 +678,8 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
     return null;
   };
 
-  // 통로 한가운데 혼자 놓인 의자 (여기서 깨어난다) / 뒷벽에 붙은 의자
-  placeChair('up', WAKE_CHAIR.x, WAKE_CHAIR.z, WAKE_CHAIR.ry);
+  // 통로 한가운데, 뒤쪽을 향해 혼자 놓인 의자 / 뒷벽에 붙은 의자
+  placeChair('up', -1.4, 0.8, Math.PI + 0.08);
   placeChair('up', 0.7, HZ - 0.3, 0.05);
 
   // 1) 서 있는 책상
@@ -749,6 +751,18 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
       add(b);
     }
   }
+
+  // ── 시작 자리: 의자에 앉은 채 깨어나 (seat), 일어서서 의자 바로 앞에 칠판을 정면으로 보고 선다 ──
+  const wc = upChairs.reduce((a, b) => (Math.hypot(b.x - WAKE_NEAR.x, b.z - WAKE_NEAR.z) < Math.hypot(a.x - WAKE_NEAR.x, a.z - WAKE_NEAR.z) ? b : a));
+  const wf = [-Math.sin(wc.ry), -Math.cos(wc.ry)];           // 앉은 사람이 보는 쪽 (의자 앞)
+  const wr = [-wf[1], wf[0]];                                 // 그 오른쪽
+  const spawn = {
+    // 의자 앞 0.45 m, 앞 책상 모서리에 걸리지 않게 오른쪽으로 0.1 m
+    x: wc.x + wf[0] * 0.45 + wr[0] * 0.1,
+    z: wc.z + wf[1] * 0.45 + wr[1] * 0.1,
+    yaw: 0,                                                   // 칠판 정면
+    seat: { x: wc.x + wf[0] * 0.05, z: wc.z + wf[1] * 0.05, yaw: wc.ry },
+  };
 
   const instanced = (geo, mat, mats) => {
     const im = new THREE.InstancedMesh(geo, mat, mats.length);
@@ -928,6 +942,7 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
     shards: shardSites.map(([x, z, r]) => ({ x, z, r })),   // 유리 파편이 흩어진 곳 (발소리용)
     lampUnits,
     interactables,
+    spawn,
     update(dt) { for (const u of updaters) u(dt); },
   };
 }

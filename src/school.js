@@ -318,7 +318,9 @@ export function buildFloor(scene, map, floorNo) {
     if (wx < -0.5) carve.x0 = Math.min(k.x0, r.x) - grow; else if (wx > 0.5) carve.x1 = Math.max(k.x1, r.x + r.w) + grow;
     if (wz < -0.5) carve.z0 = Math.min(k.z0, r.z) - grow; else if (wz > 0.5) carve.z1 = Math.max(k.z1, r.z + r.d) + grow;
     carves.push(carve);
-    const sp = toWorld(P.spawn.x, P.spawn.z);
+    const S0 = built.spawn || P.spawn;   // 교실이 정한 시작 자리 (의자에서 깨어남)
+    const sp = toWorld(S0.x, S0.z);
+    const seat = S0.seat && toWorld(S0.seat.x, S0.seat.z);
     const moonPos = g.localToWorld(new THREE.Vector3(...P.moon.position));
     const moonTarget = g.localToWorld(new THREE.Vector3(...P.moon.target));
     const reach = Math.hypot(fp.x1 - fp.x0, fp.z1 - fp.z0) / 2;
@@ -330,7 +332,7 @@ export function buildFloor(scene, map, floorNo) {
       rot,
       window: [wx, wz],
       zone: { x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d },
-      spawn: { x: sp.x, z: sp.z, yaw: P.spawn.yaw + rot, seatBack: P.spawn.seatBack },
+      spawn: { x: sp.x, z: sp.z, yaw: S0.yaw + rot, seat: seat && { x: seat.x, z: seat.z, yaw: S0.seat.yaw + rot } },
       // 달빛은 교실에만 닿도록 멀리서 교실을 비추는 좁은 원뿔 빛으로 (방향광은 층 전체를 비춰 버린다)
       moonSpot: { position: moonPos, target: moonTarget, angle: Math.atan(reach / moonPos.distanceTo(moonTarget)) + 0.04 },
     });

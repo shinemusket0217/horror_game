@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildClassroom, SPAWN, ROOM, MOON } from './classroom.js';
+import { buildClassroom, ROOM, MOON } from './classroom.js';
 import { CeilingLamps } from './lamps.js';
 import { Player } from './player.js';
 import { PostFX } from './post.js';
@@ -38,7 +38,7 @@ function classroomLevel() {
     ...r,
     title: '공포 분위기 테스트 — 밤의 교실',
     groundY: 0,
-    spawns: [{ ...SPAWN, label: '교실' }],
+    spawns: [{ ...r.spawn, label: '교실' }],
     outdoorLight: true,
     dustBounds: () => ({ x0: -ROOM.hx + 0.05, x1: ROOM.hx - 0.05, z0: -ROOM.hz + 0.1, z1: ROOM.hz - 0.1 }),
   };
@@ -567,12 +567,14 @@ function frame(timestamp) {
   elapsed += dt;
   // 시작 컷신 중에는 카메라를 컷신이 움직인다 (마우스를 풀면 멈춤)
   const sp0 = room.spawns[spawnIndex];
-  const pose = intro.active ? intro.update(player.locked ? dt : 0, player.eye, sp0.seatBack || 0) : null;
+  const pose = intro.active ? intro.update(player.locked ? dt : 0, player.eye) : null;
   if (pose) {
     const sp = sp0;
-    // 의자에 앉은 자리 = 선 자리에서 바라보는 방향 반대로 back만큼
-    camera.position.set(player.pos.x + Math.sin(sp.yaw) * pose.back, room.groundY + pose.eye, player.pos.z + Math.cos(sp.yaw) * pose.back);
-    camera.rotation.set(pose.pitch, sp.yaw + pose.yaw, pose.roll, 'YXZ');
+    // 의자에 앉은 자리(seat)에서 선 자리로 옮겨 가며, 의자 방향에서 칠판 정면으로 몸을 돌린다
+    const seat = sp.seat || sp, m = pose.move;
+    const turn = Math.atan2(Math.sin(sp.yaw - seat.yaw), Math.cos(sp.yaw - seat.yaw));
+    camera.position.set(seat.x + (player.pos.x - seat.x) * m, room.groundY + pose.eye, seat.z + (player.pos.z - seat.z) * m);
+    camera.rotation.set(pose.pitch, seat.yaw + turn * m + pose.yaw, pose.roll, 'YXZ');
     player.yaw = sp.yaw;
     player.pitch = 0;
   } else {
