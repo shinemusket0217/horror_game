@@ -92,7 +92,7 @@ function materials() {
   return {
     // 바닥·천장은 교실 바닥·천장과 같은 높이에 겹치므로 살짝 뒤로 밀어 교실 쪽이 보이게 한다
     floor: std(0xffffff, { map: grid, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // 1 m 격자
-    ceiling: std(0x7a7a7a, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),
+    ceiling: std(0x8a8a8a, { map: grid, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // 질감이 없으면 그림자용 셰이더가 따로 하나 더 생긴다
     wall: paint,
     outer: paint,
     pillar: paint,
@@ -483,7 +483,10 @@ export function buildFloor(scene, map, floorNo) {
   ceil.position.y = Y + CH + CEIL_T;
   ceil.receiveShadow = true;
   ceil.castShadow = true;
-  M.ceiling.shadowSide = THREE.DoubleSide;
+  // 빛을 향한 윗면(3.0 m)으로 그림자를 만든다 (기본은 아랫면이라 벽과 만나는 모서리로 빛이 샌다).
+  // 그림자용 재질을 천장 전용으로 따로 둬야, 다른 물체와 섞여 그림자 셰이더가 나중에 새로 컴파일되지 않는다
+  M.ceiling.shadowSide = THREE.FrontSide;
+  ceil.customDepthMaterial = new THREE.MeshDepthMaterial();
   scene.add(ceil);
 
   // ── 벽 조각, 기둥, 막는 것들 ──

@@ -149,10 +149,12 @@ function updateZone() {
     if (d < bd) { bd = d; best = i; }
   });
   inZone = bd === 0;
-  if (best === activeZone) return;
-  activeZone = best;
-  lamps.setAnchor(best);
-  const m = zones[best].moonSpot;
+  if (best !== activeZone) setZone(best);
+}
+function setZone(i) {
+  activeZone = i;
+  lamps.setAnchor(i);
+  const m = zones[i].moonSpot;
   if (m && moon.isSpotLight) {
     moon.position.copy(m.position);
     moon.target.position.copy(m.target);
