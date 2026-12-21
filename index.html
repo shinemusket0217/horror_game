@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="build" content="aa5d603" />
+  <meta name="build" content="b360e62" />
   <title>공포 분위기 테스트 — 교실</title>
-  <link rel="stylesheet" href="src/style.css?v=0e92fe74" />
+  <link rel="stylesheet" href="src/style.css?v=8ab3951c" />
   <script type="importmap">
     {
       "imports": {
         "three": "./vendor/three/three.module.js?v=5c545450",
         "./src/audio.js": "./src/audio.js?v=d7a210e6",
-        "./src/classroom.js": "./src/classroom.js?v=76bc3d8d",
+        "./src/classroom.js": "./src/classroom.js?v=fab77831",
         "./src/dust.js": "./src/dust.js?v=59caed90",
         "./src/lamps.js": "./src/lamps.js?v=a6ce6891",
-        "./src/main.js": "./src/main.js?v=b60bf47c",
+        "./src/main.js": "./src/main.js?v=3312ab87",
         "./src/optimize.js": "./src/optimize.js?v=436da5be",
         "./src/player.js": "./src/player.js?v=cc63c561",
         "./src/post.js": "./src/post.js?v=ede71e31",
-        "./src/school.js": "./src/school.js?v=8ffda7f9",
-        "./src/settings.js": "./src/settings.js?v=1e4bbcab",
+        "./src/school.js": "./src/school.js?v=5dd17497",
+        "./src/settings.js": "./src/settings.js?v=fd5cc6de",
         "./src/textures.js": "./src/textures.js?v=3be2400f",
         "./vendor/three/three.module.js": "./vendor/three/three.module.js?v=5c545450",
         "./vendor/three/three.core.js": "./vendor/three/three.core.js?v=3cdffe23"
@@ -40,6 +40,7 @@
         <tr><td>WASD</td><td>이동</td></tr>
         <tr><td>Shift</td><td>달리기</td></tr>
         <tr><td>마우스</td><td>둘러보기</td></tr>
+        <tr><td>E</td><td>상호작용 (교실 앞문 옆 스위치로 천장 등 켜기 / 끄기)</td></tr>
         <tr><td>F</td><td>손전등 켜기 / 끄기</td></tr>
         <tr><td>1</td><td>교실 천장 등 차례로 켜기 / 끄기</td></tr>
         <tr><td>2</td><td>천장 등 깜빡임 켜기 / 끄기</td></tr>
@@ -67,8 +68,9 @@
     <p class="note" id="build"></p>
   </aside>
 
+  <div id="prompt"></div>
   <div id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=b60bf47c"></script>
+  <script type="module" src="./src/main.js?v=3312ab87"></script>
 </body>
 </html>

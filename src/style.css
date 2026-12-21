@@ -121,3 +121,31 @@ html, body {
 
 .note.maps a { color: #c9c9c9; }
 .note.maps a:hover { color: #fff; }
+
+/* E키 안내: 화면 가운데 조금 아래 */
+#prompt {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 34px);
+  transform: translateX(-50%);
+  color: #ddd;
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.65);
+  padding: 4px 10px;
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+  z-index: 10;
+}
+#prompt.show { opacity: 1; }
+#prompt b {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  margin-right: 6px;
+  border: 1px solid #aaa;
+  border-radius: 3px;
+  text-align: center;
+  color: #fff;
+}

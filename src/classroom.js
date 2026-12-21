@@ -159,6 +159,7 @@ export function cityBackdrop(width = 140) {
 // backdrop: false 이면 창밖 풍경 판을 만들지 않는다 (학교 맵에서는 여러 교실이 판 하나를 같이 쓴다)
 export function buildClassroom(scene, { hallway = true, backdrop = true } = {}) {
   const colliders = [];
+  const interactables = [];   // E키로 쓸 수 있는 것들 (지역 좌표)
   const lampUnits = [];
   const updaters = [];
 
@@ -427,8 +428,32 @@ export function buildClassroom(scene, { hallway = true, backdrop = true } = {}) 
   decal(0.56, 0.37, 0.36, 2.32, fz + 0.022, 'z+', new THREE.MeshStandardMaterial({ map: T.flagTexture(), roughness: 0.7 }));
   slab(3.13, 3.47, 0.3, 0.85, fz, fz + 0.06, M.alu);                                           // 소화기함
   decal(0.26, 0.13, 3.3, 0.72, fz + 0.062, 'z+', new THREE.MeshStandardMaterial({ map: T.labelTexture('소화기'), roughness: 0.6 }));
-  slab(4.1, 4.22, 1.15, 1.3, fz, fz + 0.015, M.whitePlastic);                                 // 스위치
-  slab(4.1, 4.22, 1.4, 1.55, fz, fz + 0.015, M.whitePlastic);
+  // 전등 스위치 (앞문 옆): 판 위에 딸깍 넘어가는 버튼 두 개. E키로 누른다 (main.js)
+  slab(4.08, 4.24, 1.13, 1.32, fz, fz + 0.015, M.whitePlastic);
+  slab(4.1, 4.22, 1.4, 1.55, fz, fz + 0.015, M.whitePlastic);                                 // 다른 스위치 (장식)
+  {
+    const rockerMat = new THREE.MeshStandardMaterial({ color: 0xe9e5da, roughness: 0.45 });
+    const rockers = [4.125, 4.195].map((x) => {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.014), rockerMat);
+      r.position.set(x, 1.225, fz + 0.022);
+      r.userData.dynamic = true;        // 움직이므로 정적 메시 병합에서 뺀다
+      scene.add(r);
+      return r;
+    });
+    const sw = {
+      kind: 'lightSwitch',
+      position: new THREE.Vector3(4.16, 1.225, fz + 0.03),
+      on: false,
+      set(on) {
+        this.on = on;
+        for (const r of rockers) r.rotation.x = on ? 0.22 : -0.22;   // 켜짐: 아래쪽이 눌림
+      },
+      // 교실 안에서만 누를 수 있다 (칸막이 너머 복도에서는 안 됨)
+      inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
+    };
+    sw.set(false);
+    interactables.push(sw);
+  }
   slab(0.15, 1.05, 0, 1.0, -3.72, -3.17, M.wood, { collide: true, tile: 1 });                  // 교탁
   slab(0.1, 1.1, 1.0, 1.04, -3.76, -3.13, M.wood, { tile: 1 });
 
@@ -847,6 +872,7 @@ export function buildClassroom(scene, { hallway = true, backdrop = true } = {}) 
     colliders,
     shards: shardSites.map(([x, z, r]) => ({ x, z, r })),   // 유리 파편이 흩어진 곳 (발소리용)
     lampUnits,
+    interactables,
     update(dt) { for (const u of updaters) u(dt); },
   };
 }

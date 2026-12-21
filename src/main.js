@@ -31,6 +31,7 @@ scene.add(camera);
 const params = new URLSearchParams(location.search);
 function classroomLevel() {
   const r = buildClassroom(scene);
+  for (const it of r.interactables) it.lit = true;
   return {
     ...r,
     title: '공포 분위기 테스트 — 밤의 교실',
@@ -317,12 +318,53 @@ document.addEventListener('pointerlockchange', () => {
   overlay.classList.toggle('hidden', document.pointerLockElement === renderer.domElement);
 });
 
+// ── E키 상호작용: 화면 가운데로 바라보고 있는 가까운 물건 (지금은 교실 전등 스위치) ──
+const interactables = room.interactables || [];
+const promptEl = document.getElementById('prompt');
+let aimed = null;
+const _fwd = new THREE.Vector3(), _to = new THREE.Vector3();
+function updateAim() {
+  aimed = null;
+  let best = Infinity;
+  camera.getWorldDirection(_fwd);
+  for (const it of interactables) {
+    _to.copy(it.position).sub(camera.position);
+    const dist = _to.length();
+    if (dist > 1.7 || !it.inside(player.pos.x, player.pos.z)) continue;
+    const along = _to.dot(_fwd);
+    if (along <= 0) continue;
+    const off = Math.sqrt(Math.max(0, dist * dist - along * along));   // 시선에서 벗어난 거리
+    if (off < 0.16 + dist * 0.06 && off < best) { best = off; aimed = it; }
+  }
+  // 등이 있는 교실의 스위치는 등 상태를 따라간다 (1키로 켜고 꺼도 맞게)
+  for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
+  const text = aimed ? `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}` : '';
+  if (promptEl.innerHTML !== text) promptEl.innerHTML = text;
+  promptEl.classList.toggle('show', !!aimed);
+}
+function interact() {
+  if (!aimed) return;
+  clickSound();
+  if (aimed.kind === 'lightSwitch') {
+    if (aimed.lit && lamps.lamps.length) {
+      lamps.toggleSequence();
+      aimed.set(lamps.anyOn);
+    } else {
+      aimed.set(!aimed.on);                 // 등이 죽은 교실: 딸깍 소리만 나고 아무 일도 없다
+      if (aimed.on) toast('...아무 반응이 없다');
+    }
+  }
+}
+
 // ── 키 입력 ──
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   player.keyDown(e.code);
   if (e.repeat) return;
   switch (e.code) {
+    case 'KeyE':
+      interact();
+      break;
     case 'KeyF':
       flashOn = !flashOn;
       flash.intensity = flashOn ? settings.flashIntensity : 0;
@@ -397,6 +439,7 @@ function frame(timestamp) {
   player.update(dt);
   updateZone();
   updateVisibility();
+  updateAim();
   updateFlashRig(dt);
   lamps.update(dt);
   room.update(dt);
@@ -425,4 +468,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

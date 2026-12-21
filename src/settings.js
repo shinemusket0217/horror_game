@@ -18,20 +18,20 @@ export const SLIDERS = [
 ];
 
 export const DEFAULTS = {
-  exposure: 0.5,
+  exposure: 0.4,
   ambient: 0.04,
-  minLight: 0,        // 빛이 전혀 안 닿는 곳도 이만큼은 보인다 (사방에서 고르게 비추는 빛)
+  minLight: 0.4,        // 빛이 전혀 안 닿는 곳도 이만큼은 보인다 (사방에서 고르게 비추는 빛)
   moon: 2,
-  height: 1.25,
+  height: 1.5,
   bodyWidth: 0.4,
-  flashIntensity: 45,
+  flashIntensity: 150,
   flashAngle: 26,
   flashSoftness: 0.55,
-  fogDistance: 14,
-  noise: 0.08,
+  fogDistance: 20.5,
+  noise: 0.035,
   vignette: 0.75,
-  stepVolume: 0.6,
-  renderScale: 0.6,   // 화면(CSS 픽셀) 대비 실제로 그리는 해상도. 노이즈가 덮어 줘서 낮춰도 티가 덜 난다.
+  stepVolume: 0.3,
+  renderScale: 1,   // 화면(CSS 픽셀) 대비 실제로 그리는 해상도. 노이즈가 덮어 줘서 낮춰도 티가 덜 난다.
 };
 
 // 알 수 없는 키는 버리고, 범위를 벗어난 값은 잘라 낸다.

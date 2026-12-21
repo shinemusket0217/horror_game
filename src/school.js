@@ -246,7 +246,7 @@ export function buildFloor(scene, map, floorNo) {
   const prefabs = [];
   const carves = [];     // 교실 창 쪽 바깥벽 자리: 맵 벽을 빼서 창으로 바깥이 보이고 달빛이 들게 한다
   const fillers = [];    // 교실 옆으로 남는 틈을 메우는 벽
-  const lampUnits = [], shards = [], updaters = [];
+  const lampUnits = [], shards = [], updaters = [], interactables = [];
   const UP = new THREE.Vector3(0, 1, 0);
   for (const r of F.rooms) {
     const P = prefabOf(r);
@@ -277,9 +277,20 @@ export function buildFloor(scene, map, floorNo) {
     }
     for (const sh of built.shards) { const v = toWorld(sh.x, sh.z); shards.push({ x: v.x, z: v.z, r: sh.r }); }
     updaters.push(built.update);
+    // E키로 쓰는 것들: 세계 좌표로 옮기고, 어느 교실 것인지(등이 있는 교실인지) 붙인다
+    const toLocal = new THREE.Matrix4().copy(g.matrixWorld).invert();
+    for (const it of built.interactables) {
+      const inside = it.inside;
+      interactables.push(Object.assign(it, {
+        position: g.localToWorld(it.position.clone()),
+        room: r.name,
+        inside: (x, z) => { const v = new THREE.Vector3(x, Y, z).applyMatrix4(toLocal); return inside(v.x, v.z); },
+      }));
+    }
 
     // 천장 등
     const lit = !!PREFABS[r.prefab];
+    for (const it of interactables) if (it.room === r.name && it.kind === 'lightSwitch') it.lit = lit;
     if (lit) {
       for (const u of built.lampUnits) {
         // 스파크 빛은 교실 그룹 밖으로 꺼내 둔다 (교실을 숨길 때 빛 개수가 바뀌면 셰이더가 다시 컴파일된다)
@@ -573,6 +584,7 @@ export function buildFloor(scene, map, floorNo) {
     title: `${meta.name} ${floorNo}층${prefabs.length ? ` (교실 ${prefabs.length}개)` : ' (회색 상자)'}`,
     colliders,
     lampUnits,
+    interactables,
     shards,
     groundY: Y,
     spawns,
