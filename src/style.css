@@ -118,3 +118,6 @@ html, body {
   z-index: 10;
 }
 #toast.show { opacity: 1; }
+
+.note.maps a { color: #c9c9c9; }
+.note.maps a:hover { color: #fff; }

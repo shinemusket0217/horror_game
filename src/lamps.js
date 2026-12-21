@@ -61,10 +61,12 @@ export class CeilingLamps {
 
   // 켜진 등의 평균 밝기. 벽·천장에서 튕긴 빛(간접광) 흉내에 쓴다.
   get bounce() {
+    if (!this.lamps.length) return 0;
     return this.lamps.reduce((a, l) => a + l.level * (l.dead ? 0.2 : l.cap), 0) / this.lamps.length;
   }
 
   get state() {
+    if (!this.lamps.length) return '없음';
     const on = this.lamps.filter((l) => l.power).length;
     if (this.lamps.some((l) => !l.power && l.startAt < Infinity)) return '켜지는 중';
     if (on === this.lamps.length) return 'ON';

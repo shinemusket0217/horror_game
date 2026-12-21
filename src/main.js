@@ -8,6 +8,7 @@ import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } fr
 import { clickSound, lampSound, sparkSound, footstep, setStepVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic } from './optimize.js';
+import { loadSchoolMap, buildFloor } from './school.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -26,11 +27,39 @@ scene.fog = new THREE.Fog(0x000000, 2, 14);
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
 scene.add(camera);
 
-const room = buildClassroom(scene);
+// ── 맵 고르기: 주소 뒤에 ?floor=4 를 붙이면 학교 맵 파일의 그 층을 회색 상자로 세운다 ──
+const params = new URLSearchParams(location.search);
+function classroomLevel() {
+  const r = buildClassroom(scene);
+  return {
+    ...r,
+    title: '공포 분위기 테스트 — 밤의 교실',
+    groundY: 0,
+    spawns: [{ ...SPAWN, label: '교실' }],
+    outdoorLight: true,
+    dustBounds: () => ({ x0: -ROOM.hx + 0.05, x1: ROOM.hx - 0.05, z0: -ROOM.hz + 0.1, z1: ROOM.hz - 0.1 }),
+  };
+}
+let room;
+if (params.has('floor')) {
+  try {
+    room = buildFloor(scene, await loadSchoolMap('maps/school-map.json'), Number(params.get('floor')));
+  } catch (e) {
+    console.error(e);
+    alert(`학교 맵을 불러오지 못해 교실로 시작합니다.\n${e.message}`);
+  }
+}
+room ??= classroomLevel();
+document.querySelector('#overlay h1').textContent = room.title;
+// 시작 위치: ?team=left 처럼 고를 수 있다. 기본은 오른쪽 팀(1-11 = 지금까지 만든 교실)
+let spawnIndex = Math.max(0, room.spawns.findIndex((s) => s.team === (params.get('team') || 'right')));
 
 // ── 주변광: 완전한 검정이 아니라 '겨우 형체만' 보이는 정도 ──
 const ambient = new THREE.HemisphereLight(0x8a96a8, 0x1c1610, 0.04);
 scene.add(ambient);
+// G키 '밝게 보기'용 고른 빛 (평소 0). 주변광 개수는 셰이더 종류를 바꾸지 않아 켜고 꺼도 멈칫하지 않는다.
+const workAmbient = new THREE.AmbientLight(0xffffff, 0);
+scene.add(workAmbient);
 
 // ── 달빛: 창가 쪽 바깥 높은 곳에서 비스듬히 들어와 창틀·안전봉·의자 그림자를 바닥에 드리운다 ──
 const moon = new THREE.DirectionalLight(0x9fb6e0, 2);
@@ -43,6 +72,8 @@ moon.shadow.bias = -0.0004;
 moon.shadow.normalBias = 0.03;
 moon.shadow.radius = 3;
 moon.shadow.camera.updateProjectionMatrix();
+// 창이 없는 회색 상자 맵에서는 달빛을 뺀다
+if (!room.outdoorLight) { moon.visible = false; moon.castShadow = false; }
 // 달도 교실도 움직이지 않으므로 달빛 그림자 맵은 처음 한 번만 그린다 (매 프레임 2048² 렌더 절약)
 moon.shadow.autoUpdate = false;
 moon.shadow.needsUpdate = true;
@@ -78,13 +109,21 @@ function updateFlashRig(dt) {
 const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on'), onSpark: sparkSound });
 
 // ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
-const dust = new Dust(scene, { x0: -ROOM.hx + 0.05, x1: ROOM.hx - 0.05, z0: -ROOM.hz + 0.1, z1: ROOM.hz - 0.1 }, 1700);
+const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 1700);
+dust.points.position.y = room.groundY;
 
 // ── 플레이어 ──
 const player = new Player(camera, renderer.domElement, room.colliders);
-player.pos.set(SPAWN.x, 0, SPAWN.z);
-player.yaw = SPAWN.yaw;
-player.update(0);
+player.groundY = room.groundY;
+function goToSpawn(i) {
+  const sp = room.spawns[i];
+  player.pos.set(sp.x, 0, sp.z);
+  player.vel.set(0, 0);
+  player.yaw = sp.yaw;
+  player.pitch = 0;
+  player.update(0);
+}
+goToSpawn(spawnIndex);
 // 발소리: 유리 파편이 흩어진 곳을 밟으면 자글거리는 소리가 섞인다
 player.onStep = ({ running }) => {
   const p = player.pos;
@@ -110,6 +149,7 @@ for (const v of [true, false]) {
 
 // ── 설정값 적용 ──
 let settings = { ...DEFAULTS };
+let workLight = false;   // G키 '밝게 보기'
 function apply(s) {
   settings = s;
   const pr = Math.min(s.renderScale, window.devicePixelRatio);
@@ -125,8 +165,8 @@ function apply(s) {
   flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
   flash.penumbra = s.flashSoftness;
   flash.intensity = flashOn ? s.flashIntensity : 0;
-  scene.fog.far = s.fogDistance;
-  scene.fog.near = s.fogDistance * 0.15;
+  scene.fog.far = workLight ? 500 : s.fogDistance;
+  scene.fog.near = workLight ? 400 : s.fogDistance * 0.15;
   post.material.uniforms.uNoise.value = s.noise;
   post.material.uniforms.uVignette.value = s.vignette;
   syncSliders();
@@ -197,7 +237,8 @@ function updateStatus() {
     `손전등   ${on(flashOn)}\n` +
     `교실 등  <span class="${ls === 'OFF' ? 'off' : 'on'}">${ls}</span>\n` +
     `깜빡임   ${on(lamps.flicker)}\n` +
-    `이동     ${player.running ? '달리기' : player.speed > 0.2 ? '걷기' : '정지'}`;
+    `이동     ${player.running ? '달리기' : player.speed > 0.2 ? '걷기' : '정지'}${player.noclip ? ' (벽 통과)' : ''}\n` +
+    `좌표     x ${player.pos.x.toFixed(1)}  z ${player.pos.z.toFixed(1)}`;
 }
 
 // ── 시작 화면과 포인터 잠금 ──
@@ -222,15 +263,32 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'Digit1':
     case 'Numpad1':
+      if (!lamps.lamps.length) { toast('이 맵에는 천장 등이 없습니다'); break; }
       toast(lamps.toggleSequence() ? '교실 등 켜는 중' : '교실 등 끔');
       break;
     case 'Digit2':
     case 'Numpad2':
+      if (!lamps.lamps.length) { toast('이 맵에는 천장 등이 없습니다'); break; }
       lamps.setFlicker(!lamps.flicker);
       toast(lamps.flicker ? '깜빡임 켬' : '깜빡임 끔');
       break;
     case 'KeyH':
       panel.classList.toggle('hidden');
+      break;
+    case 'KeyT':                       // 시작 위치 바꾸기
+      spawnIndex = (spawnIndex + 1) % room.spawns.length;
+      goToSpawn(spawnIndex);
+      toast(`시작 위치: ${room.spawns[spawnIndex].label}`);
+      break;
+    case 'KeyG':                       // 밝게 보기: 안개를 걷고 주변광을 크게 올려 맵 모양을 확인
+      workLight = !workLight;
+      scene.fog.far = workLight ? 500 : settings.fogDistance;
+      scene.fog.near = workLight ? 400 : settings.fogDistance * 0.15;
+      toast(workLight ? '밝게 보기 켬' : '밝게 보기 끔');
+      break;
+    case 'KeyN':                       // 벽 통과 (맵 둘러보기용)
+      player.noclip = !player.noclip;
+      toast(player.noclip ? '벽 통과 켬' : '벽 통과 끔');
       break;
   }
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
@@ -275,6 +333,7 @@ function frame(timestamp) {
   room.update(dt);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
   ambient.intensity = settings.ambient + lamps.bounce * 0.7;
+  workAmbient.intensity = workLight ? 3 : 0;
   dust.update(elapsed, flash, flashOn, lamps.bounce, renderer.getPixelRatio());
   post.render(scene, camera, elapsed);
   updateFps(dt);

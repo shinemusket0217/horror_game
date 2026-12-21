@@ -29,7 +29,8 @@ let html = readFileSync(indexPath, 'utf8');
 const map = JSON.stringify({ imports }, null, 2).replace(/\n/g, '\n    ');
 html = html.replace(/<script type="importmap">[\s\S]*?<\/script>/, `<script type="importmap">\n    ${map}\n  </script>`);
 html = html.replace(/href="src\/style\.css(\?v=[^"]*)?"/, `href="src/style.css?v=${hash('src/style.css')}"`);
-html = html.replace(/<script type="module" src="src\/main\.js(\?v=[^"]*)?"><\/script>/, `<script type="module" src="${imports['./src/main.js']}"></script>`);
+// (예전 버전은 첫 도장 뒤 './src/…'로 바뀐 주소를 못 찾아 main.js 주소가 갱신되지 않았다)
+html = html.replace(/<script type="module" src="(\.\/)?src\/main\.js(\?v=[^"]*)?"><\/script>/, `<script type="module" src="${imports['./src/main.js']}"></script>`);
 html = html.replace(/<meta name="build" content="[^"]*"\s*\/?>/, `<meta name="build" content="${build}" />`);
 writeFileSync(indexPath, html);
 console.log(`build ${build}`);

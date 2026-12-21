@@ -22,7 +22,9 @@ export class Player {
     this.locked = false;
     this.eye = 1.14;      // 눈높이 (m)
     this.radius = 0.2;    // 몸 반지름 (m) — 벽·책상과 이만큼 떨어진다
-    this.onStep = null;   // 발이 바닥에 닿을 때마다 불린다 ({ running })
+    this.onStep = null;
+    this.groundY = 0;     // 바닥 높이 (학교 맵의 층 높이)
+    this.noclip = false;  // 벽 통과 (맵 둘러보기용)   // 발이 바닥에 닿을 때마다 불린다 ({ running })
 
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
@@ -65,7 +67,7 @@ export class Player {
 
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.y * dt;
-    for (let i = 0; i < 3; i++) this._collide();
+    if (!this.noclip) for (let i = 0; i < 3; i++) this._collide();
 
     // 걸을 때 머리가 살짝 흔들림
     const v = this.vel.length();
@@ -76,7 +78,7 @@ export class Player {
     const amp = Math.min(v / RUN, 1) * (running ? 0.045 : 0.03);
     this.bob += (Math.sin(this.bobPhase * 2) * amp - this.bob) * Math.min(1, dt * 12);
 
-    this.camera.position.set(this.pos.x, this.eye + this.bob, this.pos.z);
+    this.camera.position.set(this.pos.x, this.groundY + this.eye + this.bob, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bobPhase) * amp * 0.15, 'YXZ');
     this.speed = v;
     this.running = running && v > WALK + 0.2;
