@@ -291,7 +291,7 @@ export function buildFloor(scene, map, floorNo) {
 
     // 천장 등
     const lit = !!PREFABS[r.prefab];
-    for (const it of interactables) if (it.room === r.name && it.kind === 'lightSwitch') it.lit = lit;
+    for (const it of interactables) if (it.room === r.name) it.lit = lit;   // 등이 살아 있는 교실(이야기가 진행되는 방)인지
     if (lit) {
       for (const u of built.lampUnits) {
         // 스파크 빛은 교실 그룹 밖으로 꺼내 둔다 (교실을 숨길 때 빛 개수가 바뀌면 셰이더가 다시 컴파일된다)

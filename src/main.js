@@ -135,6 +135,8 @@ held.flashlight.updateMatrixWorld(true);
 flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)));
 held.fuse.position.set(0.2, -0.15, -0.42);
 held.fuse.rotation.set(0.25, -1.25, 0.15);
+held.battery.position.set(0.19, -0.15, -0.4);
+held.battery.rotation.set(0.3, -1.1, 0.2);
 let shownItem = null;    // 지금 손에 보이는 물건
 let handLift = 0;        // 0 = 화면 아래로 내림, 1 = 들어 올림
 function updateHand(dt, want) {
@@ -387,16 +389,17 @@ intro.onDone = () => {
   objective.set('방을 조사해보자');
 };
 if (params.get('intro') === '0') { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
-const STORY_ITEMS = ['flashlight', 'fuse'];
+// 방 조사가 끝나는 조건: 스위치로 불을 켜 보고(퓨즈를 끼워야 켜짐), 앞문과 뒷문을 둘 다 열어 봤다
+const searched = { light: false, front: false, back: false };
 let roomSearched = false;
 function checkObjective() {
-  if (roomSearched || !STORY_ITEMS.every((k) => quickbar.has(k))) return;
+  if (roomSearched || !Object.values(searched).every(Boolean)) return;
   roomSearched = true;
   objective.complete();
-  setTimeout(startFuseCutscene, 1200);
+  setTimeout(startRoomCutscene, 1200);
 }
-// 손전등과 퓨즈를 다 찾은 뒤 이어지는 컷신 — 아직 만들지 않음
-function startFuseCutscene() {
+// 방 조사가 끝난 뒤 이어지는 컷신 — 아직 만들지 않음
+function startRoomCutscene() {
   console.info('[이야기] 방 조사 끝 → 다음 컷신 (아직 없음)');
   toast('(여기서 다음 컷신이 시작될 예정)', 2500);
 }
@@ -449,13 +452,13 @@ function interact() {
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
-    checkObjective();
     return;
   }
   if (aimed.kind === 'door') {          // 닫힌 문: 덜컹거리기만 한다
     aimed.rattle();
     doorRattleSound();
     toast(aimed.message, 1800);
+    if (aimed.lit) { searched[aimed.which] = true; checkObjective(); }
     return;
   }
   if (aimed.kind === 'fuseBox') {       // 스위치 위 퓨즈 상자
@@ -473,6 +476,7 @@ function interact() {
     if (aimed.lit && lamps.lamps.length && (!aimed.fuseBox || aimed.fuseBox.powered)) {
       lamps.toggleSequence();
       aimed.set(lamps.anyOn);
+      if (lamps.anyOn) { searched.light = true; checkObjective(); }
     } else {
       aimed.set(!aimed.on);                 // 등이 죽은 교실: 딸깍 소리만 나고 아무 일도 없다
       if (aimed.on) toast('...아무 반응이 없다');
@@ -614,4 +618,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { intro, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { searched, intro, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
