@@ -338,6 +338,27 @@ fileInput.addEventListener('change', async () => {
 });
 document.getElementById('btn-reset').addEventListener('click', () => { apply({ ...DEFAULTS }); toast('기본값'); });
 
+// ── 전체화면 (F키 또는 패널 버튼). 나갈 때는 F 또는 Esc ──
+const fsBtn = document.getElementById('btn-fullscreen');
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFullscreen() {
+  if (fsElement()) {
+    (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+    return;
+  }
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) { toast('이 브라우저는 전체화면을 지원하지 않습니다'); return; }
+  const wasLocked = document.pointerLockElement === renderer.domElement;
+  Promise.resolve(req.call(el, { navigationUI: 'hide' }))
+    .then(() => { if (wasLocked && document.pointerLockElement !== renderer.domElement) player.lock(); })
+    .catch(() => toast('전체화면으로 바꾸지 못했습니다'));
+}
+fsBtn.addEventListener('click', toggleFullscreen);
+const onFsChange = () => { fsBtn.textContent = fsElement() ? '전체화면 끄기' : '전체화면'; };
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
+
 const statusEl = document.getElementById('status');
 function updateStatus() {
   const on = (b) => `<span class="${b ? 'on' : 'off'}">${b ? 'ON' : 'OFF'}</span>`;
@@ -507,6 +528,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   player.keyDown(e.code);
   if (e.repeat) return;
+  if (e.code === 'KeyF') { toggleFullscreen(); return; }   // 전체화면은 컷신 중에도
   if (intro.active || roomCut.active) {   // 컷신 중에는 건너뛰기와 패널 키만
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (intro.active) intro.skip(); else roomCut.finish(); }
     if (e.code === 'KeyH') panel.classList.toggle('hidden');

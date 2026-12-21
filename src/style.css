@@ -101,6 +101,7 @@ html, body {
 .buttons button:hover { background: #333; }
 .buttons #btn-save { background: #4a1414; border-color: #7a2020; color: #fff; }
 .buttons #btn-save:hover { background: #5e1a1a; }
+.buttons #btn-fullscreen { flex-basis: 100%; }
 
 .note { color: #777; font-size: 11px; margin-top: 10px; }
 
