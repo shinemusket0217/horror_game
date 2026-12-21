@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as TX from './textures.js';
+import { placePickup } from './items.js';
 
 // 질감은 인자가 같으면 한 번만 만든다 (학교 맵에 교실을 여러 개 넣어도 캔버스를 다시 그리지 않고,
 // 재질 합치기에서 같은 재질로 묶일 수 있게)
@@ -157,7 +158,7 @@ export function cityBackdrop(width = 140) {
 
 // hallway: false 이면 칸막이 바깥 복도(와 비상구 유도등)를 만들지 않는다 (학교 맵 안에 넣을 때)
 // backdrop: false 이면 창밖 풍경 판을 만들지 않는다 (학교 맵에서는 여러 교실이 판 하나를 같이 쓴다)
-export function buildClassroom(scene, { hallway = true, backdrop = true } = {}) {
+export function buildClassroom(scene, { hallway = true, backdrop = true, story = true } = {}) {
   const colliders = [];
   const interactables = [];   // E키로 쓸 수 있는 것들 (지역 좌표)
   const lampUnits = [];
@@ -456,6 +457,13 @@ export function buildClassroom(scene, { hallway = true, backdrop = true } = {}) 
   }
   slab(0.15, 1.05, 0, 1.0, -3.72, -3.17, M.wood, { collide: true, tile: 1 });                  // 교탁
   slab(0.1, 1.1, 1.0, 1.04, -3.76, -3.13, M.wood, { tile: 1 });
+
+  // ── 처음 방에서 찾을 물건: 교탁 위 손전등, 충전함 앞 바닥에 떨어진 퓨즈 (E키로 줍는다) ──
+  if (story) {
+    const inRoom = (x, z) => x > -HX && x < HX && z > -HZ && z < HZ;
+    interactables.push(placePickup(scene, 'flashlight', new THREE.Vector3(0.62, 1.04 + 0.026, -3.42), 0.9, inRoom));
+    interactables.push(placePickup(scene, 'fuse', new THREE.Vector3(-3.55, 0.018, -3.82), 0.7, inRoom));
+  }
 
   // ── 뒷벽: 긴 게시판, 거울, 높은 책상 ──
   const bz = HZ;

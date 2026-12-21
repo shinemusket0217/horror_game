@@ -34,6 +34,17 @@ export function clickSound() {
   noiseBurst(0.035, 3200, 1.5, 0.5);
 }
 
+// 물건 줍기: 둔하게 '툭' + 옷에 넣는 '슥'
+export function pickupSound() {
+  noiseBurst(0.05, 650, 1.2, 0.35);
+  setTimeout(() => noiseBurst(0.12, 1500, 0.7, 0.12), 70);
+}
+
+// 퀵바에서 꺼내기: 짧게 '슥'
+export function equipSound() {
+  noiseBurst(0.09, 1100, 0.6, 0.12);
+}
+
 export function lampSound(on) {
   if (on) {
     noiseBurst(0.06, 900, 2, 0.35);

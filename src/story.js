@@ -1,0 +1,164 @@
+// 이야기 진행: 시작 컷신(눈 뜨기), 목표 표시, 퀵바(가진 물건).
+
+const clamp01 = (t) => Math.min(1, Math.max(0, t));
+const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
+// 구간 [a, b]에서 0 → 1
+const span = (t, a, b) => ease((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// ── 시작 컷신: 바닥에 누운 채 깨어나 눈을 몇 번 깜빡이고, 일어나 앉아 둘러본 뒤 선다 ──
+// 카메라만 직접 움직이고, 끝나면 플레이어에게 조작을 돌려준다.
+export class WakeUpIntro {
+  constructor({ eyesEl, skipEl, canvas }) {
+    this.eyes = eyesEl;
+    this.top = eyesEl.querySelector('.lid.top');
+    this.bottom = eyesEl.querySelector('.lid.bottom');
+    this.skipEl = skipEl;
+    this.canvas = canvas;
+    this.t = 0;
+    this.active = true;      // 시작 전(클릭 전)에도 눈은 감겨 있다
+    this.started = false;
+    this.onDone = null;
+    this.setLids(0);
+    this.canvas.style.filter = 'blur(10px)';
+  }
+
+  static DURATION = 10.5;
+
+  start() {
+    if (this.started) return;
+    this.started = true;
+    this.skipEl.classList.add('show');
+  }
+
+  // 눈꺼풀: 0 = 감음, 1 = 다 뜸
+  setLids(open) {
+    const h = `${(62 * (1 - open)).toFixed(2)}vh`;
+    this.top.style.height = h;
+    this.bottom.style.height = h;
+  }
+
+  // 시간 t에 눈을 얼마나 떴는지
+  static openAt(t) {
+    if (t < 1.4) return 0;
+    if (t < 2.0) return 0.22 * span(t, 1.4, 2.0);            // 살짝 떴다가
+    if (t < 2.35) return 0.22 * (1 - span(t, 2.0, 2.35));    // 다시 감고
+    if (t < 3.3) return 0.5 * span(t, 2.6, 3.3);             // 반쯤
+    if (t < 3.55) return lerp(0.5, 0.15, span(t, 3.3, 3.55)); // 무겁게 깜빡
+    return lerp(0.15, 1, span(t, 3.55, 4.6));
+  }
+
+  // 카메라 자세 (스폰 기준): 눈높이, 위아래(pitch), 좌우(yaw 더하기), 기울기(roll)
+  static poseAt(t, standEye) {
+    const lieEye = 0.17, sitEye = 0.78;
+    // 누워서 천장을 본다 → 일어나 앉는다 → 둘러본다 → 일어선다
+    const sitUp = span(t, 5.0, 6.8);
+    const stand = span(t, 8.9, 10.3);
+    const eye = lerp(lerp(lieEye, sitEye, sitUp), standEye, stand);
+    const lookAround = Math.sin(clamp01((t - 6.9) / 2.0) * Math.PI * 2) * 0.55 * (1 - stand) * (t > 6.9 ? 1 : 0);
+    const drift = Math.sin(t * 0.7) * 0.05 * (1 - sitUp);
+    const pitch = lerp(lerp(1.32, -0.18, sitUp), 0, stand) + Math.sin(t * 1.3) * 0.02 * (1 - stand);
+    const roll = lerp(0.12, 0, sitUp) + Math.sin(t * 0.9) * 0.015 * (1 - stand);
+    return { eye, pitch, yaw: lookAround + drift, roll };
+  }
+
+  // 반환: 카메라 자세. 컷신이 끝나면 null
+  update(dt, standEye) {
+    if (!this.active) return null;
+    if (this.started) this.t += dt;
+    const t = this.t;
+    this.setLids(WakeUpIntro.openAt(t));
+    const blur = t < 3.6 ? 10 : 10 * (1 - span(t, 3.6, 6.5));
+    this.canvas.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : '';
+    if (t >= WakeUpIntro.DURATION) { this.finish(); return null; }
+    return WakeUpIntro.poseAt(t, standEye);
+  }
+
+  skip() {
+    if (this.active && this.started) this.finish();
+  }
+
+  finish() {
+    this.active = false;
+    this.setLids(1);
+    this.canvas.style.filter = '';
+    this.skipEl.classList.remove('show');
+    this.onDone?.();
+  }
+}
+
+// ── 목표: 화면 가운데에 크게 떴다가 왼쪽 위 구석으로 줄어들며 옮겨 가 반투명하게 남는다 ──
+export class Objective {
+  constructor(el) {
+    this.el = el;
+    this.textEl = el.querySelector('.text');
+    this.timers = [];
+  }
+
+  set(text, { announce = true } = {}) {
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+    this.textEl.textContent = text;
+    this.el.classList.remove('done');
+    if (!announce) { this.el.className = 'show corner'; return; }
+    this.el.className = '';
+    // 다음 프레임에 보이기 시작 (처음 상태에서 서서히 나타나게)
+    requestAnimationFrame(() => requestAnimationFrame(() => this.el.classList.add('show')));
+    this.timers.push(setTimeout(() => this.el.classList.add('corner'), 3200));
+  }
+
+  complete() {
+    this.el.classList.add('done');
+  }
+}
+
+// ── 퀵바: 주운 물건이 순서대로 1, 2, … 칸에 들어간다. 숫자키로 꺼내고 같은 키로 넣는다 ──
+const ICONS = {
+  flashlight: `<svg viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round">
+    <rect x="6" y="19" width="22" height="10" rx="2"/><path d="M28 19 L36 14 V34 L28 29 Z"/><path d="M36 14 H40 V34 H36"/>
+    <path d="M14 19 v-3 h5 v3" /></g></svg>`,
+  fuse: `<svg viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round">
+    <rect x="13" y="17" width="22" height="14" rx="3"/><rect x="7" y="16" width="6" height="16" rx="1.5"/><rect x="35" y="16" width="6" height="16" rx="1.5"/>
+    <path d="M3 24 H7 M41 24 H45"/><path d="M21 17 V31 M27 17 V31" stroke-width="1.6"/></g></svg>`,
+};
+
+export class Quickbar {
+  constructor(el, { slots = 5, labels = {} } = {}) {
+    this.el = el;
+    this.labels = labels;
+    this.items = [];          // 칸 순서대로 물건 이름
+    this.selected = -1;       // 손에 든 칸 (-1 = 빈손)
+    this.slotEls = [];
+    for (let i = 0; i < slots; i++) {
+      const s = document.createElement('div');
+      s.className = 'slot';
+      s.innerHTML = `<span class="key">${i + 1}</span><span class="icon"></span><span class="name"></span>`;
+      el.appendChild(s);
+      this.slotEls.push(s);
+    }
+  }
+
+  has(item) { return this.items.includes(item); }
+  get held() { return this.selected >= 0 ? this.items[this.selected] : null; }
+
+  add(item) {
+    if (this.has(item) || this.items.length >= this.slotEls.length) return -1;
+    this.items.push(item);
+    const i = this.items.length - 1;
+    const s = this.slotEls[i];
+    s.querySelector('.icon').innerHTML = ICONS[item] || '';
+    s.querySelector('.name').textContent = this.labels[item] || item;
+    s.classList.add('filled', 'new');
+    setTimeout(() => s.classList.remove('new'), 900);
+    this.el.classList.add('show');
+    return i;
+  }
+
+  // 숫자키: 그 칸을 손에 든다. 이미 들고 있으면 넣는다. 빈 칸이면 아무 일 없음.
+  select(i) {
+    if (i >= this.items.length) return false;
+    this.selected = this.selected === i ? -1 : i;
+    this.slotEls.forEach((s, k) => s.classList.toggle('selected', k === this.selected));
+    return true;
+  }
+}

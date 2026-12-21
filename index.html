@@ -3,23 +3,25 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="build" content="b360e62" />
+  <meta name="build" content="24bdb26" />
   <title>공포 분위기 테스트 — 교실</title>
-  <link rel="stylesheet" href="src/style.css?v=8ab3951c" />
+  <link rel="stylesheet" href="src/style.css?v=e114062a" />
   <script type="importmap">
     {
       "imports": {
         "three": "./vendor/three/three.module.js?v=5c545450",
-        "./src/audio.js": "./src/audio.js?v=d7a210e6",
-        "./src/classroom.js": "./src/classroom.js?v=fab77831",
+        "./src/audio.js": "./src/audio.js?v=266573ba",
+        "./src/classroom.js": "./src/classroom.js?v=898982e2",
         "./src/dust.js": "./src/dust.js?v=59caed90",
+        "./src/items.js": "./src/items.js?v=9af9ae0b",
         "./src/lamps.js": "./src/lamps.js?v=a6ce6891",
-        "./src/main.js": "./src/main.js?v=3312ab87",
+        "./src/main.js": "./src/main.js?v=4d9c924f",
         "./src/optimize.js": "./src/optimize.js?v=436da5be",
         "./src/player.js": "./src/player.js?v=cc63c561",
         "./src/post.js": "./src/post.js?v=ede71e31",
-        "./src/school.js": "./src/school.js?v=5dd17497",
+        "./src/school.js": "./src/school.js?v=28bdebb2",
         "./src/settings.js": "./src/settings.js?v=fd5cc6de",
+        "./src/story.js": "./src/story.js?v=a2785f9f",
         "./src/textures.js": "./src/textures.js?v=3be2400f",
         "./vendor/three/three.module.js": "./vendor/three/three.module.js?v=5c545450",
         "./vendor/three/three.core.js": "./vendor/three/three.core.js?v=3cdffe23"
@@ -40,10 +42,12 @@
         <tr><td>WASD</td><td>이동</td></tr>
         <tr><td>Shift</td><td>달리기</td></tr>
         <tr><td>마우스</td><td>둘러보기</td></tr>
-        <tr><td>E</td><td>상호작용 (교실 앞문 옆 스위치로 천장 등 켜기 / 끄기)</td></tr>
-        <tr><td>F</td><td>손전등 켜기 / 끄기</td></tr>
-        <tr><td>1</td><td>교실 천장 등 차례로 켜기 / 끄기</td></tr>
-        <tr><td>2</td><td>천장 등 깜빡임 켜기 / 끄기</td></tr>
+        <tr><td>E</td><td>상호작용 (물건 줍기, 앞문 옆 스위치로 등 켜기)</td></tr>
+        <tr><td>1 ~ 5</td><td>퀵바 물건 꺼내기 / 넣기</td></tr>
+        <tr><td>좌클릭</td><td>손전등 켜기 / 끄기 (꺼내 들었을 때)</td></tr>
+        <tr><td>Enter</td><td>시작 컷신 건너뛰기</td></tr>
+        <tr><td>L</td><td>교실 천장 등 차례로 켜기 / 끄기 (테스트)</td></tr>
+        <tr><td>K</td><td>천장 등 깜빡임 켜기 / 끄기 (테스트)</td></tr>
         <tr><td>H</td><td>조절 패널 숨기기 / 보이기</td></tr>
         <tr><td>T</td><td>시작 위치 바꾸기 (학교 맵)</td></tr>
         <tr><td>N</td><td>벽 통과 켜기 / 끄기 (맵 둘러보기)</td></tr>
@@ -68,9 +72,13 @@
     <p class="note" id="build"></p>
   </aside>
 
+  <div id="eyes"><div class="lid top"></div><div class="lid bottom"></div></div>
+  <div id="skip">Enter 건너뛰기</div>
+  <div id="objective"><span class="label">목표</span><span class="text"></span></div>
+  <div id="quickbar"></div>
   <div id="prompt"></div>
   <div id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=3312ab87"></script>
+  <script type="module" src="./src/main.js?v=4d9c924f"></script>
 </body>
 </html>

@@ -34,7 +34,7 @@ const TOL = 0.3;        // 문·구멍이 이만큼 가까운 벽만 뚫는다 (
 const PREFABS = {
   classroom: {
     footprint: FOOTPRINT,
-    build: (parent) => buildClassroom(parent, { hallway: false, backdrop: false }),
+    build: (parent, opts) => buildClassroom(parent, { hallway: false, backdrop: false, ...opts }),
     spawn: CLASS_SPAWN,
     moon: CLASS_MOON,
   },
@@ -268,7 +268,8 @@ export function buildFloor(scene, map, floorNo) {
     g.userData.cluster = gi;     // 교실 단위로 합치고 숨긴다 (main.js)
     scene.add(g);
     g.updateMatrixWorld(true);
-    const built = P.build(g);
+    // 등이 살아 있는 교실(1-11)에만 처음 찾을 물건(손전등·퓨즈)을 둔다
+    const built = P.build(g, { story: !!PREFABS[r.prefab] });
     g.updateMatrixWorld(true);
     const toWorld = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld);
     for (const k of built.colliders) {

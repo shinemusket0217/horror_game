@@ -5,10 +5,12 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, setStepVolume } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, setStepVolume, pickupSound, equipSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
+import { viewModel, ITEMS } from './items.js';
+import { WakeUpIntro, Objective, Quickbar } from './story.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -103,7 +105,6 @@ scene.add(moon, moon.target);
 const flashRig = new THREE.Object3D();
 scene.add(flashRig);
 const flash = new THREE.SpotLight(0xfff0dc, 45, 28, THREE.MathUtils.degToRad(26), 0.55, 2);
-flash.position.set(0.18, -0.22, 0.05);   // 오른손 위치(카메라 기준)
 flash.castShadow = true;
 flash.shadow.mapSize.set(1024, 1024);
 flash.shadow.camera.near = 0.1;
@@ -115,7 +116,44 @@ flash.map = flashlightCookie();
 flashRig.add(flash);
 flashRig.add(flash.target);
 flash.target.position.set(0.02, -0.04, -4);
-let flashOn = true;
+let flashOn = false;     // 손전등 스위치 (꺼내 들었을 때 좌클릭으로)
+let lightOn = false;     // 실제로 빛이 나는지 (꺼내 들고 있고 스위치가 켜짐)
+
+// ── 손에 든 물건: 퀵바에서 꺼내면 오른손 아래에서 올라온다 ──
+const hand = new THREE.Object3D();
+flashRig.add(hand);
+const held = {};
+for (const item of Object.keys(ITEMS)) {
+  const m = viewModel(item);
+  hand.add(m);
+  held[item] = m;
+}
+// 손전등은 빛이 나가는 쪽(flash.target)을 향해 들고, 빛은 렌즈에서 나온다
+held.flashlight.position.set(0.2, -0.15, -0.44);
+held.flashlight.lookAt(flash.target.position);
+held.flashlight.updateMatrixWorld(true);
+flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)));
+held.fuse.position.set(0.2, -0.15, -0.42);
+held.fuse.rotation.set(0.25, -1.25, 0.15);
+let shownItem = null;    // 지금 손에 보이는 물건
+let handLift = 0;        // 0 = 화면 아래로 내림, 1 = 들어 올림
+function updateHand(dt, want) {
+  if (shownItem !== want) {
+    handLift = Math.max(0, handLift - dt * 6);
+    if (handLift === 0) {
+      shownItem = want;
+      for (const [k, m] of Object.entries(held)) m.visible = k === shownItem;
+      if (shownItem) equipSound();
+    }
+  } else if (shownItem) {
+    handLift = Math.min(1, handLift + dt * 4);
+  }
+  const k = 1 - (1 - handLift) ** 3;
+  hand.position.y = -(1 - k) * 0.28;
+  hand.rotation.x = -(1 - k) * 0.6;
+  lightOn = shownItem === 'flashlight' && flashOn && handLift > 0.5;
+  held.flashlight.userData.lens.emissiveIntensity = lightOn ? 2.5 : 0;
+}
 
 function updateFlashRig(dt) {
   flashRig.position.copy(camera.position);
@@ -206,6 +244,7 @@ function updateVisibility() {
 stabilizeShadowShaders(scene);
 const culled = [];
 scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+for (const m of Object.values(held)) m.visible = true;    // 손에 드는 물건도 미리 컴파일
 for (const v of [true, false]) {
   lamps.setLightsVisible(v);
   moon.shadow.needsUpdate = true;
@@ -213,6 +252,7 @@ for (const v of [true, false]) {
   post.render(scene, camera, 0);
 }
 for (const o of culled) o.frustumCulled = true;
+for (const m of Object.values(held)) m.visible = false;
 // 달빛 그림자 맵은 위에서 (모든 교실이 보이는 상태로) 그린 것을 계속 쓴다
 
 // ── 설정값 적용 ──
@@ -232,7 +272,6 @@ function apply(s) {
   setStepVolume(s.stepVolume);
   flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
   flash.penumbra = s.flashSoftness;
-  flash.intensity = flashOn ? s.flashIntensity : 0;
   scene.fog.far = workLight ? 500 : s.fogDistance;
   scene.fog.near = workLight ? 400 : s.fogDistance * 0.15;
   post.material.uniforms.uNoise.value = s.noise;
@@ -271,11 +310,11 @@ function syncSliders() {
 
 const toastEl = document.getElementById('toast');
 let toastTimer = 0;
-function toast(msg) {
+function toast(msg, ms = 1400) {
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
 }
 
 document.getElementById('btn-save').addEventListener('click', () => {
@@ -302,7 +341,7 @@ function updateStatus() {
   const on = (b) => `<span class="${b ? 'on' : 'off'}">${b ? 'ON' : 'OFF'}</span>`;
   const ls = lamps.state;
   statusEl.innerHTML =
-    `손전등   ${on(flashOn)}\n` +
+    `손전등   ${!quickbar.has('flashlight') ? '<span class="off">없음</span>' : shownItem === 'flashlight' ? on(flashOn) : '<span class="off">넣어 둠</span>'}\n` +
     `교실 등  <span class="${ls === 'OFF' ? 'off' : 'on'}">${ls}</span>\n` +
     `깜빡임   ${on(lamps.flicker)}\n` +
     `이동     ${player.running ? '달리기' : player.speed > 0.2 ? '걷기' : '정지'}${player.noclip ? ' (벽 통과)' : ''}\n` +
@@ -315,8 +354,50 @@ const panel = document.getElementById('panel');
 overlay.addEventListener('click', () => player.lock());
 renderer.domElement.addEventListener('click', () => player.lock());
 document.addEventListener('pointerlockchange', () => {
-  overlay.classList.toggle('hidden', document.pointerLockElement === renderer.domElement);
+  const locked = document.pointerLockElement === renderer.domElement;
+  overlay.classList.toggle('hidden', locked);
+  if (locked) intro.start();      // 처음 클릭하면 시작 컷신이 흐른다 (마우스를 풀면 멈춘다)
 });
+// 좌클릭: 손전등을 들고 있으면 켜고 끈다
+document.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || document.pointerLockElement !== renderer.domElement || intro.active) return;
+  if (quickbar.held === 'flashlight') {
+    flashOn = !flashOn;
+    clickSound();
+  }
+});
+
+// ── 이야기: 시작 컷신 → 목표 '방을 조사해보자' → 손전등과 퓨즈를 찾으면 다음 컷신 ──
+const quickbar = new Quickbar(document.getElementById('quickbar'), {
+  labels: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.label])),
+});
+const objective = new Objective(document.getElementById('objective'));
+const intro = new WakeUpIntro({
+  eyesEl: document.getElementById('eyes'),
+  skipEl: document.getElementById('skip'),
+  canvas: renderer.domElement,
+});
+intro.onDone = () => {
+  const sp = room.spawns[spawnIndex];
+  player.yaw = sp.yaw;
+  player.pitch = 0;
+  quickbar.el.classList.add('show');      // 빈 퀵바: 아무것도 가진 게 없다
+  objective.set('방을 조사해보자');
+};
+if (params.get('intro') === '0') { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
+const STORY_ITEMS = ['flashlight', 'fuse'];
+let roomSearched = false;
+function checkObjective() {
+  if (roomSearched || !STORY_ITEMS.every((k) => quickbar.has(k))) return;
+  roomSearched = true;
+  objective.complete();
+  setTimeout(startFuseCutscene, 1200);
+}
+// 손전등과 퓨즈를 다 찾은 뒤 이어지는 컷신 — 아직 만들지 않음
+function startFuseCutscene() {
+  console.info('[이야기] 방 조사 끝 → 다음 컷신 (아직 없음)');
+  toast('(여기서 다음 컷신이 시작될 예정)', 2500);
+}
 
 // ── E키 상호작용: 화면 가운데로 바라보고 있는 가까운 물건 (지금은 교실 전등 스위치) ──
 const interactables = room.interactables || [];
@@ -328,9 +409,10 @@ function updateAim() {
   let best = Infinity;
   camera.getWorldDirection(_fwd);
   for (const it of interactables) {
+    if (it.taken) continue;
     _to.copy(it.position).sub(camera.position);
     const dist = _to.length();
-    if (dist > 1.7 || !it.inside(player.pos.x, player.pos.z)) continue;
+    if (dist > (it.kind === 'pickup' ? 2.0 : 1.7) || !it.inside(player.pos.x, player.pos.z)) continue;
     const along = _to.dot(_fwd);
     if (along <= 0) continue;
     const off = Math.sqrt(Math.max(0, dist * dist - along * along));   // 시선에서 벗어난 거리
@@ -338,12 +420,24 @@ function updateAim() {
   }
   // 등이 있는 교실의 스위치는 등 상태를 따라간다 (1키로 켜고 꺼도 맞게)
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
-  const text = aimed ? `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}` : '';
+  const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기` : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
   if (promptEl.innerHTML !== text) promptEl.innerHTML = text;
   promptEl.classList.toggle('show', !!aimed);
 }
 function interact() {
   if (!aimed) return;
+  if (aimed.kind === 'pickup') {
+    const it = aimed;
+    it.taken = true;
+    it.object.visible = false;
+    const slot = quickbar.add(it.item);
+    pickupSound();
+    toast(it.item === 'flashlight'
+      ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
+      : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
+    checkObjective();
+    return;
+  }
   clickSound();
   if (aimed.kind === 'lightSwitch') {
     if (aimed.lit && lamps.lamps.length) {
@@ -361,22 +455,25 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   player.keyDown(e.code);
   if (e.repeat) return;
+  if (intro.active) {                 // 컷신 중에는 건너뛰기와 패널 키만
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') intro.skip();
+    if (e.code === 'KeyH') panel.classList.toggle('hidden');
+    return;
+  }
+  const slot = /^(Digit|Numpad)([1-9])$/.exec(e.code);
+  if (slot) {                         // 퀵바: 그 칸 물건을 꺼내거나 넣는다
+    quickbar.select(Number(slot[2]) - 1);
+    return;
+  }
   switch (e.code) {
     case 'KeyE':
       interact();
       break;
-    case 'KeyF':
-      flashOn = !flashOn;
-      flash.intensity = flashOn ? settings.flashIntensity : 0;
-      clickSound();
-      break;
-    case 'Digit1':
-    case 'Numpad1':
+    case 'KeyL':                       // (테스트) 천장 등 차례로 켜기 / 끄기
       if (!lamps.lamps.length) { toast('이 맵에는 천장 등이 없습니다'); break; }
       toast(lamps.toggleSequence() ? '교실 등 켜는 중' : '교실 등 끔');
       break;
-    case 'Digit2':
-    case 'Numpad2':
+    case 'KeyK':                       // (테스트) 깜빡임
       if (!lamps.lamps.length) { toast('이 맵에는 천장 등이 없습니다'); break; }
       lamps.setFlicker(!lamps.flicker);
       toast(lamps.flicker ? '깜빡임 켬' : '깜빡임 끔');
@@ -436,11 +533,23 @@ function frame(timestamp) {
   timer.update(timestamp);
   const dt = Math.min(timer.getDelta(), 0.1);
   elapsed += dt;
-  player.update(dt);
+  // 시작 컷신 중에는 카메라를 컷신이 움직인다 (마우스를 풀면 멈춤)
+  const pose = intro.active ? intro.update(player.locked ? dt : 0, player.eye) : null;
+  if (pose) {
+    const sp = room.spawns[spawnIndex];
+    camera.position.set(player.pos.x, room.groundY + pose.eye, player.pos.z);
+    camera.rotation.set(pose.pitch, sp.yaw + pose.yaw, pose.roll, 'YXZ');
+    player.yaw = sp.yaw;
+    player.pitch = 0;
+  } else {
+    player.update(dt);
+  }
   updateZone();
   updateVisibility();
-  updateAim();
+  if (pose) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
+  updateHand(dt, quickbar.held);
+  flash.intensity = lightOn ? settings.flashIntensity : 0;
   lamps.update(dt);
   room.update(dt);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
@@ -449,7 +558,7 @@ function frame(timestamp) {
   ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
   floorLight.intensity = settings.minLight;
-  dust.update(elapsed, flash, flashOn, lamps.bounce, renderer.getPixelRatio());
+  dust.update(elapsed, flash, lightOn, lamps.bounce, renderer.getPixelRatio());
   post.render(scene, camera, elapsed);
   updateFps(dt);
   statusTimer += dt;
@@ -468,4 +577,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { intro, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
