@@ -24,7 +24,7 @@ export class WakeUpIntro {
     this.canvas.style.filter = 'blur(10px)';
   }
 
-  static DURATION = 10.2;
+  static DURATION = 13.7;
 
   start() {
     if (this.started) return;
@@ -51,19 +51,25 @@ export class WakeUpIntro {
 
   // 카메라 자세: 눈높이, 위아래(pitch), 좌우(yaw 더하기), 기울기(roll),
   // move = 앉은 자리 → 선 자리로 옮겨 간 정도 (0..1)
+  // 흐름: 눈 뜨기(~4.6초) → 고개 들기(4.4~6.0) → 1초 쉼 → 둘러보기(7.0~9.9: 처음 보던 오른쪽으로 더 갔다가
+  // 왼쪽까지 천천히 훑고 가운데로) → 1초 쉼 → 일어나며 칠판 쪽으로 몸 돌리기(10.9~13.2) → 조작 넘김
+  // (둘러보기·일어나기는 처음 버전의 0.7배 속도)
   static poseAt(t, standEye) {
     const sitEye = standEye * 0.8;
     const lift = span(t, 4.4, 6.0);            // 떨군 고개를 든다
-    const stand = span(t, 8.3, 9.9);           // 의자에서 일어나 한 발 앞으로
+    const stand = span(t, 10.9, 13.2);         // 의자에서 일어나 한 발 앞으로
     const slump = 0.1 * (1 - lift);            // 고개를 떨구면 눈도 조금 낮다
     // 일어날 때는 상체를 앞으로 숙였다가 편다
     const lean = Math.sin(stand * Math.PI) * 0.28;
     const eye = lerp(sitEye - slump, standEye, stand) - Math.sin(stand * Math.PI) * 0.06;
-    const look = t > 6.2 ? Math.sin(clamp01((t - 6.2) / 2.0) * Math.PI * 2) * 0.5 : 0;   // 좌우로 둘러본다
+    // 둘러보기 (+ = 왼쪽): 오른쪽으로 → 왼쪽 끝까지 → 가운데
+    const look = t < 7.8 ? lerp(0, -0.4, span(t, 7.0, 7.8))
+      : t < 9.2 ? lerp(-0.4, 0.5, span(t, 7.8, 9.2))
+      : lerp(0.5, 0, span(t, 9.2, 9.9));
     const sway = Math.sin(t * 0.8) * 0.03 * (1 - lift);
     const pitch = lerp(-0.85, -0.05, lift) * (1 - stand) - lean + Math.sin(t * 1.3) * 0.015 * (1 - stand);
     const roll = lerp(0.08, 0, lift) + Math.sin(t * 0.9) * 0.012 * (1 - stand);
-    return { eye, pitch, yaw: look * (1 - stand) + sway, roll, move: stand };
+    return { eye, pitch, yaw: look + sway, roll, move: stand };
   }
 
   // 반환: 카메라 자세. 컷신이 끝나면 null
