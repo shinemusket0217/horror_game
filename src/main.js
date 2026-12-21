@@ -136,8 +136,8 @@ function goToSpawn(i) {
 }
 goToSpawn(spawnIndex);
 
-// 학교 맵: 똑같은 교실이 여러 개라 천장 등 빛과 달빛은 한 교실 몫만 있다.
-// 플레이어가 있는 교실(복도면 가장 가까운 교실)로 옮겨 준다.
+// 학교 맵: 똑같은 교실이 여러 개라 달빛은 한 교실 몫만 있다.
+// 플레이어가 있는 교실(복도면 가장 가까운 교실)로 옮겨 준다. (천장 등은 1-11에만 있고 옮기지 않는다)
 const zones = room.zones || [];
 let activeZone = 0, inZone = true;
 function updateZone() {
@@ -153,7 +153,6 @@ function updateZone() {
 }
 function setZone(i) {
   activeZone = i;
-  lamps.setAnchor(i);
   const m = zones[i].moonSpot;
   if (m && moon.isSpotLight) {
     moon.position.copy(m.position);
@@ -396,7 +395,9 @@ function frame(timestamp) {
   lamps.update(dt);
   room.update(dt);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
-  ambient.intensity = settings.ambient + lamps.bounce * (inZone ? 0.7 : 0.25);
+  // (학교 맵에서는 등이 있는 교실 안에서만)
+  const bounceK = !zones.length ? 0.7 : inZone && zones[activeZone].lit ? 0.7 : 0.1;
+  ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
   dust.update(elapsed, flash, flashOn, lamps.bounce, renderer.getPixelRatio());
   post.render(scene, camera, elapsed);

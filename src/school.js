@@ -241,14 +241,12 @@ export function buildFloor(scene, map, floorNo) {
   for (const r of F.rooms) if (r.kind !== 'open' && !prefabOf(r)) roomWalls(r, M.wall);
 
   // ── 직접 만든 교실 넣기 ──
-  // 같은 교실을 여러 개 넣으므로, 천장 등의 빛(점광원)은 첫 교실 몫만 두고 플레이어가 있는
-  // 교실로 옮겨 다닌다 (lamps.js의 anchors). 다른 교실의 등 패널은 첫 교실 패널과 재질을 같이 써서
-  // 다 같이 켜지고 깜빡인다.
+  // 천장 등은 맵에 "prefab": "classroom"이 직접 적힌 교실(4층 1-11)에서만 켜진다.
+  // kind만 classroom인 나머지 복사본은 등이 죽어 있다 (점광원을 교실마다 두면 너무 무겁다).
   const prefabs = [];
   const carves = [];     // 교실 창 쪽 바깥벽 자리: 맵 벽을 빼서 창으로 바깥이 보이고 달빛이 들게 한다
   const fillers = [];    // 교실 옆으로 남는 틈을 메우는 벽
   const lampUnits = [], shards = [], updaters = [];
-  const templates = new Map();   // 프리팹 종류 → 첫 번째로 지은 것의 lampUnits
   const UP = new THREE.Vector3(0, 1, 0);
   for (const r of F.rooms) {
     const P = prefabOf(r);
@@ -281,30 +279,15 @@ export function buildFloor(scene, map, floorNo) {
     updaters.push(built.update);
 
     // 천장 등
-    const tpl = templates.get(P);
-    const anchorsOf = (u) => ({
-      position: g.localToWorld(u.position.clone()),
-      spark: u.spark ? g.localToWorld(u.spark.light.position.clone()) : null,
-    });
-    if (!tpl) {
-      const units = built.lampUnits.map((u) => {
-        const a = anchorsOf(u);
-        const anchors = [];
-        anchors[gi] = a;
+    const lit = !!PREFABS[r.prefab];
+    if (lit) {
+      for (const u of built.lampUnits) {
+        // 스파크 빛은 교실 그룹 밖으로 꺼내 둔다 (교실을 숨길 때 빛 개수가 바뀌면 셰이더가 다시 컴파일된다)
         if (u.spark) { scene.attach(u.spark.light); scene.attach(u.spark.sprite); }
-        return { ...u, position: a.position.clone(), anchors };
-      });
-      templates.set(P, units);
-      lampUnits.push(...units);
+        lampUnits.push({ ...u, position: g.localToWorld(u.position.clone()) });
+      }
     } else {
-      const swap = new Map();
-      built.lampUnits.forEach((u, i) => {
-        const t = tpl[i];
-        t.anchors[gi] = anchorsOf(u);
-        u.panels.forEach((p, j) => swap.set(p.material, t.panels[j].material));
-        if (u.spark) { u.spark.light.removeFromParent(); u.spark.sprite.removeFromParent(); }
-      });
-      g.traverse((o) => { if (o.isMesh && swap.has(o.material)) o.material = swap.get(o.material); });
+      for (const u of built.lampUnits) if (u.spark) { u.spark.light.removeFromParent(); u.spark.sprite.removeFromParent(); }
     }
 
     const corners = offs.map((v) => new THREE.Vector3(v.x + gx, 0, v.z + gz));
@@ -330,6 +313,7 @@ export function buildFloor(scene, map, floorNo) {
     prefabs.push({
       room: r,
       group: g,
+      lit,
       footprint: k,
       rot,
       window: [wx, wz],
@@ -596,7 +580,7 @@ export function buildFloor(scene, map, floorNo) {
     outdoorLight: prefabs.length > 0,    // 회색 상자에는 창이 없고, 교실 창으로만 달빛이 든다
     moonSpot: prefabs[0]?.moonSpot,
     // 교실마다: 그 교실 자리(빛을 옮겨 올 범위)와 달빛
-    zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, moonSpot: p.moonSpot })),
+    zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, moonSpot: p.moonSpot, lit: p.lit })),
     dustBounds(sp) {
       const r = sp.room;
       return { x0: r.x + 0.2, x1: r.x + r.w - 0.2, z0: r.z + 0.2, z1: r.z + r.d - 0.2 };
