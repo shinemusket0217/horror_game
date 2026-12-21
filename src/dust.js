@@ -13,7 +13,9 @@ const vertexShader = /* glsl */`
   uniform float uFlash;
   uniform float uAmbient;
   uniform float uPixelRatio;
+  uniform float uGain;
   varying float vAlpha;
+  varying float vGain;
 
   void main() {
     // 천천히 가라앉으며 이리저리 흔들린다
@@ -29,6 +31,7 @@ const vertexShader = /* glsl */`
     float beam = smoothstep(uCosOuter, uCosInner, c) * uFlash / (1.0 + d * d * 0.12);
     vAlpha = clamp(beam * 1.6 + uAmbient, 0.0, 1.0) * (0.35 + 0.65 * fract(seed * 13.7));
 
+    vGain = uGain;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = (1.2 + seed * 2.0) * uPixelRatio * (2.2 / max(-mv.z, 0.3));
@@ -37,11 +40,12 @@ const vertexShader = /* glsl */`
 
 const fragmentShader = /* glsl */`
   varying float vAlpha;
+  varying float vGain;
   void main() {
     float r = length(gl_PointCoord - 0.5);
     float a = vAlpha * smoothstep(0.5, 0.1, r);
     if (a < 0.003) discard;
-    gl_FragColor = vec4(vec3(1.0, 0.95, 0.85) * a * 1.6, 1.0);
+    gl_FragColor = vec4(vec3(1.0, 0.95, 0.85) * a * 1.6 * vGain, 1.0);
   }
 `;
 
@@ -69,6 +73,7 @@ export class Dust {
         uFlash: { value: 1 },
         uAmbient: { value: 0 },
         uPixelRatio: { value: 1 },
+        uGain: { value: 1 },
       },
       vertexShader,
       fragmentShader,
@@ -84,7 +89,8 @@ export class Dust {
   }
 
   // flash: THREE.SpotLight, on: 손전등 켜짐 여부, ambient: 0..1 (천장 등 밝기)
-  update(time, flash, on, ambient, pixelRatio) {
+  // exposure: 화면 전체 밝기. 어둡게 맞춰도 먼지 반짝임은 그대로 보이게 그만큼 키운다
+  update(time, flash, on, ambient, pixelRatio, exposure = 1) {
     const u = this.material.uniforms;
     u.uTime.value = time;
     flash.getWorldPosition(this._a);
@@ -96,5 +102,6 @@ export class Dust {
     u.uFlash.value = on ? Math.min(flash.intensity / 45, 2) : 0;
     u.uAmbient.value = ambient * 0.05;
     u.uPixelRatio.value = pixelRatio;
+    u.uGain.value = 1.4 / Math.max(exposure, 0.2);
   }
 }

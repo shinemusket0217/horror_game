@@ -25,7 +25,8 @@ export class CeilingLamps {
     this.onSwitch = onSwitch || (() => {});
     this.onSpark = onSpark || (() => {});
     this.flicker = false;
-    this.brightness = 1;   // 조절 패널 '천장 등 밝기' (빛, 패널 빛남, 간접광 모두에 곱한다)
+    this.brightness = 1;
+    this.sparkGain = 1;    // 스파크 밝기 배율 (main.js: 전체 밝기가 낮을수록 키운다)   // 조절 패널 '천장 등 밝기' (빛, 패널 빛남, 간접광 모두에 곱한다)
     this.time = 0;
     this.lamps = units.map((u, i) => {
       const light = new THREE.PointLight(LAMP_COLOR, 0, LAMP_DISTANCE, 2);
@@ -161,7 +162,7 @@ export class CeilingLamps {
       at += 0.02 + r() * 0.09; segs.push([at, 0]);
     }
     l.sparkSegs = segs;
-    l.nextSparkAt = at + 1.5 + r() * 6;
+    l.nextSparkAt = at + 0.8 + r() * 3.5;
     this.onSpark();
   }
 
@@ -175,9 +176,10 @@ export class CeilingLamps {
         if (l.power && l.sparkSegs.length === 0 && t >= l.nextSparkAt) this._sparkEvent(l);
         while (l.sparkSegs.length && t >= l.sparkSegs[0][0]) l.sparkSegs.shift();
         const f = l.sparkSegs.length ? l.sparkSegs[0][1] : 0;
-        l.spark.light.intensity = 2.5 * f;
+        l.spark.light.intensity = 3 * this.sparkGain * f;
         l.spark.sprite.material.opacity = f;
-        l.spark.sprite.scale.setScalar(0.12 + f * 0.25 * (0.6 + Math.random() * 0.8));
+        l.spark.sprite.material.color.setScalar(1.5 * this.sparkGain);   // 빛나는 불꽃 (화면 밝기와 상관없이 눈부시게)
+        l.spark.sprite.scale.setScalar(0.15 + f * 0.35 * (0.6 + Math.random() * 0.8));
       }
       if (!l.power && t >= l.startAt) {
         l.power = true;

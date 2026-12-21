@@ -268,6 +268,7 @@ function apply(s) {
   renderer.toneMappingExposure = s.exposure;
   moon.intensity = s.moon;
   lamps.brightness = s.lampBrightness;
+  lamps.sparkGain = 1 / Math.max(s.exposure, 0.2);   // 화면을 어둡게 맞춰도 스파크는 눈에 띄게
   player.eye = s.height - 0.11;   // 정수리에서 눈까지 약 11 cm
   player.radius = s.bodyWidth / 2;
   setStepVolume(s.stepVolume);
@@ -594,7 +595,7 @@ function frame(timestamp) {
   ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
   floorLight.intensity = settings.minLight;
-  dust.update(elapsed, flash, lightOn, lamps.bounce, renderer.getPixelRatio());
+  dust.update(elapsed, flash, lightOn, lamps.bounce, renderer.getPixelRatio(), settings.exposure);
   post.render(scene, camera, elapsed);
   updateFps(dt);
   statusTimer += dt;
