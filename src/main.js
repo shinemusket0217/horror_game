@@ -7,7 +7,7 @@ import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
 import { clickSound, lampSound, sparkSound, footstep, setStepVolume } from './audio.js';
 import { Dust } from './dust.js';
-import { mergeStatic, mergeInstanced, dedupeMaterials } from './optimize.js';
+import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 
 // ── 렌더러 ──
@@ -60,6 +60,10 @@ scene.add(ambient);
 // G키 '밝게 보기'용 고른 빛 (평소 0). 주변광 개수는 셰이더 종류를 바꾸지 않아 켜고 꺼도 멈칫하지 않는다.
 const workAmbient = new THREE.AmbientLight(0xffffff, 0);
 scene.add(workAmbient);
+// '최저 밝기' 슬라이더: 빛이 전혀 안 닿는 곳도 보이게 하는, 사방에서 고르게 비추는 희미한 푸른 빛.
+// 주변광(하늘빛)과 달리 천장·벽 아래쪽도 똑같이 밝아진다. 먼 곳은 여전히 안개에 묻힌다.
+const floorLight = new THREE.AmbientLight(0xaab6cc, 0);
+scene.add(floorLight);
 
 // ── 달빛: 창가 쪽 바깥 높은 곳에서 비스듬히 들어와 창틀·안전봉·의자 그림자를 바닥에 드리운다 ──
 let moon;
@@ -202,11 +206,18 @@ function updateVisibility() {
 }
 // 천장 등은 꺼져 있을 때 빛 계산에서 빠진다(lamps.js). 켤 때 멈칫하지 않게 두 상태를 모두 컴파일해 둔다.
 // (그림자 맵용 깊이 셰이더는 compile()로 안 잡혀서 한 번씩 실제로 그려 본다)
+// 그림자 맵 셰이더도 종류별로 고정하고(optimize.js), 시작할 때 화면 밖 물체까지 전부 그림자에 그려 미리 만든다
+stabilizeShadowShaders(scene);
+const culled = [];
+scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
 for (const v of [true, false]) {
   lamps.setLightsVisible(v);
+  moon.shadow.needsUpdate = true;
   post.compile(scene, camera);
   post.render(scene, camera, 0);
 }
+for (const o of culled) o.frustumCulled = true;
+moon.shadow.needsUpdate = true;
 
 // ── 설정값 적용 ──
 let settings = { ...DEFAULTS };
@@ -399,6 +410,7 @@ function frame(timestamp) {
   const bounceK = !zones.length ? 0.7 : inZone && zones[activeZone].lit ? 0.7 : 0.1;
   ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
+  floorLight.intensity = settings.minLight;
   dust.update(elapsed, flash, flashOn, lamps.bounce, renderer.getPixelRatio());
   post.render(scene, camera, elapsed);
   updateFps(dt);

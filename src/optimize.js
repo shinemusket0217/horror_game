@@ -168,3 +168,23 @@ export function mergeStatic(scene) {
   scene.updateMatrixWorld(true);
   return { before, after };
 }
+
+// 그림자 맵용 셰이더를 미리 정해 둔다.
+// three.js는 그림자를 그릴 때 모든 물체가 깊이 재질 하나를 같이 쓰면서 질감 유무 같은 설정을
+// 그때그때 바꿔 끼우는데, 셰이더를 다시 고르는 건 인스턴싱·빛 개수가 바뀔 때뿐이라 어떤 셰이더가
+// 만들어지는지가 '그리는 순서'에 따라 달라진다. 그래서 걷다가 처음 보는 조합이 나오면 그 자리에서
+// 컴파일하느라 멈칫한다. 물체를 (인스턴싱, 질감 유무, 그림자 면) 종류별로 나눠 종류마다 깊이 재질을
+// 따로 주면 조합이 고정된다. (main.js에서 시작할 때 모든 물체를 그림자에 한 번씩 그려 미리 컴파일한다)
+export function stabilizeShadowShaders(scene) {
+  const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+  const mats = new Map();
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.castShadow || o.customDepthMaterial || Array.isArray(o.material)) return;
+    const m = o.material;
+    const side = m.shadowSide ?? SHADOW_SIDE[m.side];
+    const key = `${!!o.isInstancedMesh}|${!!m.map}|${!!m.alphaMap}|${side}`;
+    if (!mats.has(key)) mats.set(key, new THREE.MeshDepthMaterial());
+    o.customDepthMaterial = mats.get(key);
+  });
+  return mats.size;
+}

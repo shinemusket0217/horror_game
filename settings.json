@@ -1,6 +1,7 @@
 {
   "exposure": 0.5,
   "ambient": 0.04,
+  "minLight": 0,
   "moon": 2,
   "height": 1.25,
   "bodyWidth": 0.4,

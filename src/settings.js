@@ -3,6 +3,7 @@
 export const SLIDERS = [
   { key: 'exposure',        label: '전체 밝기',      min: 0.2, max: 3,   step: 0.05, unit: '' },
   { key: 'ambient',         label: '주변광',         min: 0,   max: 0.6, step: 0.005, unit: '' },
+  { key: 'minLight',        label: '최저 밝기',      min: 0,   max: 1,   step: 0.01, unit: '' },
   { key: 'moon',            label: '창밖 달빛',      min: 0,   max: 4,   step: 0.01, unit: '' },
   { key: 'height',          label: '키',             min: 1.0, max: 1.9, step: 0.01, unit: 'm' },
   { key: 'bodyWidth',       label: '몸 폭',          min: 0.25, max: 0.7, step: 0.01, unit: 'm' },
@@ -19,6 +20,7 @@ export const SLIDERS = [
 export const DEFAULTS = {
   exposure: 0.5,
   ambient: 0.04,
+  minLight: 0,        // 빛이 전혀 안 닿는 곳도 이만큼은 보인다 (사방에서 고르게 비추는 빛)
   moon: 2,
   height: 1.25,
   bodyWidth: 0.4,
