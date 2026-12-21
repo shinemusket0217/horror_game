@@ -358,6 +358,7 @@ export function buildClassroom(scene) {
     const hourH = hand(0.1, 0.014, 0x111111, 0.026);
     const minH = hand(0.15, 0.009, 0x111111, 0.03);
     const secH = hand(0.16, 0.004, 0xb01818, 0.034);
+    secH.userData.dynamic = true;   // 움직이므로 정적 메시 병합에서 뺀다
     hourH.rotation.z = -((4 + 44 / 60) / 12) * Math.PI * 2;
     minH.rotation.z = -(44 / 60) * Math.PI * 2;
     let sec = 17;

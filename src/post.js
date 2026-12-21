@@ -57,7 +57,7 @@ export class PostFX {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     this.target = new THREE.WebGLRenderTarget(size.x, size.y, {
       type: THREE.HalfFloatType,
-      samples: 4,
+      samples: 2,   // 4× MSAA는 내장 GPU(크롬북)에서 비싸다. 2×면 계단 현상은 노이즈에 거의 묻힌다.
     });
     this.material = new THREE.ShaderMaterial({
       uniforms: {
@@ -83,6 +83,15 @@ export class PostFX {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.target.setSize(size.x, size.y);
     this.material.uniforms.uRes.value.copy(size);
+  }
+
+  // 첫 렌더 전에 셰이더를 미리 컴파일한다 (장면은 렌더 타깃에 그려지므로 그 상태로).
+  compile(scene, camera) {
+    const r = this.renderer;
+    r.setRenderTarget(this.target);
+    r.compile(scene, camera);
+    r.setRenderTarget(null);
+    r.compile(this.scene, this.camera);
   }
 
   render(scene, camera, time) {

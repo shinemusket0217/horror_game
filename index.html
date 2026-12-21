@@ -3,10 +3,27 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="build" content="5e78f41" />
   <title>공포 분위기 테스트 — 교실</title>
-  <link rel="stylesheet" href="src/style.css" />
+  <link rel="stylesheet" href="src/style.css?v=0b7820bc" />
   <script type="importmap">
-    { "imports": { "three": "./vendor/three/three.module.js" } }
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js?v=5c545450",
+        "./src/audio.js": "./src/audio.js?v=17244f96",
+        "./src/classroom.js": "./src/classroom.js?v=6ea6e8a2",
+        "./src/dust.js": "./src/dust.js?v=59caed90",
+        "./src/lamps.js": "./src/lamps.js?v=559965d7",
+        "./src/main.js": "./src/main.js?v=53a05646",
+        "./src/optimize.js": "./src/optimize.js?v=a3251552",
+        "./src/player.js": "./src/player.js?v=516c2a95",
+        "./src/post.js": "./src/post.js?v=ede71e31",
+        "./src/settings.js": "./src/settings.js?v=dbaae6ca",
+        "./src/textures.js": "./src/textures.js?v=3be2400f",
+        "./vendor/three/three.module.js": "./vendor/three/three.module.js?v=5c545450",
+        "./vendor/three/three.core.js": "./vendor/three/three.core.js?v=3cdffe23"
+      }
+    }
   </script>
 </head>
 <body>
@@ -42,10 +59,11 @@
       <input type="file" id="file-load" accept=".json,application/json" hidden />
     </div>
     <p class="note">저장한 settings.json을 이 폴더에 덮어쓰면 다음 실행 때 자동으로 불러옵니다.</p>
+    <p class="note" id="build"></p>
   </aside>
 
   <div id="toast"></div>
 
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="./src/main.js?v=4fee8f4a"></script>
 </body>
 </html>

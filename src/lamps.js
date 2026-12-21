@@ -5,6 +5,9 @@ import * as THREE from 'three';
 //         깨진 묶음은 켤 때 잠깐 번쩍이고 다시 죽는다. 매달린 등기구에서는 스파크가 튄다.
 // 2번 키: 깜빡임. 묶음마다 따로 놀고, 그중 하나는 거의 고장 난 등처럼 심하게 깜빡인다.
 // 등 하나 = 천장 패널 2장 + 점광원 1개 (그림자 없음, 성능 때문)
+// 등이 전부 꺼져 있을 때는 점광원을 아예 빛 계산에서 뺀다(visible=false). 밝기 0이어도
+// 셰이더는 픽셀마다 빛을 계산하므로, 빼 두면 꺼진 교실이 훨씬 가볍다.
+// 켜고 끌 때 셰이더가 다시 컴파일되지 않도록 main.js에서 두 상태를 미리 컴파일해 둔다.
 
 const LAMP_COLOR = 0xe8efd8;   // 오래된 형광등처럼 살짝 누르스름한 초록빛
 const LAMP_INTENSITY = 7;
@@ -43,6 +46,17 @@ export class CeilingLamps {
         broken: i === BROKEN_INDEX,
       };
     });
+    this.lightsVisible = true;
+    this.setLightsVisible(false);
+  }
+
+  setLightsVisible(v) {
+    if (this.lightsVisible === v) return;
+    this.lightsVisible = v;
+    for (const l of this.lamps) {
+      l.light.visible = v;
+      if (l.spark) l.spark.light.visible = v;
+    }
   }
 
   // 켜진 등의 평균 밝기. 벽·천장에서 튕긴 빛(간접광) 흉내에 쓴다.
@@ -152,6 +166,7 @@ export class CeilingLamps {
     this.time += dt;
     const t = this.time;
     const k = 1 - Math.exp(-dt * 60);
+    let lit = false;
     for (const l of this.lamps) {
       if (l.spark) {
         if (l.power && l.sparkSegs.length === 0 && t >= l.nextSparkAt) this._sparkEvent(l);
@@ -178,6 +193,9 @@ export class CeilingLamps {
       // 깨진 묶음은 번쩍일 때만 보이므로 sputter 비율을 쓴다
       l.light.intensity = LAMP_INTENSITY * l.level * (l.dead ? 0.35 : l.cap);
       for (const p of l.panels) p.material.emissiveIntensity = PANEL_GLOW * l.level * (l.dead ? p.sputter : p.glow);
+      if (l.level < 0.002 && !l.power) l.level = 0;
+      if (l.power || l.level > 0) lit = true;
     }
+    this.setLightsVisible(lit);
   }
 }

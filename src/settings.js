@@ -12,6 +12,7 @@ export const SLIDERS = [
   { key: 'fogDistance',     label: '안개 거리',      min: 3,   max: 40,  step: 0.5,  unit: 'm' },
   { key: 'noise',           label: '노이즈 세기',    min: 0,   max: 0.4, step: 0.005, unit: '' },
   { key: 'vignette',        label: '가장자리 어둡게', min: 0,   max: 1.5, step: 0.01, unit: '' },
+  { key: 'renderScale',     label: '렌더 해상도',    min: 0.3, max: 1,   step: 0.05, unit: '×' },
 ];
 
 export const DEFAULTS = {
@@ -26,6 +27,7 @@ export const DEFAULTS = {
   fogDistance: 14,
   noise: 0.08,
   vignette: 0.75,
+  renderScale: 0.6,   // 화면(CSS 픽셀) 대비 실제로 그리는 해상도. 노이즈가 덮어 줘서 낮춰도 티가 덜 난다.
 };
 
 // 알 수 없는 키는 버리고, 범위를 벗어난 값은 잘라 낸다.

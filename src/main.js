@@ -7,11 +7,12 @@ import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
 import { clickSound, lampSound, sparkSound } from './audio.js';
 import { Dust } from './dust.js';
+import { mergeStatic } from './optimize.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, DEFAULTS.renderScale)); // 실제 값은 apply()에서 '렌더 해상도'로
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // shadow.radius로 그림자 가장자리를 부드럽게
@@ -42,6 +43,9 @@ moon.shadow.bias = -0.0004;
 moon.shadow.normalBias = 0.03;
 moon.shadow.radius = 3;
 moon.shadow.camera.updateProjectionMatrix();
+// 달도 교실도 움직이지 않으므로 달빛 그림자 맵은 처음 한 번만 그린다 (매 프레임 2048² 렌더 절약)
+moon.shadow.autoUpdate = false;
+moon.shadow.needsUpdate = true;
 scene.add(moon, moon.target);
 
 // ── 손전등 ──
@@ -87,10 +91,26 @@ flashRig.quaternion.copy(camera.quaternion);
 // ── 후처리 ──
 const post = new PostFX(renderer);
 
+// ── 최적화: 움직이지 않는 메시를 재질별로 합치고, 셰이더를 미리 컴파일한다 ──
+const merged = mergeStatic(scene);
+console.info(`정적 메시 병합: ${merged.before} → ${merged.after}`);
+// 천장 등은 꺼져 있을 때 빛 계산에서 빠진다(lamps.js). 켤 때 멈칫하지 않게 두 상태를 모두 컴파일해 둔다.
+// (그림자 맵용 깊이 셰이더는 compile()로 안 잡혀서 한 번씩 실제로 그려 본다)
+for (const v of [true, false]) {
+  lamps.setLightsVisible(v);
+  post.compile(scene, camera);
+  post.render(scene, camera, 0);
+}
+
 // ── 설정값 적용 ──
 let settings = { ...DEFAULTS };
 function apply(s) {
   settings = s;
+  const pr = Math.min(s.renderScale, window.devicePixelRatio);
+  if (pr !== renderer.getPixelRatio()) {
+    renderer.setPixelRatio(pr);
+    post.setSize();
+  }
   renderer.toneMappingExposure = s.exposure;
   moon.intensity = s.moon;
   player.eye = s.height - 0.11;   // 정수리에서 눈까지 약 11 cm
@@ -227,7 +247,8 @@ function updateFps(dt) {
   worst = Math.max(worst, dt);
   if (fpsTime >= 0.5) {
     const fps = fpsFrames / fpsTime;
-    fpsEl.textContent = `${fps.toFixed(0)} FPS  ${(1000 / fps).toFixed(1)} ms  (최대 ${(worst * 1000).toFixed(0)} ms)`;
+    const c = renderer.domElement;
+    fpsEl.textContent = `${fps.toFixed(0)} FPS  ${(1000 / fps).toFixed(1)} ms  (최대 ${(worst * 1000).toFixed(0)} ms)  ${c.width}×${c.height}`;
     fpsEl.style.color = fps >= 55 ? '#8f8' : fps >= 30 ? '#ff8' : '#f88';
     fpsFrames = 0; fpsTime = 0; worst = 0;
   }
@@ -261,5 +282,9 @@ loadInitialSettings().then(({ values, from }) => {
   renderer.setAnimationLoop(frame);
 });
 
+// 지금 실행 중인 빌드 번호 (index.html의 도장) — 갱신이 됐는지 확인용
+const build = document.querySelector('meta[name="build"]')?.content;
+document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
+
 // 개발/테스트용
-window.__test = { scene, camera, player, lamps, flash, apply, get settings() { return settings; } };
+window.__test = { scene, camera, player, lamps, flash, moon, renderer, post, apply, get settings() { return settings; } };
