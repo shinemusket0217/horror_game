@@ -577,10 +577,11 @@ export function buildFloor(scene, map, floorNo) {
     groundY: Y,
     spawns,
     scale,
-    outdoorLight: prefabs.length > 0,    // 회색 상자에는 창이 없고, 교실 창으로만 달빛이 든다
-    moonSpot: prefabs[0]?.moonSpot,
-    // 교실마다: 그 교실 자리(빛을 옮겨 올 범위)와 달빛
-    zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, moonSpot: p.moonSpot, lit: p.lit })),
+    // 달빛은 등이 있는 교실(1-11)에만. 다른 교실·회색 상자에는 달빛이 없다
+    outdoorLight: prefabs.some((p) => p.lit),
+    moonSpot: prefabs.find((p) => p.lit)?.moonSpot,
+    // 교실마다: 그 교실 자리(플레이어가 어느 교실에 있는지, 어느 교실을 그릴지)와 등이 있는지
+    zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit })),
     dustBounds(sp) {
       const r = sp.room;
       return { x0: r.x + 0.2, x1: r.x + r.w - 0.2, z0: r.z + 0.2, z1: r.z + r.d - 0.2 };

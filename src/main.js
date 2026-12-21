@@ -68,13 +68,16 @@ scene.add(floorLight);
 // ── 달빛: 창가 쪽 바깥 높은 곳에서 비스듬히 들어와 창틀·안전봉·의자 그림자를 바닥에 드리운다 ──
 let moon;
 if (room.moonSpot) {
-  // 학교 맵 안의 교실: 방향광은 층 전체를 비춰 버리므로, 멀리서 교실만 비추는 좁은 원뿔 빛(거리 감쇠 없음)으로
+  // 학교 맵: 달빛은 1-11 한 교실에만. 방향광은 층 전체를 비춰 버리므로, 멀리서 그 교실만 비추는
+  // 좁은 원뿔 빛(거리 감쇠 없음)으로. 빛이 닿는 거리 = 그림자 계산 거리로 맞춘다
+  // (그림자 범위 밖까지 빛이 가면 거기서는 벽을 뚫고 비춘다)
   const m = room.moonSpot;
-  moon = new THREE.SpotLight(0x9fb6e0, 2, 0, m.angle, 0.05, 0);
+  const reach = m.position.distanceTo(m.target) * 2.5;
+  moon = new THREE.SpotLight(0x9fb6e0, 2, reach, m.angle, 0.05, 0);
   moon.position.copy(m.position);
   moon.target.position.copy(m.target);
   moon.shadow.camera.near = 1;
-  moon.shadow.camera.far = m.position.distanceTo(m.target) * 2;
+  moon.shadow.camera.far = reach;
 } else {
   moon = new THREE.DirectionalLight(0x9fb6e0, 2);
   moon.position.set(...MOON.position);
@@ -140,8 +143,8 @@ function goToSpawn(i) {
 }
 goToSpawn(spawnIndex);
 
-// 학교 맵: 똑같은 교실이 여러 개라 달빛은 한 교실 몫만 있다.
-// 플레이어가 있는 교실(복도면 가장 가까운 교실)로 옮겨 준다. (천장 등은 1-11에만 있고 옮기지 않는다)
+// 학교 맵: 플레이어가 있는 교실(복도면 가장 가까운 교실). 어느 교실을 그릴지 정하는 데 쓴다.
+// (천장 등과 달빛은 1-11에만 있다)
 const zones = room.zones || [];
 let activeZone = 0, inZone = true;
 function updateZone() {
@@ -157,14 +160,6 @@ function updateZone() {
 }
 function setZone(i) {
   activeZone = i;
-  const m = zones[i].moonSpot;
-  if (m && moon.isSpotLight) {
-    moon.position.copy(m.position);
-    moon.target.position.copy(m.target);
-    moon.updateMatrixWorld();
-    moon.target.updateMatrixWorld();
-    moon.shadow.needsUpdate = true;
-  }
 }
 updateZone();
 // 발소리: 유리 파편이 흩어진 곳을 밟으면 자글거리는 소리가 섞인다
@@ -200,7 +195,7 @@ function updateVisibility() {
   const reach = workLight ? 60 : settings.fogDistance + 1;
   zones.forEach((z, i) => {
     const d = Math.hypot(Math.max(z.x0 - p.x, 0, p.x - z.x1), Math.max(z.z0 - p.z, 0, p.z - z.z1));
-    const show = i === activeZone || (!inZone && d < reach);   // 빛·달빛이 있는 교실은 늘 그린다 (달 그림자 맵이 그 교실로 그려지게)
+    const show = inZone ? i === activeZone : d < reach;
     for (const o of clusters[i] || []) o.visible = show;
   });
 }
@@ -217,7 +212,7 @@ for (const v of [true, false]) {
   post.render(scene, camera, 0);
 }
 for (const o of culled) o.frustumCulled = true;
-moon.shadow.needsUpdate = true;
+// 달빛 그림자 맵은 위에서 (모든 교실이 보이는 상태로) 그린 것을 계속 쓴다
 
 // ── 설정값 적용 ──
 let settings = { ...DEFAULTS };
