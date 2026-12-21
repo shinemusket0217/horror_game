@@ -267,6 +267,7 @@ function apply(s) {
   }
   renderer.toneMappingExposure = s.exposure;
   moon.intensity = s.moon;
+  lamps.brightness = s.lampBrightness;
   player.eye = s.height - 0.11;   // 정수리에서 눈까지 약 11 cm
   player.radius = s.bodyWidth / 2;
   setStepVolume(s.stepVolume);

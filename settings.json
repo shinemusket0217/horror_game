@@ -5,6 +5,7 @@
   "moon": 2,
   "height": 1.5,
   "bodyWidth": 0.4,
+  "lampBrightness": 1,
   "flashIntensity": 150,
   "flashAngle": 26,
   "flashSoftness": 0.55,

@@ -7,6 +7,7 @@ export const SLIDERS = [
   { key: 'moon',            label: '창밖 달빛',      min: 0,   max: 4,   step: 0.01, unit: '' },
   { key: 'height',          label: '키',             min: 1.0, max: 1.9, step: 0.01, unit: 'm' },
   { key: 'bodyWidth',       label: '몸 폭',          min: 0.25, max: 0.7, step: 0.01, unit: 'm' },
+  { key: 'lampBrightness',  label: '천장 등 밝기',   min: 0,   max: 3,   step: 0.05, unit: '×' },
   { key: 'flashIntensity',  label: '손전등 밝기',    min: 0,   max: 150, step: 1,    unit: '' },
   { key: 'flashAngle',      label: '손전등 각도',    min: 8,   max: 60,  step: 1,    unit: '°' },
   { key: 'flashSoftness',   label: '손전등 가장자리', min: 0,   max: 1,   step: 0.01, unit: '' },
@@ -24,6 +25,7 @@ export const DEFAULTS = {
   moon: 2,
   height: 1.5,
   bodyWidth: 0.4,
+  lampBrightness: 1,    // 교실 천장 등 (켰을 때) 밝기 배율
   flashIntensity: 150,
   flashAngle: 26,
   flashSoftness: 0.55,

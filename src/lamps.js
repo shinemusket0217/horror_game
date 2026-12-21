@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 // 교실 천장 등.
-// 1번 키: 꺼져 있으면 앞줄부터 한 묶음씩 '틱… 틱틱… 팍' 하며 켜지고, 켜져 있으면 모두 꺼진다.
+// L키(테스트)·앞문 옆 스위치: 꺼져 있으면 앞줄부터 한 묶음씩 '틱… 틱틱… 팍' 하며 켜지고, 켜져 있으면 모두 꺼진다.
 //         깨진 묶음은 켤 때 잠깐 번쩍이고 다시 죽는다. 매달린 등기구에서는 스파크가 튄다.
-// 2번 키: 깜빡임. 묶음마다 따로 놀고, 그중 하나는 거의 고장 난 등처럼 심하게 깜빡인다.
+// K키(테스트): 깜빡임. 묶음마다 따로 놀고, 그중 하나는 거의 고장 난 등처럼 심하게 깜빡인다.
 // 등 하나 = 천장 패널 2장 + 점광원 1개 (그림자 없음, 성능 때문)
 // 등이 전부 꺼져 있을 때는 점광원을 아예 빛 계산에서 뺀다(visible=false). 밝기 0이어도
 // 셰이더는 픽셀마다 빛을 계산하므로, 빼 두면 꺼진 교실이 훨씬 가볍다.
@@ -25,6 +25,7 @@ export class CeilingLamps {
     this.onSwitch = onSwitch || (() => {});
     this.onSpark = onSpark || (() => {});
     this.flicker = false;
+    this.brightness = 1;   // 조절 패널 '천장 등 밝기' (빛, 패널 빛남, 간접광 모두에 곱한다)
     this.time = 0;
     this.lamps = units.map((u, i) => {
       const light = new THREE.PointLight(LAMP_COLOR, 0, LAMP_DISTANCE, 2);
@@ -62,7 +63,7 @@ export class CeilingLamps {
   // 켜진 등의 평균 밝기. 벽·천장에서 튕긴 빛(간접광) 흉내에 쓴다.
   get bounce() {
     if (!this.lamps.length) return 0;
-    return this.lamps.reduce((a, l) => a + l.level * (l.dead ? 0.2 : l.cap), 0) / this.lamps.length;
+    return this.brightness * this.lamps.reduce((a, l) => a + l.level * (l.dead ? 0.2 : l.cap), 0) / this.lamps.length;
   }
 
   get state() {
@@ -193,8 +194,8 @@ export class CeilingLamps {
       const target = !l.power ? 0 : l.segs.length ? l.segs[0][1] : steady;
       l.level += (target - l.level) * k;
       // 깨진 묶음은 번쩍일 때만 보이므로 sputter 비율을 쓴다
-      l.light.intensity = LAMP_INTENSITY * l.level * (l.dead ? 0.35 : l.cap);
-      for (const p of l.panels) p.material.emissiveIntensity = PANEL_GLOW * l.level * (l.dead ? p.sputter : p.glow);
+      l.light.intensity = LAMP_INTENSITY * this.brightness * l.level * (l.dead ? 0.35 : l.cap);
+      for (const p of l.panels) p.material.emissiveIntensity = PANEL_GLOW * this.brightness * l.level * (l.dead ? p.sputter : p.glow);
       if (l.level < 0.002 && !l.power) l.level = 0;
       if (l.power || l.level > 0) lit = true;
     }
