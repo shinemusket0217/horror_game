@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildClassroom, SPAWN } from './classroom.js';
+import { buildClassroom, SPAWN, ROOM } from './classroom.js';
 import { CeilingLamps } from './lamps.js';
 import { Player } from './player.js';
 import { PostFX } from './post.js';
@@ -78,7 +78,7 @@ function updateFlashRig(dt) {
 const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on'), onSpark: sparkSound });
 
 // ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
-const dust = new Dust(scene, { x0: -3.7, x1: 3.7, z0: -4.4, z1: 4.4 });
+const dust = new Dust(scene, { x0: -ROOM.hx + 0.05, x1: ROOM.hx - 0.05, z0: -ROOM.hz + 0.1, z1: ROOM.hz - 0.1 }, 1700);
 
 // ── 플레이어 ──
 const player = new Player(camera, renderer.domElement, room.colliders);

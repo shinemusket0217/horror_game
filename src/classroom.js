@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import * as T from './textures.js';
 
 // 좌표계 (바닥 y = 0, 교실 중심이 원점)
-//   교실   x ∈ [-3.75, 3.75] (폭 7.5 m), z ∈ [-4.5, 4.5] (길이 9 m), 천장 2.7 m
+//   교실   x ∈ [-4.5, 4.5] (폭 9 m), z ∈ [-4.5, 4.5] (길이 9 m), 천장 2.7 m
 //   -z = 앞(칠판), +z = 뒤(게시판), -x = 창가, +x = 복도 쪽 칸막이(미닫이문 2개)
-//   복도   x ∈ [3.85, 6.35], z ∈ [-12, 12]
-export const ROOM = { hx: 3.75, hz: 4.5, h: 2.7 };
-export const HALL = { x0: 3.85, x1: 6.35, z0: -12, z1: 12 };
+//   복도   x ∈ [4.6, 7.1], z ∈ [-12, 12]
+export const ROOM = { hx: 4.5, hz: 4.5, h: 2.7 };
+export const HALL = { x0: 4.6, x1: 7.1, z0: -12, z1: 12 };
 export const SPAWN = { x: 0, z: 3.95, yaw: 0 };
 
 const { hx: HX, hz: HZ, h: H } = ROOM;
@@ -207,7 +207,7 @@ export function buildClassroom(scene) {
   // ── 바닥·천장 ──
   floorPlane(-HX, HX, -HZ, HZ, M.floor);
   floorPlane(HX, HALL.x1, HALL.z0, HALL.z1, M.floor);
-  // 그림자를 막도록 두께 있는 천장. 크기를 텍스 0.6 m의 배수로 맞춰 격자가 x = -3.95 + 0.6k, z = -4.8 + 0.6k에 온다.
+  // 그림자를 막도록 두께 있는 천장. 크기를 텍스 0.6 m의 배수로 맞춰 격자가 x = -4.7 + 0.6k, z = -4.8 + 0.6k에 온다.
   slab(-HX - 0.2, HX + 0.1, H, H + 0.12, -4.8, 4.8, M.ceiling, { tile: 1.2 });
   slab(HALL.x0, HALL.x1 + 0.2, H, H + 0.12, HALL.z0, HALL.z1, M.ceiling, { tile: 1.2 });
 
@@ -303,7 +303,7 @@ export function buildClassroom(scene) {
   // 뒤쪽 모서리의 파란 기둥
   slab(-HX, -HX + 0.3, 0, H, 3.95, HZ, M.bluePaint, { collide: true });
 
-  // ── 복도 쪽 칸막이 (x = 3.75 ~ 3.85) ──
+  // ── 복도 쪽 칸막이 (x = 4.5 ~ 4.6) ──
   const px0 = HX, px1 = HX + 0.1, pc = HX + 0.05;
   slab(px0, px1, 0, H, -HZ, -4.1, M.paint, { collide: true });
   slab(px0, px1, 0, H, 4.1, HZ, M.paint, { collide: true });
@@ -372,25 +372,25 @@ export function buildClassroom(scene) {
 
   // ── 앞벽: TV, 칠판, 게시판, 태극기, 교탁 ──
   const fz = -HZ;
-  slab(-3.6, -1.7, 1.45, 2.55, fz, fz + 0.06, M.screen);                                     // TV
-  slab(-3.65, -2.65, 0, 1.0, fz, fz + 0.45, M.whitePlastic, { collide: true });               // 충전함
-  decal(0.92, 0.85, -3.15, 0.52, fz + 0.452, 'z+', M.grille);
-  slab(-2.5, -2.1, 0.6, 1.05, fz, fz + 0.1, M.whitePlastic);                                   // 벽 박스
+  slab(-4.35, -2.45, 1.45, 2.55, fz, fz + 0.06, M.screen);                                     // TV
+  slab(-4.4, -3.4, 0, 1.0, fz, fz + 0.45, M.whitePlastic, { collide: true });               // 충전함
+  decal(0.92, 0.85, -3.9, 0.52, fz + 0.452, 'z+', M.grille);
+  slab(-3.0, -2.6, 0.6, 1.05, fz, fz + 0.1, M.whitePlastic);                                   // 벽 박스
   const board = (x0, x1, map) => {
     slab(x0, x1, 0.9, 2.05, fz, fz + 0.03, M.alu);
     decal(x1 - x0 - 0.06, 1.09, (x0 + x1) / 2, 1.475, fz + 0.032, 'z+', new THREE.MeshStandardMaterial({ map, roughness: 0.85 }));
   };
   board(-1.62, -0.6, T.smallBoardTexture());
   board(-0.55, 2.05, T.chalkboardTexture());
-  board(2.1, 3.22, T.bulletinTexture());
+  board(2.1, 3.4, T.bulletinTexture());
   slab(-1.62, 2.05, 0.86, 0.9, fz, fz + 0.09, M.alu);                                          // 분필 받침
   slab(-0.6, 2.1, 2.44, 2.5, fz + 0.05, fz + 0.16, M.alu);                                     // 칠판 등
   slab(0.06, 0.66, 2.12, 2.52, fz, fz + 0.02, M.alu);                                          // 태극기 액자
   decal(0.56, 0.37, 0.36, 2.32, fz + 0.022, 'z+', new THREE.MeshStandardMaterial({ map: T.flagTexture(), roughness: 0.7 }));
-  slab(2.38, 2.72, 0.3, 0.85, fz, fz + 0.06, M.alu);                                           // 소화기함
-  decal(0.26, 0.13, 2.55, 0.72, fz + 0.062, 'z+', new THREE.MeshStandardMaterial({ map: T.labelTexture('소화기'), roughness: 0.6 }));
-  slab(3.35, 3.47, 1.15, 1.3, fz, fz + 0.015, M.whitePlastic);                                 // 스위치
-  slab(3.35, 3.47, 1.4, 1.55, fz, fz + 0.015, M.whitePlastic);
+  slab(3.13, 3.47, 0.3, 0.85, fz, fz + 0.06, M.alu);                                           // 소화기함
+  decal(0.26, 0.13, 3.3, 0.72, fz + 0.062, 'z+', new THREE.MeshStandardMaterial({ map: T.labelTexture('소화기'), roughness: 0.6 }));
+  slab(4.1, 4.22, 1.15, 1.3, fz, fz + 0.015, M.whitePlastic);                                 // 스위치
+  slab(4.1, 4.22, 1.4, 1.55, fz, fz + 0.015, M.whitePlastic);
   slab(0.15, 1.05, 0, 1.0, -3.72, -3.17, M.wood, { collide: true, tile: 1 });                  // 교탁
   slab(0.1, 1.1, 1.0, 1.04, -3.76, -3.13, M.wood, { tile: 1 });
 
@@ -398,10 +398,10 @@ export function buildClassroom(scene) {
   const bz = HZ;
   slab(-2.2, 2.4, 0.95, 2.2, bz - 0.03, bz, M.alu);
   decal(4.54, 1.19, 0.1, 1.575, bz - 0.032, 'z-', new THREE.MeshStandardMaterial({ map: T.backBoardTexture(), roughness: 0.3 }));
-  slab(2.55, 2.95, 1.1, 1.95, bz - 0.05, bz, M.wood, { tile: 1 });
-  decal(0.32, 0.75, 2.75, 1.525, bz - 0.052, 'z-', M.mirror);
-  slab(3.2, 3.48, 1.65, 1.85, bz - 0.03, bz, M.screen);
-  slab(3.05, 3.15, 1.15, 1.27, bz - 0.015, bz, M.whitePlastic);
+  slab(3.0, 3.4, 1.1, 1.95, bz - 0.05, bz, M.wood, { tile: 1 });
+  decal(0.32, 0.75, 3.2, 1.525, bz - 0.052, 'z-', M.mirror);
+  slab(3.75, 4.03, 1.65, 1.85, bz - 0.03, bz, M.screen);
+  slab(3.6, 3.7, 1.15, 1.27, bz - 0.015, bz, M.whitePlastic);
   {
     const g = merge([
       part(0.04, 1.04, 0.04, -0.3, 0.52, 0), part(0.04, 1.04, 0.04, 0.3, 0.52, 0),
@@ -409,10 +409,10 @@ export function buildClassroom(scene) {
       part(0.6, 0.03, 0.03, 0, 0.25, 0),
     ]);
     const m = new THREE.Mesh(g, M.metal);
-    m.position.set(3.25, 0, bz - 0.26);
+    m.position.set(3.85, 0, bz - 0.26);
     add(m);
-    slab(2.9, 3.6, 1.04, 1.08, bz - 0.47, bz - 0.05, M.wood, { tile: 1 });
-    colliders.push({ x: 3.25, z: bz - 0.26, hx: 0.36, hz: 0.22, rot: 0 });
+    slab(3.5, 4.2, 1.04, 1.08, bz - 0.47, bz - 0.05, M.wood, { tile: 1 });
+    colliders.push({ x: 3.85, z: bz - 0.26, hx: 0.36, hz: 0.22, rot: 0 });
   }
   // 바닥 테이프 자국
   slab(-1.9, -1.45, 0.001, 0.003, 1.6, 1.64, new THREE.MeshStandardMaterial({ color: 0x23366e, roughness: 0.6 }), { cast: false });
@@ -420,11 +420,11 @@ export function buildClassroom(scene) {
   // ── 천장: 조명 패널(일부는 깨짐), 에어컨, 원형 디퓨저 ──
   // 패널 상태: ok / cracked(금 간 채로 켜짐) / dead(깨져서 안 켜짐, 켤 때만 잠깐 번쩍)
   //            hanging(한쪽이 떨어져 매달림, 스파크) / missing(덮개가 없어 속이 보임)
-  const panelXs = [-2.8, -0.95, 0.95, 2.8];
+  const panelXs = [-3.4, -1.15, 1.15, 3.4];
   const panelZs = [-2.9, 0, 2.9];
   const panelState = {
-    '-2.8,-2.9': 'cracked', '0.95,-2.9': 'dead', '2.8,-2.9': 'dead',
-    '-0.95,0': 'hanging', '0.95,2.9': 'cracked', '2.8,2.9': 'missing',
+    '-3.4,-2.9': 'cracked', '1.15,-2.9': 'dead', '3.4,-2.9': 'dead',
+    '-1.15,0': 'hanging', '1.15,2.9': 'cracked', '3.4,2.9': 'missing',
   };
   const shardSites = [];
   const sparkTex = T.sparkTexture();
@@ -493,7 +493,7 @@ export function buildClassroom(scene) {
   }
   slab(-0.45, 0.45, H - 0.06, H, -1.9, -1.0, M.grille, { cast: false });                       // 천장형 에어컨
   slab(-0.22, 0.22, H - 0.07, H - 0.06, -1.67, -1.23, M.whitePlastic, { cast: false });
-  for (const [x, z] of [[-1.9, -1.45], [1.9, -1.45], [-1.9, 1.45], [1.9, 1.45], [0, 1.45]]) {
+  for (const [x, z] of [[-2.3, -1.45], [2.3, -1.45], [-2.3, 1.45], [2.3, 1.45], [0, 1.45]]) {
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 32), M.panelFrame);
     d.position.set(x, H - 0.01, z);
     scene.add(d);
@@ -505,7 +505,7 @@ export function buildClassroom(scene) {
   // ── 책상 30개, 의자: 줄이 흐트러지고, 몇 개는 넘어져 있다 ──
   const desk = deskGeometry();
   const chair = chairGeometry();
-  const pairXs = [-2.05, 0, 2.05];
+  const pairXs = [-2.75, 0, 2.75];   // 짝(1.4 m) 사이 통로 1.35 m ≈ 책상 두 개 폭
   const rowZs = [-2.2, -1.0, 0.2, 1.4, 2.6];
   const deskMats = [];
   const chairMats = [];
@@ -559,7 +559,7 @@ export function buildClassroom(scene) {
   };
 
   // 통로 한가운데, 뒤쪽을 향해 혼자 놓인 의자 / 뒷벽에 붙은 의자
-  placeChair('up', -1.0, 0.8, Math.PI + 0.08);
+  placeChair('up', -1.4, 0.8, Math.PI + 0.08);
   placeChair('up', 0.7, HZ - 0.3, 0.05);
 
   // 1) 서 있는 책상
@@ -676,11 +676,11 @@ export function buildClassroom(scene) {
   const e = 0.004;
   // 앞벽
   crack('z+', -1.05, 2.42, -HZ + e, 1.2);
-  crack('z+', 3.45, 2.2, -HZ + e, 0.9);
+  crack('z+', 4.0, 2.2, -HZ + e, 0.9);
   crack('z+', 0.9, 0.45, -HZ + e, 1.1);
   crack('z+', 1.45, 1.7, -HZ + 0.036, 0.75);            // 칠판
   // 뒷벽
-  crack('z-', -2.95, 1.55, HZ - e, 1.5);
+  crack('z-', -3.4, 1.55, HZ - e, 1.5);
   crack('z-', 1.7, 0.5, HZ - e, 0.9);
   crack('z-', -0.4, 2.45, HZ - e, 1.0);
   // 창가 벽
@@ -691,50 +691,50 @@ export function buildClassroom(scene) {
   crack('x-', HX - e, 0.55, -1.0, 0.8);
   // 바닥
   crack('up', 0.6, e, -0.3, 1.7);
-  crack('up', -3.05, e, 3.25, 1.3);
-  crack('up', 3.05, e, -3.5, 1.1);
+  crack('up', -3.75, e, 3.4, 1.3);
+  crack('up', 3.75, e, -3.5, 1.1);
   crack('up', 1.5, e, 3.7, 0.9);
   // 천장
   crack('down', 0.4, H - e, 2.0, 1.7);
-  crack('down', -2.4, H - e, -3.6, 1.2);
-  crack('down', 2.6, H - e, 0.6, 1.0);
+  crack('down', -2.9, H - e, -3.6, 1.2);
+  crack('down', 3.0, H - e, 0.6, 1.0);
   // 복도
   crack('x-', HALL.x1 - e, 1.2, -4.5, 1.3);
-  crack('up', 5.0, e, 0.5, 1.5);
+  crack('up', 5.8, e, 0.5, 1.5);
   crack('x+', HX + 0.1 + e, 1.6, 7.0, 1.2);
   // 깨진 유리: 칸막이 창 한 칸, 채광창 한 칸, TV, 거울
   sticker(glassCrackMat, 'x-', HX + 0.045, 1.62, 0.58, 0.95);
   sticker(glassCrackMat, 'x+', HX + 0.055, 1.62, 0.58, 0.95);
   sticker(glassCrackMat, 'x-', HX + 0.045, 2.41, -2.6, 0.5);
-  sticker(glassCrackMat, 'z+', -2.35, 2.05, -HZ + 0.064, 0.8);
-  sticker(glassCrackMat, 'z-', 2.75, 1.6, HZ - 0.056, 0.5);
+  sticker(glassCrackMat, 'z+', -3.1, 2.05, -HZ + 0.064, 0.8);
+  sticker(glassCrackMat, 'z-', 3.2, 1.6, HZ - 0.056, 0.5);
   // 천장 물 자국
-  sticker(stainMat, 'down', -2.45, H - 0.005, 1.5, 1.5);
+  sticker(stainMat, 'down', -3.0, H - 0.005, 1.5, 1.5);
   sticker(stainMat, 'down', 1.0, H - 0.005, -3.4, 1.1);
-  sticker(stainMat, 'down', -2.9, H - 0.005, 3.6, 1.2);
-  sticker(stainMat, 'down', 1.75, H - 0.005, -0.9, 1.2);
+  sticker(stainMat, 'down', -3.6, H - 0.005, 3.6, 1.2);
+  sticker(stainMat, 'down', 2.4, H - 0.005, -0.7, 1.2);
 
   // 빠진 천장 텍스 두 장: 하나는 바닥에 떨어져 깨졌고, 하나는 한쪽 모서리에 걸려 늘어졌다
-  slab(-2.75, -2.15, H - 0.003, H - 0.001, 1.2, 1.8, M.hole, { cast: false });
-  slab(1.45, 2.05, H - 0.003, H - 0.001, -1.2, -0.6, M.hole, { cast: false });
+  slab(-3.5, -2.9, H - 0.003, H - 0.001, 1.2, 1.8, M.hole, { cast: false });
+  slab(1.9, 2.5, H - 0.003, H - 0.001, -1.2, -0.6, M.hole, { cast: false });
   {
     const tileA = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.014, 0.34), M.ceiling);
-    tileA.position.set(-2.05, 0.012, 1.0);
+    tileA.position.set(-2.95, 0.012, 1.0);
     tileA.rotation.set(0.04, 0.7, 0.03);
     add(tileA);
     const tileB = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.014, 0.26), M.ceiling);
-    tileB.position.set(-1.7, 0.008, 1.12);
+    tileB.position.set(-2.6, 0.008, 1.12);
     tileB.rotation.set(0, -0.4, 0);
     add(tileB);
     const g = new THREE.Group();
-    g.position.set(1.45, H - 0.01, -0.9);
+    g.position.set(1.9, H - 0.01, -0.9);
     g.rotation.z = -1.15;
     scene.add(g);
     const tileC = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.014, 0.6), M.ceiling);
     tileC.position.set(0.3, -0.007, 0);
     tileC.castShadow = true;
     g.add(tileC);
-    shardSites.push([-1.9, 1.1, 0.5, 18]);
+    shardSites.push([-2.8, 1.1, 0.5, 18]);
   }
   // 칸막이 유리 파편
   shardSites.push([HX - 0.35, 0.58, 0.45, 20]);
@@ -772,7 +772,7 @@ export function buildClassroom(scene) {
   slab(HX, hx1 + 0.2, 0, H, HALL.z0 - 0.2, HALL.z0, M.hallPaint, { collide: true }); // 막다른 끝
   slab(HX, hx1 + 0.2, 0, H, HALL.z1, HALL.z1 + 0.2, M.hallPaint, { collide: true });
   slab(hx1 - 0.012, hx1, 0, 0.1, HALL.z0, HALL.z1, M.skirting, { cast: false });
-  for (const z of [-9.5, -6, 6, 9.5]) slab(5.0, 5.3, H - 0.04, H, z - 0.6, z + 0.6, M.panelFrame, { cast: false });
+  for (const z of [-9.5, -6, 6, 9.5]) slab(5.7, 6.0, H - 0.04, H, z - 0.6, z + 0.6, M.panelFrame, { cast: false });
   // 복도 바깥벽 창 (어두운 유리)
   for (const z of [-8, -2.5, 2.5, 8]) {
     slab(hx1 - 0.02, hx1, 1.0, 2.2, z - 1.0, z + 1.0, new THREE.MeshStandardMaterial({ color: 0x0b0f16, roughness: 0.1, metalness: 0.4 }), { cast: false });
