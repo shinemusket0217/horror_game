@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rng } from './textures.js';
+import { buildClassroom, FOOTPRINT, SPAWN as CLASS_SPAWN, MOON as CLASS_MOON } from './classroom.js';
 
 // 학교 맵(maps/school-map.json)의 한 층을 회색 상자로 세운다.
 //
@@ -12,6 +13,9 @@ import { rng } from './textures.js';
 //   wallHoles      from~to 사이 벽에 구멍
 //   innerDoors     방과 방 사이 문 구멍
 //   walls, pillars, barriers, elevator, breakableWalls, collapsed, fireAlarm, stairs도 세운다
+//   prefab         방에 "prefab": "classroom"이 있으면 회색 상자 대신 직접 만든 교실을 넣는다.
+//                  교실 크기는 그대로 두고, 그 방에 꼭 맞도록 층 평면 전체를 같은 비율로 키운다.
+//                  (문 너비·벽 두께·높이는 그대로) 교실의 복도 쪽 칸막이가 방의 문 쪽을 향하게 돌린다.
 //
 // 좌표는 전부 파일에서 읽는다. 파일에 없는 값(문 높이 등)만 아래 기본값을 쓰고,
 // meta에 같은 이름의 값이 있으면 그 값을 쓴다.
@@ -22,6 +26,42 @@ const DEFAULTS = {
   plateHeight: 0.26,
 };
 const TOL = 0.3;        // 문·구멍이 이만큼 가까운 벽만 뚫는다 (m)
+
+// 방 안에 넣을 수 있는 직접 만든 공간들.
+// 교실은 지역 좌표에서 +x 쪽이 복도(문 두 개 달린 칸막이), -x 쪽이 창, -z 쪽이 칠판이다.
+const PREFABS = {
+  classroom: {
+    footprint: FOOTPRINT,
+    build: (parent) => buildClassroom(parent, { hallway: false }),
+    spawn: CLASS_SPAWN,
+    moon: CLASS_MOON,
+  },
+};
+// 문이 있는 쪽(side)으로 교실의 +x(복도 쪽)를 돌리는 각도
+const SIDE_ROT = { e: 0, n: Math.PI / 2, w: Math.PI, s: -Math.PI / 2 };
+const prefabRot = (r) => SIDE_ROT[r.doors?.[0]?.side] ?? 0;
+function rotatedSize(fp, rot) {
+  const w = fp.x1 - fp.x0, d = fp.z1 - fp.z0;
+  return Math.abs(Math.sin(rot)) > 0.5 ? [d, w] : [w, d];
+}
+
+// 평면 좌표(x, z, w, d와 점 목록)만 s배. 높이(y), 문 너비(width)는 그대로.
+const POINT_KEYS = new Set(['outline', 'from', 'to', 'fireAlarm']);
+function scaleFloor(F, s) {
+  const walk = (v, key) => {
+    if (Array.isArray(v)) {
+      if (POINT_KEYS.has(key) && v.length === 2 && typeof v[0] === 'number') return [v[0] * s, v[1] * s];
+      return v.map((x) => walk(x, key));
+    }
+    if (v && typeof v === 'object') {
+      const out = {};
+      for (const [k, x] of Object.entries(v)) out[k] = (k === 'x' || k === 'z' || k === 'w' || k === 'd') && typeof x === 'number' ? x * s : walk(x, k);
+      return out;
+    }
+    return v;
+  };
+  return walk(F, '');
+}
 
 // 회색 상자용 재질 (밝기만 조금씩 달리해서 구분)
 function materials() {
@@ -42,8 +82,9 @@ function materials() {
   })();
   const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...extra });
   return {
-    floor: std(0xffffff, { map: grid }),       // 1 m 격자
-    ceiling: std(0x7a7a7a),
+    // 바닥·천장은 교실 바닥·천장과 같은 높이에 겹치므로 살짝 뒤로 밀어 교실 쪽이 보이게 한다
+    floor: std(0xffffff, { map: grid, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // 1 m 격자
+    ceiling: std(0x7a7a7a, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),
     wall: std(0xc2c2c2),
     outer: std(0xa6a6a6),
     pillar: std(0x7c7c7c),
@@ -98,8 +139,17 @@ export async function loadSchoolMap(url) {
 
 export function buildFloor(scene, map, floorNo) {
   const meta = map.meta;
-  const F = map.floors.find((f) => f.floor === floorNo);
+  let F = map.floors.find((f) => f.floor === floorNo);
   if (!F) throw new Error(`${floorNo}층이 맵 파일에 없습니다`);
+  // 직접 만든 교실이 들어갈 방이 있으면, 교실이 꼭 맞도록 층 전체를 키운다
+  let scale = 0;
+  for (const r of F.rooms) {
+    if (!PREFABS[r.prefab]) continue;
+    const [fw, fd] = rotatedSize(PREFABS[r.prefab].footprint, prefabRot(r));
+    scale = Math.max(scale, fw / r.w, fd / r.d);
+  }
+  scale ||= 1;
+  if (scale !== 1) F = scaleFloor(F, scale);
   const opt = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (typeof meta[k] === 'number') opt[k] = meta[k];
   const T = meta.wallThickness;
@@ -173,7 +223,53 @@ export function buildFloor(scene, map, floorNo) {
     walls.push({ x0, x1: x0 + t2, z0: z0 + t2, z1: z1 - t2, mat });    // w
     walls.push({ x0: x1 - t2, x1, z0: z0 + t2, z1: z1 - t2, mat });    // e
   };
-  for (const r of F.rooms) if (r.kind !== 'open') roomWalls(r, M.wall);
+  for (const r of F.rooms) if (r.kind !== 'open' && !PREFABS[r.prefab]) roomWalls(r, M.wall);
+
+  // ── 직접 만든 교실 넣기 ──
+  const prefabs = [];
+  const carves = [];     // 교실 창 쪽 바깥벽 자리: 맵 벽을 빼서 창으로 바깥이 보이고 달빛이 들게 한다
+  const lampUnits = [], shards = [], updaters = [];
+  const UP = new THREE.Vector3(0, 1, 0);
+  for (const r of F.rooms) {
+    const P = PREFABS[r.prefab];
+    if (!P) continue;
+    const rot = prefabRot(r);
+    const fp = P.footprint;
+    const g = new THREE.Group();
+    g.rotation.y = rot;
+    const c = new THREE.Vector3((fp.x0 + fp.x1) / 2, 0, (fp.z0 + fp.z1) / 2).applyAxisAngle(UP, rot);
+    g.position.set(r.x + r.w / 2 - c.x, Y, r.z + r.d / 2 - c.z);    // 교실 바닥 범위의 가운데 = 방 가운데
+    scene.add(g);
+    g.updateMatrixWorld(true);
+    const built = P.build(g);
+    g.updateMatrixWorld(true);
+    const toWorld = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld);
+    for (const k of built.colliders) {
+      const v = toWorld(k.x, k.z);
+      colliders.push({ x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.rot + rot });
+    }
+    for (const sh of built.shards) { const v = toWorld(sh.x, sh.z); shards.push({ x: v.x, z: v.z, r: sh.r }); }
+    for (const u of built.lampUnits) lampUnits.push({ ...u, position: g.localToWorld(u.position.clone()) });
+    updaters.push(built.update);
+    const corners = [[fp.x0, fp.z0], [fp.x1, fp.z0], [fp.x1, fp.z1], [fp.x0, fp.z1]].map(([x, z]) => toWorld(x, z));
+    const xs = corners.map((v) => v.x), zs = corners.map((v) => v.z);
+    // 교실 바닥 범위를 창 쪽(지역 -x)으로만 벽 두께만큼 늘린 곳. 다른 쪽 맵 벽은 교실 벽과 등을 맞대고 그대로 둔다
+    const k = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+    const wx = -Math.cos(rot), wz = Math.sin(rot), grow = T + 0.05;
+    if (wx < -0.5) k.x0 -= grow; else if (wx > 0.5) k.x1 += grow;
+    if (wz < -0.5) k.z0 -= grow; else if (wz > 0.5) k.z1 += grow;
+    carves.push(k);
+    const sp = toWorld(P.spawn.x, P.spawn.z);
+    const moonPos = g.localToWorld(new THREE.Vector3(...P.moon.position));
+    const moonTarget = g.localToWorld(new THREE.Vector3(...P.moon.target));
+    const reach = Math.hypot(fp.x1 - fp.x0, fp.z1 - fp.z0) / 2;
+    prefabs.push({
+      room: r,
+      spawn: { x: sp.x, z: sp.z, yaw: P.spawn.yaw + rot },
+      // 달빛은 교실에만 닿도록 멀리서 교실을 비추는 좁은 원뿔 빛으로 (방향광은 층 전체를 비춰 버린다)
+      moonSpot: { position: moonPos, target: moonTarget, angle: Math.atan(reach / moonPos.distanceTo(moonTarget)) + 0.04 },
+    });
+  }
 
   // ── 구멍 목록 ──
   // orient: 'x' = 동서로 뻗은 벽(지도에서 가로)만, 'z' = 남북으로 뻗은 벽만, null = 둘 다
@@ -212,6 +308,14 @@ export function buildFloor(scene, map, floorNo) {
     const [a0, a1] = alongX ? [w.x0, w.x1] : [w.z0, w.z1];       // 벽이 뻗은 방향
     const [p0, p1] = alongX ? [w.z0, w.z1] : [w.x0, w.x1];       // 벽 두께 방향
     const cuts = [];
+    // 교실 창 쪽 바깥벽: 두께 방향으로 겹치는 벽에서, 길이 방향으로 겹치는 부분을 통째로 뺀다
+    for (const k of carves) {
+      const [q0, q1] = alongX ? [k.z0, k.z1] : [k.x0, k.x1];
+      const [c0, c1] = alongX ? [k.x0, k.x1] : [k.z0, k.z1];
+      if (p1 <= q0 + 0.01 || p0 >= q1 - 0.01) continue;
+      const s = Math.max(a0, c0), e = Math.min(a1, c1);
+      if (e - s > 0.01) cuts.push([s, e, CH]);
+    }
     for (const h of holes) {
       if (h.orient && h.orient !== (alongX ? 'x' : 'z')) continue;
       const line = alongX ? h.z : h.x, c = alongX ? h.x : h.z;
@@ -227,7 +331,7 @@ export function buildFloor(scene, map, floorNo) {
     let at = a0;
     for (const [s, e, hh] of cuts) {
       if (s > at) piece(at, s, 0, CH, true);
-      piece(Math.max(s, at), e, hh, CH, false);                  // 문 위 막음
+      if (hh < CH) piece(Math.max(s, at), e, hh, CH, false);    // 문 위 막음
       at = Math.max(at, e);
     }
     if (at < a1) piece(at, a1, 0, CH, true);
@@ -326,6 +430,8 @@ export function buildFloor(scene, map, floorNo) {
   // ── 시작 위치: spawns의 방 가운데, 그 방 문 쪽을 바라보게 ──
   const spawns = (F.spawns || []).map((sp) => {
     const r = F.rooms.find((rr) => rr.name === sp.room);
+    const pf = prefabs.find((p) => p.room === r);
+    if (pf) return { ...pf.spawn, team: sp.team, label: `${sp.team} (${sp.room})`, room: r };
     const x = r.x + r.w / 2, z = r.z + r.d / 2;
     let yaw = 0;
     if (r.doors?.length) {
@@ -341,19 +447,22 @@ export function buildFloor(scene, map, floorNo) {
     spawns.push({ x: r.x + r.w / 2, z: r.z + r.d / 2, yaw: 0, label: r.name, room: r });
   }
 
+  if (scale !== 1) console.info(`맵 평면 ${scale.toFixed(3)}배 (교실 크기에 맞춤)`);
   scene.updateMatrixWorld(true);
   return {
-    title: `${meta.name} ${floorNo}층 (회색 상자)`,
+    title: `${meta.name} ${floorNo}층 (회색 상자${prefabs.length ? ' + ' + prefabs.map((p) => p.room.name).join(', ') + ' 교실' : ''})`,
     colliders,
-    lampUnits: [],
-    shards: [],
+    lampUnits,
+    shards,
     groundY: Y,
     spawns,
-    outdoorLight: false,     // 창이 없으므로 달빛 없음
+    scale,
+    outdoorLight: prefabs.length > 0,    // 회색 상자에는 창이 없고, 교실 창으로만 달빛이 든다
+    moonSpot: prefabs[0]?.moonSpot,
     dustBounds(sp) {
       const r = sp.room;
       return { x0: r.x + 0.2, x1: r.x + r.w - 0.2, z0: r.z + 0.2, z1: r.z + r.d - 0.2 };
     },
-    update() {},
+    update(dt) { for (const u of updaters) u(dt); },
   };
 }

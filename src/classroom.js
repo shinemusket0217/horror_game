@@ -8,6 +8,10 @@ import * as T from './textures.js';
 export const ROOM = { hx: 4.5, hz: 4.5, h: 2.7 };
 export const HALL = { x0: 4.6, x1: 7.1, z0: -12, z1: 12 };
 export const SPAWN = { x: 0, z: 3.95, yaw: 0 };
+// 교실이 차지하는 바닥 범위 (벽 바깥면까지). 학교 맵에 넣을 때 이 크기에 맞춰 맵을 키운다.
+export const FOOTPRINT = { x0: -ROOM.hx - 0.2, x1: ROOM.hx + 0.1, z0: -ROOM.hz - 0.2, z1: ROOM.hz + 0.2 };
+// 달빛이 들어오는 방향: 창가(-x) 바깥 높은 곳 → 교실 가운데
+export const MOON = { position: [-14, 7, -2.5], target: [0, 0, 0] };
 
 const { hx: HX, hz: HZ, h: H } = ROOM;
 
@@ -119,7 +123,8 @@ function backpackGeometry() {
 
 // ── 교실 짓기 ──
 
-export function buildClassroom(scene) {
+// hallway: false 이면 칸막이 바깥 복도(와 비상구 유도등)를 만들지 않는다 (학교 맵 안에 넣을 때)
+export function buildClassroom(scene, { hallway = true } = {}) {
   const colliders = [];
   const lampUnits = [];
   const updaters = [];
@@ -206,10 +211,10 @@ export function buildClassroom(scene) {
 
   // ── 바닥·천장 ──
   floorPlane(-HX, HX, -HZ, HZ, M.floor);
-  floorPlane(HX, HALL.x1, HALL.z0, HALL.z1, M.floor);
+  if (hallway) floorPlane(HX, HALL.x1, HALL.z0, HALL.z1, M.floor);
   // 그림자를 막도록 두께 있는 천장. 크기를 텍스 0.6 m의 배수로 맞춰 격자가 x = -4.7 + 0.6k, z = -4.8 + 0.6k에 온다.
   slab(-HX - 0.2, HX + 0.1, H, H + 0.12, -4.8, 4.8, M.ceiling, { tile: 1.2 });
-  slab(HALL.x0, HALL.x1 + 0.2, H, H + 0.12, HALL.z0, HALL.z1, M.ceiling, { tile: 1.2 });
+  if (hallway) slab(HALL.x0, HALL.x1 + 0.2, H, H + 0.12, HALL.z0, HALL.z1, M.ceiling, { tile: 1.2 });
 
   // ── 앞·뒤 벽 ──
   slab(-HX - 0.2, HX + 0.1, 0, H, -HZ - 0.2, -HZ, M.paint, { collide: true });
@@ -699,9 +704,11 @@ export function buildClassroom(scene) {
   crack('down', -2.9, H - e, -3.6, 1.2);
   crack('down', 3.0, H - e, 0.6, 1.0);
   // 복도
-  crack('x-', HALL.x1 - e, 1.2, -4.5, 1.3);
-  crack('up', 5.8, e, 0.5, 1.5);
-  crack('x+', HX + 0.1 + e, 1.6, 7.0, 1.2);
+  if (hallway) {
+    crack('x-', HALL.x1 - e, 1.2, -4.5, 1.3);
+    crack('up', 5.8, e, 0.5, 1.5);
+    crack('x+', HX + 0.1 + e, 1.6, 7.0, 1.2);
+  }
   // 깨진 유리: 칸막이 창 한 칸, 채광창 한 칸, TV, 거울
   sticker(glassCrackMat, 'x-', HX + 0.045, 1.62, 0.58, 0.95);
   sticker(glassCrackMat, 'x+', HX + 0.055, 1.62, 0.58, 0.95);
@@ -765,27 +772,29 @@ export function buildClassroom(scene) {
   }
 
   // ── 복도 ──
-  const hx0 = HALL.x0, hx1 = HALL.x1;
-  slab(HX, HX + 0.1, 0, H, HALL.z0, -HZ - 0.2, M.hallPaint, { collide: true });     // 다른 교실 벽
-  slab(HX, HX + 0.1, 0, H, HZ + 0.2, HALL.z1, M.hallPaint, { collide: true });
-  slab(hx1, hx1 + 0.2, 0, H, HALL.z0, HALL.z1, M.hallPaint, { collide: true });     // 바깥벽
-  slab(HX, hx1 + 0.2, 0, H, HALL.z0 - 0.2, HALL.z0, M.hallPaint, { collide: true }); // 막다른 끝
-  slab(HX, hx1 + 0.2, 0, H, HALL.z1, HALL.z1 + 0.2, M.hallPaint, { collide: true });
-  slab(hx1 - 0.012, hx1, 0, 0.1, HALL.z0, HALL.z1, M.skirting, { cast: false });
-  for (const z of [-9.5, -6, 6, 9.5]) slab(5.7, 6.0, H - 0.04, H, z - 0.6, z + 0.6, M.panelFrame, { cast: false });
-  // 복도 바깥벽 창 (어두운 유리)
-  for (const z of [-8, -2.5, 2.5, 8]) {
-    slab(hx1 - 0.02, hx1, 1.0, 2.2, z - 1.0, z + 1.0, new THREE.MeshStandardMaterial({ color: 0x0b0f16, roughness: 0.1, metalness: 0.4 }), { cast: false });
-    for (const dz of [-1.0, 0, 1.0]) slab(hx1 - 0.06, hx1, 1.0, 2.2, z + dz - 0.03, z + dz + 0.03, M.wood, { tile: 1, cast: false });
+  if (hallway) {
+    const hx0 = HALL.x0, hx1 = HALL.x1;
+    slab(HX, HX + 0.1, 0, H, HALL.z0, -HZ - 0.2, M.hallPaint, { collide: true });     // 다른 교실 벽
+    slab(HX, HX + 0.1, 0, H, HZ + 0.2, HALL.z1, M.hallPaint, { collide: true });
+    slab(hx1, hx1 + 0.2, 0, H, HALL.z0, HALL.z1, M.hallPaint, { collide: true });     // 바깥벽
+    slab(HX, hx1 + 0.2, 0, H, HALL.z0 - 0.2, HALL.z0, M.hallPaint, { collide: true }); // 막다른 끝
+    slab(HX, hx1 + 0.2, 0, H, HALL.z1, HALL.z1 + 0.2, M.hallPaint, { collide: true });
+    slab(hx1 - 0.012, hx1, 0, 0.1, HALL.z0, HALL.z1, M.skirting, { cast: false });
+    for (const z of [-9.5, -6, 6, 9.5]) slab(5.7, 6.0, H - 0.04, H, z - 0.6, z + 0.6, M.panelFrame, { cast: false });
+    // 복도 바깥벽 창 (어두운 유리)
+    for (const z of [-8, -2.5, 2.5, 8]) {
+      slab(hx1 - 0.02, hx1, 1.0, 2.2, z - 1.0, z + 1.0, new THREE.MeshStandardMaterial({ color: 0x0b0f16, roughness: 0.1, metalness: 0.4 }), { cast: false });
+      for (const dz of [-1.0, 0, 1.0]) slab(hx1 - 0.06, hx1, 1.0, 2.2, z + dz - 0.03, z + dz + 0.03, M.wood, { tile: 1, cast: false });
+    }
+    // 비상구 유도등 (안개에 묻히지 않고 멀리서도 보인다)
+    const exitMat = new THREE.MeshBasicMaterial({ map: T.exitSignTexture(), fog: false });
+    const exit = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.2, 0.06), [M.whitePlastic, M.whitePlastic, M.whitePlastic, M.whitePlastic, exitMat, M.whitePlastic]);
+    exit.position.set((hx0 + hx1) / 2, 2.35, HALL.z0 + 0.04);
+    scene.add(exit);
+    const exitLight = new THREE.PointLight(0x30ff80, 0.6, 6, 2);
+    exitLight.position.set((hx0 + hx1) / 2, 2.2, HALL.z0 + 0.4);
+    scene.add(exitLight);
   }
-  // 비상구 유도등 (안개에 묻히지 않고 멀리서도 보인다)
-  const exitMat = new THREE.MeshBasicMaterial({ map: T.exitSignTexture(), fog: false });
-  const exit = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.2, 0.06), [M.whitePlastic, M.whitePlastic, M.whitePlastic, M.whitePlastic, exitMat, M.whitePlastic]);
-  exit.position.set((hx0 + hx1) / 2, 2.35, HALL.z0 + 0.04);
-  scene.add(exit);
-  const exitLight = new THREE.PointLight(0x30ff80, 0.6, 6, 2);
-  exitLight.position.set((hx0 + hx1) / 2, 2.2, HALL.z0 + 0.4);
-  scene.add(exitLight);
 
   // ── 창밖 밤 풍경 ──
   const city = new THREE.Mesh(

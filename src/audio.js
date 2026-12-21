@@ -52,7 +52,7 @@ export function sparkSound() {
 }
 
 // ── 발소리 ──
-// 테라조(돌) 바닥을 운동화로 딛는 소리: 짧고 단단한 '턱'(뒤꿈치) + 둔한 '톡/슥'(밑창) + 빈 교실의 울림.
+// 테라조 바닥을 운동화로 딛는 소리: '쿵'(뒤꿈치) + 둔한 '톡/슥'(밑창) + 빈 교실의 울림.
 // 유리 파편 위를 밟으면 '자글' 소리가 섞인다.
 let noiseBuf = null, bus = null, stepVolume = 0.6;
 
@@ -119,11 +119,19 @@ export function footstep({ run = false, crunch = false } = {}) {
   const t = a.currentTime + 0.005;
   const r = Math.random;
 
-  // 뒤꿈치: 돌바닥은 울림통이 없어서 음높이 있는 '둥' 소리가 아니라 짧고 단단한 '턱' 소리다.
-  // (사인파로 만든 낮은 음은 속 빈 나무 바닥을 밟는 것처럼 들려서 뺐다)
-  // 음 없는 잡음을 아주 짧게: 중저역의 '턱' + 무게감을 주는 아주 짧은 저역
-  burst(a, t, out, { dur: 0.06, type: 'lowpass', freq: 1000 + r() * 400, q: 0.5, gain: run ? 0.95 : 0.7, attack: 0.001 });
-  burst(a, t, out, { dur: 0.05, type: 'lowpass', freq: 260, q: 0.5, gain: run ? 0.9 : 0.65, attack: 0.001 });
+  // 뒤꿈치: 낮게 '쿵' — 음이 살짝 떨어지는 사인파 + 저역 잡음
+  const o = a.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(150 + r() * 25, t);
+  o.frequency.exponentialRampToValueAtTime(80, t + 0.07);
+  const og = a.createGain();
+  og.gain.setValueAtTime(0, t);
+  og.gain.linearRampToValueAtTime(run ? 0.5 : 0.35, t + 0.004);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+  o.connect(og).connect(out);
+  o.start(t);
+  o.stop(t + 0.12);
+  burst(a, t, out, { dur: 0.08, type: 'lowpass', freq: 420 + r() * 120, gain: run ? 0.8 : 0.55 });
 
   // 밑창: 바닥에 닿는 둔한 '톡', 이어서 아주 약하게 끌리는 '슥'
   // (높고 날카로우면 '찹찹' 소리처럼 들려서, 낮은 대역으로 부드럽게)

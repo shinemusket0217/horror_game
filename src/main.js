@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildClassroom, SPAWN, ROOM } from './classroom.js';
+import { buildClassroom, SPAWN, ROOM, MOON } from './classroom.js';
 import { CeilingLamps } from './lamps.js';
 import { Player } from './player.js';
 import { PostFX } from './post.js';
@@ -62,12 +62,23 @@ const workAmbient = new THREE.AmbientLight(0xffffff, 0);
 scene.add(workAmbient);
 
 // ── 달빛: 창가 쪽 바깥 높은 곳에서 비스듬히 들어와 창틀·안전봉·의자 그림자를 바닥에 드리운다 ──
-const moon = new THREE.DirectionalLight(0x9fb6e0, 2);
-moon.position.set(-14, 7, -2.5);
-moon.target.position.set(0, 0, 0);
+let moon;
+if (room.moonSpot) {
+  // 학교 맵 안의 교실: 방향광은 층 전체를 비춰 버리므로, 멀리서 교실만 비추는 좁은 원뿔 빛(거리 감쇠 없음)으로
+  const m = room.moonSpot;
+  moon = new THREE.SpotLight(0x9fb6e0, 2, 0, m.angle, 0.05, 0);
+  moon.position.copy(m.position);
+  moon.target.position.copy(m.target);
+  moon.shadow.camera.near = 1;
+  moon.shadow.camera.far = m.position.distanceTo(m.target) * 2;
+} else {
+  moon = new THREE.DirectionalLight(0x9fb6e0, 2);
+  moon.position.set(...MOON.position);
+  moon.target.position.set(...MOON.target);
+  Object.assign(moon.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
+}
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);
-Object.assign(moon.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
 moon.shadow.bias = -0.0004;
 moon.shadow.normalBias = 0.03;
 moon.shadow.radius = 3;
