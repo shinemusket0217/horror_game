@@ -9,6 +9,95 @@ import * as THREE from 'three';
 // 셰이더는 픽셀마다 빛을 계산하므로, 빼 두면 꺼진 교실이 훨씬 가볍다.
 // 켜고 끌 때 셰이더가 다시 컴파일되지 않도록 main.js에서 두 상태를 미리 컴파일해 둔다.
 
+const _p = new THREE.Vector3();
+
+// ── 떨어지는 불똥: 스파크가 튈 때 쏟아져 내려 바닥에서 한 번 튀고 사그라든다 ──
+const SHOWER_MAX = 96;
+const showerVS = /* glsl */`
+  attribute float life;
+  uniform float uPixelRatio;
+  varying float vLife;
+  void main() {
+    vLife = life;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = life > 0.0 ? max((4.0 + 7.0 * life) * uPixelRatio * (2.5 / max(-mv.z, 0.3)), 3.0 * uPixelRatio) : 0.0;
+  }
+`;
+const showerFS = /* glsl */`
+  uniform float uGain;
+  varying float vLife;
+  void main() {
+    if (vLife <= 0.0) discard;
+    float r = length(gl_PointCoord - 0.5);
+    float a = smoothstep(0.5, 0.15, r) * (0.35 + 0.65 * vLife);
+    // 갓 튄 불똥은 희고, 식으면서 주황으로
+    vec3 c = mix(vec3(1.0, 0.5, 0.12), vec3(1.0, 0.95, 0.8), vLife * vLife);
+    gl_FragColor = vec4(c * a * uGain, 1.0);
+  }
+`;
+class SparkShower {
+  constructor(scene) {
+    this.pos = new Float32Array(SHOWER_MAX * 3);
+    this.vel = new Float32Array(SHOWER_MAX * 3);
+    this.life = new Float32Array(SHOWER_MAX);
+    this.decay = new Float32Array(SHOWER_MAX);
+    this.floor = new Float32Array(SHOWER_MAX);
+    this.next = 0;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('life', new THREE.BufferAttribute(this.life, 1).setUsage(THREE.DynamicDrawUsage));
+    this.material = new THREE.ShaderMaterial({
+      uniforms: { uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) }, uGain: { value: 1 } },
+      vertexShader: showerVS, fragmentShader: showerFS,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.points = new THREE.Points(geo, this.material);
+    this.points.frustumCulled = false;   // 불똥이 없을 때도 그려서(전부 버려짐) 셰이더를 미리 만들어 둔다
+    this.alive = 0;
+    scene.add(this.points);
+  }
+
+  emit(at, n) {
+    for (let k = 0; k < n; k++) {
+      const i = this.next;
+      this.next = (this.next + 1) % SHOWER_MAX;
+      const a = Math.random() * Math.PI * 2, s = 0.3 + Math.random() * 1.3;
+      this.pos.set([at.x, at.y, at.z], i * 3);
+      this.vel.set([Math.cos(a) * s, -0.3 + Math.random() * 1.2, Math.sin(a) * s], i * 3);
+      this.life[i] = 1;
+      this.decay[i] = 0.7 + Math.random() * 1.1;       // 0.5 ~ 1.4초
+      this.floor[i] = at.y - 1.97;                      // 등기구 끝에서 바닥까지
+    }
+    this.alive = SHOWER_MAX;
+  }
+
+  update(dt, gain, pixelRatio) {
+    this.material.uniforms.uGain.value = 3 * gain;
+    this.material.uniforms.uPixelRatio.value = pixelRatio;
+    if (!this.alive) return;
+    let alive = 0;
+    const p = this.pos, v = this.vel;
+    for (let i = 0; i < SHOWER_MAX; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] = Math.max(0, this.life[i] - dt * this.decay[i]);
+      v[i * 3 + 1] -= 9.8 * dt;
+      p[i * 3] += v[i * 3] * dt;
+      p[i * 3 + 1] += v[i * 3 + 1] * dt;
+      p[i * 3 + 2] += v[i * 3 + 2] * dt;
+      if (p[i * 3 + 1] < this.floor[i]) {                // 바닥에서 한 번 튀고 금방 식는다
+        p[i * 3 + 1] = this.floor[i];
+        v[i * 3 + 1] *= -0.3; v[i * 3] *= 0.5; v[i * 3 + 2] *= 0.5;
+        this.life[i] = Math.min(this.life[i], 0.35);
+      }
+      if (this.life[i] > 0) alive++;
+    }
+    this.alive = alive;
+    this.points.geometry.attributes.position.needsUpdate = true;
+    this.points.geometry.attributes.life.needsUpdate = true;
+  }
+}
+
 const LAMP_COLOR = 0xe8efd8;   // 오래된 형광등처럼 살짝 누르스름한 초록빛
 const LAMP_INTENSITY = 7;
 const LAMP_DISTANCE = 7;
@@ -25,8 +114,9 @@ export class CeilingLamps {
     this.onSwitch = onSwitch || (() => {});
     this.onSpark = onSpark || (() => {});
     this.flicker = false;
-    this.brightness = 1;
-    this.sparkGain = 1;    // 스파크 밝기 배율 (main.js: 전체 밝기가 낮을수록 키운다)   // 조절 패널 '천장 등 밝기' (빛, 패널 빛남, 간접광 모두에 곱한다)
+    this.brightness = 1;   // 조절 패널 '천장 등 밝기' (빛, 패널 빛남, 간접광 모두에 곱한다)
+    this.sparkGain = 1;    // 스파크 밝기 배율 (main.js: 전체 밝기가 낮을수록 키운다)
+    this.pixelRatio = 1;   // 불똥 크기 계산용 (main.js가 렌더 해상도에 맞춰 넣는다)
     this.time = 0;
     this.lamps = units.map((u, i) => {
       const light = new THREE.PointLight(LAMP_COLOR, 0, LAMP_DISTANCE, 2);
@@ -38,6 +128,7 @@ export class CeilingLamps {
         cap: u.cap,
         dead: u.cap === 0,
         spark: u.spark,
+        shower: u.spark ? new SparkShower(scene) : null,   // 떨어지는 불똥
         nextSparkAt: 0,
         sparkSegs: [],
         power: false,        // 스위치 상태
@@ -176,10 +267,14 @@ export class CeilingLamps {
         if (l.power && l.sparkSegs.length === 0 && t >= l.nextSparkAt) this._sparkEvent(l);
         while (l.sparkSegs.length && t >= l.sparkSegs[0][0]) l.sparkSegs.shift();
         const f = l.sparkSegs.length ? l.sparkSegs[0][1] : 0;
-        l.spark.light.intensity = 3 * this.sparkGain * f;
+        l.spark.light.intensity = 7 * this.sparkGain * f;
         l.spark.sprite.material.opacity = f;
-        l.spark.sprite.material.color.setScalar(1.5 * this.sparkGain);   // 빛나는 불꽃 (화면 밝기와 상관없이 눈부시게)
-        l.spark.sprite.scale.setScalar(0.15 + f * 0.35 * (0.6 + Math.random() * 0.8));
+        l.spark.sprite.material.color.setScalar(2.5 * this.sparkGain);   // 빛나는 불꽃 (화면 밝기와 상관없이 눈부시게)
+        l.spark.sprite.scale.setScalar(0.25 + f * 0.55 * (0.6 + Math.random() * 0.8));
+        // 번쩍일 때마다 불똥이 쏟아진다
+        if (f > 0 && f !== l.lastSparkF) l.shower.emit(l.spark.sprite.getWorldPosition(_p), 10 + Math.floor(f * 16));
+        l.lastSparkF = f;
+        l.shower.update(dt, this.sparkGain, this.pixelRatio);
       }
       if (!l.power && t >= l.startAt) {
         l.power = true;

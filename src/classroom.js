@@ -569,7 +569,7 @@ export function buildClassroom(scene, { hallway = true, backdrop = true, story =
           g.updateMatrixWorld(true);
           const end = g.localToWorld(new THREE.Vector3(0, -0.04, -1.2));
           for (const dx of [-0.07, 0.06]) cable(new THREE.Vector3(x + dx, H, z - 0.55), end.clone().add(new THREE.Vector3(dx, 0, 0)));
-          const light = new THREE.PointLight(0xbcd4ff, 0, 3.5, 2);
+          const light = new THREE.PointLight(0xbcd4ff, 0, 5, 2);
           light.position.copy(end).add(new THREE.Vector3(0, -0.08, 0));
           scene.add(light);
           const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));

@@ -166,7 +166,7 @@ function updateFlashRig(dt) {
 const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on'), onSpark: sparkSound });
 
 // ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
-const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 1700);
+const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 3000);
 dust.points.position.y = room.groundY;
 
 // ── 플레이어 ──
@@ -589,6 +589,7 @@ function frame(timestamp) {
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
   flash.intensity = lightOn ? settings.flashIntensity : 0;
+  lamps.pixelRatio = renderer.getPixelRatio();
   lamps.update(dt);
   room.update(dt);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)

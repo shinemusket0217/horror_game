@@ -28,13 +28,13 @@ const vertexShader = /* glsl */`
     vec3 v = p - uFlashPos;
     float d = length(v);
     float c = dot(v / d, uFlashDir);
-    float beam = smoothstep(uCosOuter, uCosInner, c) * uFlash / (1.0 + d * d * 0.12);
+    float beam = smoothstep(uCosOuter, uCosInner, c) * uFlash / (1.0 + d * d * 0.08);
     vAlpha = clamp(beam * 1.6 + uAmbient, 0.0, 1.0) * (0.35 + 0.65 * fract(seed * 13.7));
 
     vGain = uGain;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = (1.2 + seed * 2.0) * uPixelRatio * (2.2 / max(-mv.z, 0.3));
+    gl_PointSize = max((2.0 + seed * 3.0) * uPixelRatio * (2.6 / max(-mv.z, 0.3)), 1.5 * uPixelRatio);
   }
 `;
 
@@ -100,8 +100,8 @@ export class Dust {
     u.uCosOuter.value = Math.cos(flash.angle);
     u.uCosInner.value = Math.cos(flash.angle * (1 - flash.penumbra * 0.9));
     u.uFlash.value = on ? Math.min(flash.intensity / 45, 2) : 0;
-    u.uAmbient.value = ambient * 0.05;
+    u.uAmbient.value = ambient * 0.015;   // 등이 켜졌을 때는 아주 희미하게만 (눈처럼 보이지 않게)
     u.uPixelRatio.value = pixelRatio;
-    u.uGain.value = 1.4 / Math.max(exposure, 0.2);
+    u.uGain.value = 1.8 / Math.max(exposure, 0.2);
   }
 }
