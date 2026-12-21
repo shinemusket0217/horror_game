@@ -89,6 +89,8 @@ function apply(s) {
   settings = s;
   renderer.toneMappingExposure = s.exposure;
   moon.intensity = s.moon;
+  player.eye = s.eyeHeight;
+  player.radius = s.bodyWidth / 2;
   flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
   flash.penumbra = s.flashSoftness;
   flash.intensity = flashOn ? s.flashIntensity : 0;

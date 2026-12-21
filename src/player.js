@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 
-// 1인칭 이동: 눈높이 1.6 m, WASD, Shift 달리기, 마우스 시점(포인터 잠금).
-const EYE = 1.6;
-const RADIUS = 0.3;
+// 1인칭 이동: WASD, Shift 달리기, 마우스 시점(포인터 잠금).
+// 눈높이와 몸 폭은 조절 패널에서 바꾼다 (eye, radius).
 const WALK = 1.9;   // m/s
 const RUN = 4.3;
 const ACCEL = 10;
@@ -21,6 +20,8 @@ export class Player {
     this.bobPhase = 0;
     this.bob = 0;
     this.locked = false;
+    this.eye = 1.45;      // 눈높이 (m)
+    this.radius = 0.2;    // 몸 반지름 (m) — 벽·책상과 이만큼 떨어진다
 
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
@@ -71,7 +72,7 @@ export class Player {
     const amp = Math.min(v / RUN, 1) * (running ? 0.045 : 0.03);
     this.bob += (Math.sin(this.bobPhase * 2) * amp - this.bob) * Math.min(1, dt * 12);
 
-    this.camera.position.set(this.pos.x, EYE + this.bob, this.pos.z);
+    this.camera.position.set(this.pos.x, this.eye + this.bob, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bobPhase) * amp * 0.15, 'YXZ');
     this.speed = v;
     this.running = running && v > WALK + 0.2;
@@ -80,6 +81,7 @@ export class Player {
   // 원(플레이어)과 회전된 직사각형(벽, 상자)의 충돌을 밀어내기로 해결
   _collide() {
     const p = this.pos;
+    const RADIUS = this.radius;
     for (const b of this.colliders) {
       const dx = p.x - b.x, dz = p.z - b.z;
       const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
