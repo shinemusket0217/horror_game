@@ -8,7 +8,86 @@ import * as THREE from 'three';
 // 구워서 하나로 합치면 호출 수가 재질 수 정도로 줄어든다.
 //
 // 합치지 않는 것: userData.dynamic이 붙은 물체(와 그 자식), 자식이 있는 메시, InstancedMesh,
-// 스프라이트, 재질이 여러 개인 메시, 투명 재질(그리는 순서가 중요), 정점 색을 쓰는 재질.
+// 스프라이트, 재질이 여러 개인 메시, 정점 색을 쓰는 재질.
+// 투명 재질(유리, 금 간 자국 스티커)도 같은 재질끼리 합친다. 합친 덩어리 안에서는 그리는 순서가
+// 고정되지만, 같은 재질끼리라 겹쳐 보여도 거의 차이가 없다.
+
+// 설정이 똑같은 재질을 하나로 모은다. 교실을 여러 개 복사하면 재질도 교실마다 새로 만들어지는데,
+// 그대로 두면 mergeStatic이 교실 수만큼 따로 합쳐서 그리기 호출이 몇 배가 된다.
+// keep: 따로 움직이는 재질(천장 등 패널처럼 밝기가 바뀌는 것)은 건드리지 않는다.
+const MAT_KEYS = ['type', 'color', 'emissive', 'emissiveIntensity', 'roughness', 'metalness', 'map', 'emissiveMap',
+  'normalMap', 'roughnessMap', 'alphaMap', 'transparent', 'opacity', 'depthWrite', 'depthTest', 'side', 'blending',
+  'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'fog', 'alphaTest', 'vertexColors', 'flatShading',
+  'toneMapped', 'wireframe'];
+function materialKey(m) {
+  return MAT_KEYS.map((k) => {
+    const v = m[k];
+    if (v && v.isColor) return v.getHexString();
+    if (v && v.isTexture) return v.uuid;
+    return String(v);
+  }).join('|');
+}
+export function dedupeMaterials(scene, keep = new Set()) {
+  const seen = new Map();
+  const pick = (m) => {
+    if (keep.has(m) || m.userData.unique) return m;
+    const k = materialKey(m);
+    if (!seen.has(k)) seen.set(k, m);
+    return seen.get(k);
+  };
+  const before = new Set(), after = new Set();
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    list.forEach((m) => before.add(m));
+    o.material = Array.isArray(o.material) ? list.map(pick) : pick(o.material);
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => after.add(m));
+  });
+  return { before: before.size, after: after.size };
+}
+
+// 묶음 번호: 조상 중 userData.cluster가 붙은 것(학교 맵의 교실 하나하나). 묶음이 다르면 합치지 않아서,
+// 합친 결과도 교실 단위로 숨기거나 화면 밖이면 건너뛸 수 있다.
+const clusterOf = (o) => { for (let p = o; p; p = p.parent) if (p.userData.cluster !== undefined) return p.userData.cluster; return -1; };
+
+// 같은 지오메트리·재질을 쓰는 InstancedMesh(교실마다 있는 책상·의자 등)를 하나로 합친다.
+export function mergeInstanced(scene) {
+  scene.updateMatrixWorld(true);
+  const groups = new Map();
+  scene.traverse((o) => {
+    if (!o.isInstancedMesh || Array.isArray(o.material) || o.userData.dynamic) return;
+    const key = `${o.geometry.uuid}|${o.material.uuid}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}|${clusterOf(o)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  });
+  let before = 0, after = 0;
+  const m = new THREE.Matrix4();
+  for (const list of groups.values()) {
+    before += list.length;
+    after++;
+    if (list.length < 2) continue;
+    const cluster = clusterOf(list[0]);
+    const total = list.reduce((a, o) => a + o.count, 0);
+    const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, total);
+    let i = 0;
+    for (const o of list) {
+      for (let k = 0; k < o.count; k++) {
+        o.getMatrixAt(k, m);
+        im.setMatrixAt(i++, m.premultiply(o.matrixWorld));
+      }
+      o.removeFromParent();
+    }
+    im.castShadow = list[0].castShadow;
+    im.receiveShadow = list[0].receiveShadow;
+    im.renderOrder = list[0].renderOrder;
+    im.computeBoundingSphere();
+    im.matrixAutoUpdate = false;
+    if (cluster !== -1) im.userData.cluster = cluster;
+    scene.add(im);
+  }
+  scene.updateMatrixWorld(true);
+  return { before, after };
+}
 
 export function mergeStatic(scene) {
   scene.updateMatrixWorld(true);
@@ -19,11 +98,12 @@ export function mergeStatic(scene) {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.children.length) return;
     for (let p = o; p; p = p.parent) if (p.userData.dynamic) return;
     const m = o.material;
-    if (Array.isArray(m) || m.transparent || m.vertexColors || !o.visible) return;
+    if (Array.isArray(m) || m.vertexColors || !o.visible) return;
     const g = o.geometry;
     if (!g.attributes.position || !g.attributes.normal) return;
-    const key = `${m.uuid}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`;
-    if (!groups.has(key)) groups.set(key, { material: m, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder, items: [] });
+    const cluster = clusterOf(o);
+    const key = `${m.uuid}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}|${cluster}`;
+    if (!groups.has(key)) groups.set(key, { material: m, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder, cluster, items: [] });
     groups.get(key).items.push(o);
   });
 
@@ -79,6 +159,7 @@ export function mergeStatic(scene) {
     mesh.renderOrder = grp.order;
     mesh.matrixAutoUpdate = false;
     mesh.name = 'merged';
+    if (grp.cluster !== -1) mesh.userData.cluster = grp.cluster;
     scene.add(mesh);
     after++;
   }

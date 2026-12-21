@@ -7,7 +7,7 @@ import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
 import { clickSound, lampSound, sparkSound, footstep, setStepVolume } from './audio.js';
 import { Dust } from './dust.js';
-import { mergeStatic } from './optimize.js';
+import { mergeStatic, mergeInstanced, dedupeMaterials } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 
 // ── 렌더러 ──
@@ -135,6 +135,33 @@ function goToSpawn(i) {
   player.update(0);
 }
 goToSpawn(spawnIndex);
+
+// 학교 맵: 똑같은 교실이 여러 개라 천장 등 빛과 달빛은 한 교실 몫만 있다.
+// 플레이어가 있는 교실(복도면 가장 가까운 교실)로 옮겨 준다.
+const zones = room.zones || [];
+let activeZone = 0, inZone = true;
+function updateZone() {
+  if (!zones.length) return;
+  const p = player.pos;
+  let best = 0, bd = Infinity;
+  zones.forEach((z, i) => {
+    const d = Math.hypot(Math.max(z.x0 - p.x, 0, p.x - z.x1), Math.max(z.z0 - p.z, 0, p.z - z.z1));
+    if (d < bd) { bd = d; best = i; }
+  });
+  inZone = bd === 0;
+  if (best === activeZone) return;
+  activeZone = best;
+  lamps.setAnchor(best);
+  const m = zones[best].moonSpot;
+  if (m && moon.isSpotLight) {
+    moon.position.copy(m.position);
+    moon.target.position.copy(m.target);
+    moon.updateMatrixWorld();
+    moon.target.updateMatrixWorld();
+    moon.shadow.needsUpdate = true;
+  }
+}
+updateZone();
 // 발소리: 유리 파편이 흩어진 곳을 밟으면 자글거리는 소리가 섞인다
 player.onStep = ({ running }) => {
   const p = player.pos;
@@ -148,8 +175,30 @@ flashRig.quaternion.copy(camera.quaternion);
 const post = new PostFX(renderer);
 
 // ── 최적화: 움직이지 않는 메시를 재질별로 합치고, 셰이더를 미리 컴파일한다 ──
+// (교실을 여러 개 넣으면 같은 재질·같은 책상이 교실마다 따로 생기므로 먼저 하나로 모은다.
+//  천장 등 패널은 밝기가 따로 바뀌므로 그대로 둔다)
+const dd = dedupeMaterials(scene, new Set(room.lampUnits.flatMap((u) => u.panels.map((p) => p.material))));
+const mi = mergeInstanced(scene);
 const merged = mergeStatic(scene);
-console.info(`정적 메시 병합: ${merged.before} → ${merged.after}`);
+console.info(`재질 ${dd.before} → ${dd.after}, 인스턴스 ${mi.before} → ${mi.after}, 정적 메시 병합: ${merged.before} → ${merged.after}`);
+// 교실별로 숨길 것들 (합친 메시 + 합치지 않은 채 교실 그룹에 남은 것)
+const clusters = [];
+scene.traverse((o) => {
+  const c = o.userData.cluster;
+  if (c !== undefined && !(o.parent && o.parent.userData.cluster === c)) (clusters[c] ||= []).push(o);
+});
+// 교실 안이면 그 교실만, 복도면 안개에 묻히지 않을 거리 안의 교실만 그린다
+// (교실 창은 바깥을 보고 있어서 교실 안에서는 다른 교실이 보일 일이 없다)
+function updateVisibility() {
+  if (!zones.length) return;
+  const p = player.pos;
+  const reach = workLight ? 60 : settings.fogDistance + 1;
+  zones.forEach((z, i) => {
+    const d = Math.hypot(Math.max(z.x0 - p.x, 0, p.x - z.x1), Math.max(z.z0 - p.z, 0, p.z - z.z1));
+    const show = i === activeZone || (!inZone && d < reach);   // 빛·달빛이 있는 교실은 늘 그린다 (달 그림자 맵이 그 교실로 그려지게)
+    for (const o of clusters[i] || []) o.visible = show;
+  });
+}
 // 천장 등은 꺼져 있을 때 빛 계산에서 빠진다(lamps.js). 켤 때 멈칫하지 않게 두 상태를 모두 컴파일해 둔다.
 // (그림자 맵용 깊이 셰이더는 compile()로 안 잡혀서 한 번씩 실제로 그려 본다)
 for (const v of [true, false]) {
@@ -339,11 +388,13 @@ function frame(timestamp) {
   const dt = Math.min(timer.getDelta(), 0.1);
   elapsed += dt;
   player.update(dt);
+  updateZone();
+  updateVisibility();
   updateFlashRig(dt);
   lamps.update(dt);
   room.update(dt);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
-  ambient.intensity = settings.ambient + lamps.bounce * 0.7;
+  ambient.intensity = settings.ambient + lamps.bounce * (inZone ? 0.7 : 0.25);
   workAmbient.intensity = workLight ? 3 : 0;
   dust.update(elapsed, flash, flashOn, lamps.bounce, renderer.getPixelRatio());
   post.render(scene, camera, elapsed);
@@ -364,4 +415,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { scene, camera, player, lamps, flash, moon, renderer, post, apply, get settings() { return settings; } };
+window.__test = { scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

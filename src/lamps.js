@@ -8,6 +8,10 @@ import * as THREE from 'three';
 // 등이 전부 꺼져 있을 때는 점광원을 아예 빛 계산에서 뺀다(visible=false). 밝기 0이어도
 // 셰이더는 픽셀마다 빛을 계산하므로, 빼 두면 꺼진 교실이 훨씬 가볍다.
 // 켜고 끌 때 셰이더가 다시 컴파일되지 않도록 main.js에서 두 상태를 미리 컴파일해 둔다.
+//
+// 학교 맵처럼 똑같은 교실이 여러 개면, 교실마다 점광원을 두지 않고 한 교실 몫만 만든다.
+// 천장 패널 재질은 교실끼리 같이 쓰므로(모든 교실이 같이 켜지고 깜빡인다) 빛만
+// 플레이어가 있는 교실로 옮겨 다닌다: units[i].anchors[g] = g번째 교실에서의 { position, spark }.
 
 const LAMP_COLOR = 0xe8efd8;   // 오래된 형광등처럼 살짝 누르스름한 초록빛
 const LAMP_INTENSITY = 7;
@@ -17,7 +21,7 @@ const SEQ_GAP = 0.6;           // 묶음과 묶음 사이 켜지는 간격(초)
 const BROKEN_INDEX = 3;        // 유난히 심하게 깜빡이는 묶음
 
 export class CeilingLamps {
-  // units: [{ position, panels: [{ material, glow, sputter }], cap, spark }]
+  // units: [{ position, panels: [{ material, glow, sputter }], cap, spark, anchors? }]
   //   glow    = 평소 밝기 비율 (깨진 패널은 0)
   //   sputter = 켜질 때 번쩍이는 밝기 비율
   //   cap     = 묶음 전체의 평소 밝기 비율 (0이면 아예 안 켜지는 묶음)
@@ -36,6 +40,7 @@ export class CeilingLamps {
         cap: u.cap,
         dead: u.cap === 0,
         spark: u.spark,
+        anchors: u.anchors || null,
         nextSparkAt: 0,
         sparkSegs: [],
         power: false,        // 스위치 상태
@@ -48,6 +53,22 @@ export class CeilingLamps {
     });
     this.lightsVisible = true;
     this.setLightsVisible(false);
+    this.anchor = 0;
+  }
+
+  // 빛을 g번째 교실 자리로 옮긴다
+  setAnchor(g) {
+    if (g === this.anchor) return;
+    this.anchor = g;
+    for (const l of this.lamps) {
+      const a = l.anchors?.[g];
+      if (!a) continue;
+      l.light.position.copy(a.position);
+      if (l.spark && a.spark) {
+        l.spark.light.position.copy(a.spark);
+        l.spark.sprite.position.copy(a.spark);
+      }
+    }
   }
 
   setLightsVisible(v) {

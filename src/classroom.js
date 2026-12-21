@@ -1,5 +1,22 @@
 import * as THREE from 'three';
-import * as T from './textures.js';
+import * as TX from './textures.js';
+
+// 질감은 인자가 같으면 한 번만 만든다 (학교 맵에 교실을 여러 개 넣어도 캔버스를 다시 그리지 않고,
+// 재질 합치기에서 같은 재질로 묶일 수 있게)
+const texCache = new Map();
+const T = Object.fromEntries(Object.entries(TX).map(([k, f]) => [k, typeof f === 'function' && k.endsWith('Texture')
+  ? (...a) => {
+    const key = k + JSON.stringify(a);
+    if (!texCache.has(key)) texCache.set(key, f(...a));
+    return texCache.get(key);
+  }
+  : f]));
+// 책상·의자 같은 반복 지오메트리도 교실끼리 같이 쓴다
+const geoCache = new Map();
+const shared = (key, make) => {
+  if (!geoCache.has(key)) geoCache.set(key, make());
+  return geoCache.get(key);
+};
 
 // 좌표계 (바닥 y = 0, 교실 중심이 원점)
 //   교실   x ∈ [-4.5, 4.5] (폭 9 m), z ∈ [-4.5, 4.5] (길이 9 m), 천장 2.7 m
@@ -18,7 +35,7 @@ const { hx: HX, hz: HZ, h: H } = ROOM;
 // ── 지오메트리 도우미 ──
 
 // 상자 면마다 실제 크기에 맞춰 UV를 늘린다 (질감이 늘어나 보이지 않게)
-function boxUV(geo, w, h, d, tile) {
+export function boxUV(geo, w, h, d, tile) {
   const uv = geo.attributes.uv;
   const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; // +x -x +y -y +z -z
   for (let f = 0; f < 6; f++) {
@@ -123,8 +140,24 @@ function backpackGeometry() {
 
 // ── 교실 짓기 ──
 
+// 창밖 밤 풍경 판 (가로 width m, 세로 52 m). 넓히면 질감을 그만큼 반복한다
+export function cityBackdrop(width = 140) {
+  let map = T.nightCityTexture();
+  if (width > 140) {
+    map = map.clone();
+    map.wrapS = THREE.RepeatWrapping;
+    map.repeat.x = width / 140;
+    map.needsUpdate = true;
+  }
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(width, 52),
+    new THREE.MeshBasicMaterial({ map, fog: false, color: 0x8a8a8a }),
+  );
+}
+
 // hallway: false 이면 칸막이 바깥 복도(와 비상구 유도등)를 만들지 않는다 (학교 맵 안에 넣을 때)
-export function buildClassroom(scene, { hallway = true } = {}) {
+// backdrop: false 이면 창밖 풍경 판을 만들지 않는다 (학교 맵에서는 여러 교실이 판 하나를 같이 쓴다)
+export function buildClassroom(scene, { hallway = true, backdrop = true } = {}) {
   const colliders = [];
   const lampUnits = [];
   const updaters = [];
@@ -508,8 +541,8 @@ export function buildClassroom(scene, { hallway = true } = {}) {
   }
 
   // ── 책상 30개, 의자: 줄이 흐트러지고, 몇 개는 넘어져 있다 ──
-  const desk = deskGeometry();
-  const chair = chairGeometry();
+  const desk = shared('desk', deskGeometry);
+  const chair = shared('chair', chairGeometry);
   const pairXs = [-2.75, 0, 2.75];   // 짝(1.4 m) 사이 통로 1.35 m ≈ 책상 두 개 폭
   const rowZs = [-2.2, -1.0, 0.2, 1.4, 2.6];
   const deskMats = [];
@@ -517,7 +550,7 @@ export function buildClassroom(scene, { hallway = true } = {}) {
   const tipped = new Map([['1,1', 0.5], ['3,4', -2.3], ['0,5', 1.2]]);  // 옆으로 넘어진 책상 (값 = 방향)
   const missingDesk = new Set(['2,3']);                                    // 책상이 빠진 자리
   const bagsAt = new Set(['3,1', '1,4', '4,2', '0,2']);
-  const bagGeo = backpackGeometry();
+  const bagGeo = shared('bag', backpackGeometry);
   const rot2 = (lx, lz, ry) => [Math.cos(ry) * lx + Math.sin(ry) * lz, -Math.sin(ry) * lx + Math.cos(ry) * lz];
   // 의자 놓기: on(책상 위에 뒤집어) / up(바닥에 바로) / side(옆으로 쓰러짐) / back(뒤로 넘어감)
   function placeChair(state, x, z, ry, deskMatrix) {
@@ -748,10 +781,13 @@ export function buildClassroom(scene, { hallway = true } = {}) {
 
   // 바닥에 흩어진 조명 덮개·유리 파편
   {
-    const tri = new THREE.BufferGeometry();
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.06, 0, 0.015, 0.018, 0, 0.065], 3));
-    tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-    tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+    const tri = shared('shard', () => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.06, 0, 0.015, 0.018, 0, 0.065], 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+      return g;
+    });
     const mats = [];
     for (const [sx, sz, r, n] of shardSites) {
       for (let i = 0; i < n; i++) {
@@ -797,13 +833,12 @@ export function buildClassroom(scene, { hallway = true } = {}) {
   }
 
   // ── 창밖 밤 풍경 ──
-  const city = new THREE.Mesh(
-    new THREE.PlaneGeometry(140, 52),
-    new THREE.MeshBasicMaterial({ map: T.nightCityTexture(), fog: false, color: 0x8a8a8a }),
-  );
-  city.position.set(-45, 6, 0);
-  city.rotation.y = Math.PI / 2;
-  scene.add(city);
+  if (backdrop) {
+    const city = cityBackdrop();
+    city.position.set(-45, 6, 0);
+    city.rotation.y = Math.PI / 2;
+    scene.add(city);
+  }
 
   if (nailGeos.length) add(new THREE.Mesh(merge(nailGeos), M.nail), { cast: false });
 
