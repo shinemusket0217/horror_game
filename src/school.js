@@ -476,9 +476,14 @@ export function buildFloor(scene, map, floorNo) {
   floor.position.y = Y;
   floor.receiveShadow = true;
   scene.add(floor);
-  const ceil = new THREE.Mesh(new THREE.ShapeGeometry(shapeC).rotateX(Math.PI / 2), M.ceiling);
-  ceil.position.y = Y + CH;
+  // 천장은 30 cm 두께 판. 빛을 막아야 높이 뜬 달빛이 교실 천장 위로 넘어가 복도·다른 방을 비추지 않는다.
+  // (두께 없는 판이면 벽과 만나는 모서리 바로 아래로 빛이 가늘게 샌다)
+  const CEIL_T = 0.3;
+  const ceil = new THREE.Mesh(new THREE.ExtrudeGeometry(shapeC, { depth: CEIL_T, bevelEnabled: false }).rotateX(Math.PI / 2), M.ceiling);
+  ceil.position.y = Y + CH + CEIL_T;
   ceil.receiveShadow = true;
+  ceil.castShadow = true;
+  M.ceiling.shadowSide = THREE.DoubleSide;
   scene.add(ceil);
 
   // ── 벽 조각, 기둥, 막는 것들 ──
@@ -534,6 +539,7 @@ export function buildFloor(scene, map, floorNo) {
       new THREE.MeshStandardMaterial({ map: plateTexture(`${s.name} (${s.up}↑)`), roughness: 0.9 }),
     );
     lab.position.set(s.x + s.w / 2, Y + 0.008, s.z + s.d / 2);
+    lab.receiveShadow = true;
     scene.add(lab);
   }
 
@@ -550,6 +556,7 @@ export function buildFloor(scene, map, floorNo) {
     const [ox, oz] = out[d.side];
     m.position.set(d.x + ox * 0.02, Y + opt.doorHeight + 0.08 + opt.plateHeight / 2, d.z + oz * 0.02);
     m.rotation.y = faceY[d.side];
+    m.receiveShadow = true;
     scene.add(m);
   }
 
