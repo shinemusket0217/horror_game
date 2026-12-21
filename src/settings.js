@@ -12,7 +12,7 @@ export const SLIDERS = [
 ];
 
 export const DEFAULTS = {
-  exposure: 1.0,
+  exposure: 0.5,
   ambient: 0.04,
   flashIntensity: 45,
   flashAngle: 26,
