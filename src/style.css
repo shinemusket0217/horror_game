@@ -164,6 +164,21 @@ html, body {
 }
 #skip.show { opacity: 1; }
 
+/* ── 컷신: 영화관 비율(2.39:1) 위아래 검은 띠 ── */
+#letterbox .bar {
+  position: fixed; left: 0; right: 0;
+  height: max(0px, calc((100vh - 100vw / 2.39) / 2));
+  background: #000;
+  transform: scaleY(0);
+  transition: transform 0.9s ease-in-out;
+  pointer-events: none; z-index: 3;
+}
+#letterbox .bar.top { top: 0; transform-origin: top; }
+#letterbox .bar.bottom { bottom: 0; transform-origin: bottom; }
+#letterbox.show .bar { transform: scaleY(1); }
+/* 컷신 동안 HUD 숨기기 */
+body.cinema #objective, body.cinema #quickbar, body.cinema #prompt { opacity: 0 !important; }
+
 /* ── 목표: 가운데에 크게 → 왼쪽 위 구석으로 작게, 반투명 ── */
 #objective {
   position: fixed;

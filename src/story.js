@@ -24,7 +24,7 @@ export class WakeUpIntro {
     this.canvas.style.filter = 'blur(10px)';
   }
 
-  static DURATION = 13.7;
+  static DURATION = 17.4;
 
   start() {
     if (this.started) return;
@@ -51,23 +51,27 @@ export class WakeUpIntro {
 
   // 카메라 자세: 눈높이, 위아래(pitch), 좌우(yaw 더하기), 기울기(roll),
   // move = 앉은 자리 → 선 자리로 옮겨 간 정도 (0..1)
-  // 흐름: 눈 뜨기(~4.6초) → 고개 들기(4.4~6.0) → 1초 쉼 → 둘러보기(7.0~9.9: 처음 보던 오른쪽으로 더 갔다가
-  // 왼쪽까지 천천히 훑고 가운데로) → 1초 쉼 → 일어나며 칠판 쪽으로 몸 돌리기(10.9~13.2) → 조작 넘김
+  // 흐름: 눈 뜨기(~4.6초) → 고개 들기(4.4~6.0) → 1초 쉼 → 둘러보기(7.0~13.6: 처음 보던 오른쪽을 조금 더
+  // 보고 잠깐 멈춤 → 왼쪽 끝까지 쭉 훑고 잠깐 멈춤 → 가운데로) → 1초 쉼 → 일어나며 칠판 쪽으로 몸 돌리기(14.6~16.9) → 조작 넘김
   // (둘러보기·일어나기는 처음 버전의 0.7배 속도)
   static poseAt(t, standEye) {
     const sitEye = standEye * 0.8;
     const lift = span(t, 4.4, 6.0);            // 떨군 고개를 든다
-    const stand = span(t, 10.9, 13.2);         // 의자에서 일어나 한 발 앞으로
+    const stand = span(t, 14.6, 16.9);         // 의자에서 일어나 한 발 앞으로
     const slump = 0.1 * (1 - lift);            // 고개를 떨구면 눈도 조금 낮다
     // 일어날 때는 상체를 앞으로 숙였다가 편다
     const lean = Math.sin(stand * Math.PI) * 0.28;
     const eye = lerp(sitEye - slump, standEye, stand) - Math.sin(stand * Math.PI) * 0.06;
-    // 둘러보기 (+ = 왼쪽): 오른쪽으로 → 왼쪽 끝까지 → 가운데
-    const look = t < 7.8 ? lerp(0, -0.4, span(t, 7.0, 7.8))
-      : t < 9.2 ? lerp(-0.4, 0.5, span(t, 7.8, 9.2))
-      : lerp(0.5, 0, span(t, 9.2, 9.9));
+    // 둘러보기 (+ = 왼쪽, 라디안): 오른쪽으로 조금 더 → (멈춤) → 왼쪽 끝까지 넓게 → (멈춤) → 가운데
+    // 구간 길이는 고개 돌리는 가장 빠른 속도가 처음 버전의 0.7배쯤(≈1.1 rad/s)이 되게 잡았다
+    const R = -0.75, L = 1.25;
+    const look = t < 8.5 ? lerp(0, R, span(t, 7.0, 8.0))
+      : t < 11.5 ? lerp(R, L, span(t, 8.5, 11.4))
+      : lerp(L, 0, span(t, 11.9, 13.6));
+    // 둘러볼 때 고개도 살짝 위아래로 (왼쪽 끝에서 조금 내려다본다)
+    const lookPitch = -0.06 * span(t, 9.5, 11.4) * (1 - span(t, 11.9, 13.6));
     const sway = Math.sin(t * 0.8) * 0.03 * (1 - lift);
-    const pitch = lerp(-0.85, -0.05, lift) * (1 - stand) - lean + Math.sin(t * 1.3) * 0.015 * (1 - stand);
+    const pitch = lerp(-0.85, -0.05, lift) * (1 - stand) + lookPitch - lean + Math.sin(t * 1.3) * 0.015 * (1 - stand);
     const roll = lerp(0.08, 0, lift) + Math.sin(t * 0.9) * 0.012 * (1 - stand);
     return { eye, pitch, yaw: look + sway, roll, move: stand };
   }
@@ -95,6 +99,43 @@ export class WakeUpIntro {
     this.skipEl.classList.remove('show');
     this.onDone?.();
   }
+}
+
+// ── 영화관 비율(2.39:1) 검은 띠: 컷신 동안 위아래에서 밀려 들어온다. 그동안 HUD(목표·퀵바·안내)는 숨김 ──
+export class Letterbox {
+  constructor(el) { this.el = el; this.on = false; }
+  set(on) {
+    if (on === this.on) return;
+    this.on = on;
+    this.el.classList.toggle('show', on);
+    document.body.classList.toggle('cinema', on);
+  }
+}
+
+// ── 방 조사 뒤 컷신: 조작을 멈추고 시선을 한 점(앞문)으로 천천히 돌려 고정한다 ──
+// (컷신 내용은 아직 없음 — 지금은 시선 고정까지. Enter로 끝내고 조작을 돌려받는다)
+export class GazeCutscene {
+  static TURN = 1.8;   // 시선을 돌리는 데 걸리는 시간 (초)
+  constructor() { this.active = false; }
+
+  start(yaw, pitch, target, eye) {
+    const dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
+    const toYaw = Math.atan2(-dx, -dz);
+    this.from = { yaw, pitch };
+    this.dYaw = Math.atan2(Math.sin(toYaw - yaw), Math.cos(toYaw - yaw));   // 짧은 쪽으로 돈다
+    this.toPitch = Math.atan2(dy, Math.hypot(dx, dz));
+    this.t = 0;
+    this.active = true;
+  }
+
+  // 반환: 이번 프레임의 { yaw, pitch }
+  update(dt) {
+    this.t += dt;
+    const k = span(this.t, 0, GazeCutscene.TURN);
+    return { yaw: this.from.yaw + this.dYaw * k, pitch: lerp(this.from.pitch, this.toPitch, k) };
+  }
+
+  finish() { this.active = false; this.onDone?.(); }
 }
 
 // ── 목표: 화면 가운데에 크게 떴다가 왼쪽 위 구석으로 줄어들며 옮겨 가 반투명하게 남는다 ──

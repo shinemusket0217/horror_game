@@ -10,7 +10,7 @@ import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
-import { WakeUpIntro, Objective, Quickbar } from './story.js';
+import { WakeUpIntro, Objective, Quickbar, Letterbox, GazeCutscene } from './story.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -362,7 +362,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 // 좌클릭: 손전등을 들고 있으면 켜고 끈다
 document.addEventListener('mousedown', (e) => {
-  if (e.button !== 0 || document.pointerLockElement !== renderer.domElement || intro.active) return;
+  if (e.button !== 0 || document.pointerLockElement !== renderer.domElement || intro.active || roomCut.active) return;
   if (quickbar.held === 'flashlight') {
     flashOn = !flashOn;
     clickSound();
@@ -387,20 +387,41 @@ intro.onDone = () => {
   objective.set('방을 조사해보자');
 };
 if (params.get('intro') === '0') { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
-// 방 조사가 끝나는 조건: 스위치로 불을 켜 보고(퓨즈를 끼워야 켜짐), 앞문과 뒷문을 둘 다 열어 봤다
+const letterbox = new Letterbox(document.getElementById('letterbox'));   // 컷신 동안 영화관 비율
+// 방 조사가 끝나는 조건: 교실 불이 켜져 있는 상태(퓨즈를 끼워야 켜짐)에서, 앞문과 뒷문을 둘 다 열어 봤다
+// (light는 매 프레임 지금 불이 켜져 있는지로 바뀐다 — 켰다가 끄면 다시 false)
 const searched = { light: false, front: false, back: false };
 let roomSearched = false;
 function checkObjective() {
-  if (roomSearched || !Object.values(searched).every(Boolean)) return;
+  if (roomSearched || intro.active || !Object.values(searched).every(Boolean)) return;
   roomSearched = true;
   objective.complete();
   setTimeout(startRoomCutscene, 1200);
 }
-// 방 조사가 끝난 뒤 이어지는 컷신 — 아직 만들지 않음
-function startRoomCutscene() {
-  console.info('[이야기] 방 조사 끝 → 다음 컷신 (아직 없음)');
-  toast('(여기서 다음 컷신이 시작될 예정)', 2500);
+// 방 조사가 끝난 뒤 이어지는 컷신: 시선을 앞문 쪽으로 돌려 고정 (내용은 아직 없음, Enter로 끝냄)
+const roomCut = new GazeCutscene();
+const skipEl = document.getElementById('skip');
+function frontDoor() {
+  // 지금 있는 교실(불 켜진 교실)의 앞문 중 가장 가까운 것
+  let best = null, bd = Infinity;
+  for (const it of interactables) {
+    if (it.kind !== 'door' || it.which !== 'front' || !it.lit) continue;
+    const d = it.position.distanceToSquared(camera.position);
+    if (d < bd) { bd = d; best = it; }
+  }
+  return best;
 }
+function startRoomCutscene() {
+  const door = frontDoor();
+  if (!door) return;
+  console.info('[이야기] 방 조사 끝 → 다음 컷신: 앞문 쪽으로 시선 고정');
+  // 문 가운데보다 조금 위(문 유리창 높이)를 본다
+  const target = door.position.clone(); target.y += 0.35;
+  roomCut.start(player.yaw, player.pitch, target, camera.position);
+  player.keys.clear();
+  skipEl.classList.add('show');
+}
+roomCut.onDone = () => { skipEl.classList.remove('show'); };
 
 // ── E키 상호작용: 화면 가운데로 바라보고 있는 가까운 물건 (지금은 교실 전등 스위치) ──
 const interactables = room.interactables || [];
@@ -474,7 +495,6 @@ function interact() {
     if (aimed.lit && lamps.lamps.length && (!aimed.fuseBox || aimed.fuseBox.powered)) {
       lamps.toggleSequence();
       aimed.set(lamps.anyOn);
-      if (lamps.anyOn) { searched.light = true; checkObjective(); }
     } else {
       aimed.set(!aimed.on);                 // 등이 죽은 교실: 딸깍 소리만 나고 아무 일도 없다
       if (aimed.on) toast('...아무 반응이 없다');
@@ -487,8 +507,8 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   player.keyDown(e.code);
   if (e.repeat) return;
-  if (intro.active) {                 // 컷신 중에는 건너뛰기와 패널 키만
-    if (e.code === 'Enter' || e.code === 'NumpadEnter') intro.skip();
+  if (intro.active || roomCut.active) {   // 컷신 중에는 건너뛰기와 패널 키만
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (intro.active) intro.skip(); else roomCut.finish(); }
     if (e.code === 'KeyH') panel.classList.toggle('hidden');
     return;
   }
@@ -580,12 +600,25 @@ function frame(timestamp) {
     camera.rotation.set(pose.pitch, seat.yaw + turn * m + pose.yaw, pose.roll, 'YXZ');
     player.yaw = sp.yaw;
     player.pitch = 0;
+  } else if (roomCut.active) {
+    // 컷신: 걷기·마우스 시선은 막고, 시선을 앞문 쪽으로 돌려 고정
+    const g = roomCut.update(dt);
+    player.keys.clear();
+    player.yaw = g.yaw;
+    player.pitch = g.pitch;
+    player.update(dt);
   } else {
     player.update(dt);
   }
+  letterbox.set(intro.active || roomCut.active);
+  // 컷신 조건: 지금 교실 불이 켜져 있는가
+  if (!roomSearched) {
+    searched.light = lamps.lamps.some((l) => l.power);
+    checkObjective();
+  }
   updateZone();
   updateVisibility();
-  if (pose) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
+  if (pose || roomCut.active) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
   flash.intensity = lightOn ? settings.flashIntensity : 0;
@@ -617,4 +650,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { searched, intro, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { searched, intro, roomCut, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
