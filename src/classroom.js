@@ -801,6 +801,7 @@ export function buildClassroom(scene) {
   scene.updateMatrixWorld(true);
   return {
     colliders,
+    shards: shardSites.map(([x, z, r]) => ({ x, z, r })),   // 유리 파편이 흩어진 곳 (발소리용)
     lampUnits,
     update(dt) { for (const u of updaters) u(dt); },
   };

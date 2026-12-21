@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // 1인칭 이동: WASD, Shift 달리기, 마우스 시점(포인터 잠금).
 // 눈높이와 몸 폭은 조절 패널에서 바꾼다 (eye, radius).
 const WALK = 1.9;   // m/s
-const RUN = 4.3;
+const RUN = 3.45;   // 처음 4.3에서 20% 늦춤
 const ACCEL = 10;
 const SENS = 0.0022;
 
@@ -22,6 +22,7 @@ export class Player {
     this.locked = false;
     this.eye = 1.14;      // 눈높이 (m)
     this.radius = 0.2;    // 몸 반지름 (m) — 벽·책상과 이만큼 떨어진다
+    this.onStep = null;   // 발이 바닥에 닿을 때마다 불린다 ({ running })
 
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
@@ -68,7 +69,10 @@ export class Player {
 
     // 걸을 때 머리가 살짝 흔들림
     const v = this.vel.length();
+    const prevStep = Math.floor(this.bobPhase / Math.PI);
     this.bobPhase += dt * v * (running ? 2.6 : 3.2);
+    // 머리 흔들림 한 번(위상 π) = 한 걸음. 머리가 가장 낮아질 즈음 발소리를 낸다.
+    if (Math.floor(this.bobPhase / Math.PI) !== prevStep && v > 0.35) this.onStep?.({ running: running && v > WALK + 0.2 });
     const amp = Math.min(v / RUN, 1) * (running ? 0.045 : 0.03);
     this.bob += (Math.sin(this.bobPhase * 2) * amp - this.bob) * Math.min(1, dt * 12);
 

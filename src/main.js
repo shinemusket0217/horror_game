@@ -5,7 +5,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, setStepVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic } from './optimize.js';
 
@@ -85,6 +85,12 @@ const player = new Player(camera, renderer.domElement, room.colliders);
 player.pos.set(SPAWN.x, 0, SPAWN.z);
 player.yaw = SPAWN.yaw;
 player.update(0);
+// 발소리: 유리 파편이 흩어진 곳을 밟으면 자글거리는 소리가 섞인다
+player.onStep = ({ running }) => {
+  const p = player.pos;
+  const crunch = room.shards.some((s) => Math.hypot(p.x - s.x, p.z - s.z) < s.r + 0.1);
+  footstep({ run: running, crunch });
+};
 flashRig.position.copy(camera.position);
 flashRig.quaternion.copy(camera.quaternion);
 
@@ -115,6 +121,7 @@ function apply(s) {
   moon.intensity = s.moon;
   player.eye = s.height - 0.11;   // 정수리에서 눈까지 약 11 cm
   player.radius = s.bodyWidth / 2;
+  setStepVolume(s.stepVolume);
   flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
   flash.penumbra = s.flashSoftness;
   flash.intensity = flashOn ? s.flashIntensity : 0;

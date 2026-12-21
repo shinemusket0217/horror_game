@@ -10,5 +10,6 @@
   "fogDistance": 14,
   "noise": 0.08,
   "vignette": 0.75,
+  "stepVolume": 0.6,
   "renderScale": 0.6
 }

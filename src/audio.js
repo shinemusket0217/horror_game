@@ -50,3 +50,99 @@ export function sparkSound() {
     setTimeout(() => noiseBurst(0.015 + Math.random() * 0.03, 4000 + Math.random() * 3000, 0.8, 0.18), i * (20 + Math.random() * 60));
   }
 }
+
+// ── 발소리 ──
+// 테라조 바닥을 운동화로 딛는 소리: 낮은 '쿵'(뒤꿈치) + 짧은 '탁/슥'(밑창) + 빈 교실의 울림.
+// 유리 파편 위를 밟으면 '자글' 소리가 섞인다.
+let noiseBuf = null, bus = null, stepVolume = 0.6;
+
+function noise(a) {
+  if (!noiseBuf) {
+    noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = a.createBufferSource();
+  src.buffer = noiseBuf;
+  return src;
+}
+
+// 빈 교실 울림: 소리 파일 대신 잘게 부서지며 사라지는 잡음으로 잔향을 만든다
+function stepBus(a) {
+  if (bus) return bus;
+  const len = Math.floor(a.sampleRate * 1.4);
+  const ir = a.createBuffer(2, len, a.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * (i < a.sampleRate * 0.012 ? 0 : 1);
+    }
+  }
+  const conv = a.createConvolver();
+  conv.buffer = ir;
+  const wet = a.createGain();
+  wet.gain.value = 0.32;
+  const dry = a.createGain();
+  dry.gain.value = 1;
+  const input = a.createGain();
+  input.connect(dry).connect(a.destination);
+  input.connect(conv).connect(wet).connect(a.destination);
+  bus = input;
+  return bus;
+}
+
+function burst(a, at, dest, { dur, type, freq, q = 1, gain, attack = 0.002 }) {
+  const src = noise(a);
+  const f = a.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  src.connect(f).connect(g).connect(dest);
+  src.start(at, Math.random() * 0.8, dur + 0.02);
+}
+
+export function setStepVolume(v) { stepVolume = v; }
+
+// run: 달리는 중인지 / crunch: 유리 파편 위인지
+export function footstep({ run = false, crunch = false } = {}) {
+  if (stepVolume <= 0) return;
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const out = a.createGain();
+  out.gain.value = stepVolume * (run ? 1.35 : 1) * (0.85 + Math.random() * 0.3);
+  out.connect(stepBus(a));
+  const t = a.currentTime + 0.005;
+  const r = Math.random;
+
+  // 뒤꿈치: 낮게 '쿵' — 음이 살짝 떨어지는 사인파 + 저역 잡음
+  const o = a.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(95 + r() * 25, t);
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.07);
+  const og = a.createGain();
+  og.gain.setValueAtTime(0, t);
+  og.gain.linearRampToValueAtTime(run ? 0.5 : 0.35, t + 0.004);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+  o.connect(og).connect(out);
+  o.start(t);
+  o.stop(t + 0.12);
+  burst(a, t, out, { dur: 0.08, type: 'lowpass', freq: 240 + r() * 120, gain: run ? 0.9 : 0.6 });
+
+  // 밑창: 딱딱한 바닥에 닿는 '탁', 이어서 살짝 끌리는 '슥'
+  const t2 = t + 0.025 + r() * 0.02;
+  burst(a, t2, out, { dur: 0.03, type: 'bandpass', freq: 1800 + r() * 1400, q: 1.3, gain: run ? 0.28 : 0.18 });
+  burst(a, t2 + 0.01, out, { dur: run ? 0.07 : 0.05, type: 'highpass', freq: 3500, gain: 0.04 + r() * 0.03, attack: 0.012 });
+
+  // 유리 파편: 자글자글
+  if (crunch) {
+    const n = 4 + Math.floor(r() * 5);
+    for (let i = 0; i < n; i++) {
+      burst(a, t + 0.01 + r() * 0.09, out, { dur: 0.008 + r() * 0.02, type: 'bandpass', freq: 4500 + r() * 4000, q: 2, gain: 0.12 + r() * 0.18, attack: 0.001 });
+    }
+  }
+}
