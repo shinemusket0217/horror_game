@@ -42,3 +42,11 @@ export function lampSound(on) {
     noiseBurst(0.08, 600, 1.2, 0.4);
   }
 }
+
+// 전선 스파크: 아주 짧고 높은 '파직' 소리 여러 번
+export function sparkSound() {
+  const n = 2 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < n; i++) {
+    setTimeout(() => noiseBurst(0.015 + Math.random() * 0.03, 4000 + Math.random() * 3000, 0.8, 0.18), i * (20 + Math.random() * 60));
+  }
+}

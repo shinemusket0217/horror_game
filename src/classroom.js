@@ -7,7 +7,7 @@ import * as T from './textures.js';
 //   복도   x ∈ [3.85, 6.35], z ∈ [-12, 12]
 export const ROOM = { hx: 3.75, hz: 4.5, h: 2.7 };
 export const HALL = { x0: 3.85, x1: 6.35, z0: -12, z1: 12 };
-export const SPAWN = { x: 0, z: 3.7, yaw: 0 };
+export const SPAWN = { x: 0, z: 3.95, yaw: 0 };
 
 const { hx: HX, hz: HZ, h: H } = ROOM;
 
@@ -139,19 +139,24 @@ export function buildClassroom(scene) {
       color: 0x2a3644, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3,
       depthWrite: false, side: THREE.DoubleSide,
     }),
-    alu: new THREE.MeshStandardMaterial({ color: 0xb4b8bb, metalness: 0.7, roughness: 0.35 }),
-    metal: new THREE.MeshStandardMaterial({ color: 0x9a9da0, metalness: 0.55, roughness: 0.45 }),
+    alu: new THREE.MeshStandardMaterial({ color: 0xa8aaa8, metalness: 0.6, roughness: 0.5 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0x8a8c8c, metalness: 0.45, roughness: 0.6 }),
     darkPlastic: new THREE.MeshStandardMaterial({ color: 0x262626, roughness: 0.6 }),
-    cream: new THREE.MeshStandardMaterial({ color: 0xe6dfc6, roughness: 0.42 }),
+    cream: new THREE.MeshStandardMaterial({ map: T.deskTopTexture(), roughness: 0.55 }),
     bluePlastic: new THREE.MeshStandardMaterial({ map: T.chairPlasticTexture(), roughness: 0.4 }),
-    whitePlastic: new THREE.MeshStandardMaterial({ color: 0xe4e4e0, roughness: 0.5 }),
+    whitePlastic: new THREE.MeshStandardMaterial({ color: 0xd9d4c4, roughness: 0.55 }),   // 누렇게 뜬 흰 플라스틱
     grille: new THREE.MeshStandardMaterial({ map: T.grilleTexture(), roughness: 0.55 }),
     screen: new THREE.MeshStandardMaterial({ color: 0x060606, roughness: 0.12, metalness: 0.3 }),
     bag: new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.85 }),
-    blind: new THREE.MeshStandardMaterial({ map: T.blindTexture(), roughness: 0.9, side: THREE.DoubleSide }),
+    nail: new THREE.MeshStandardMaterial({ color: 0x3a3530, metalness: 0.6, roughness: 0.5 }),
+    hole: new THREE.MeshBasicMaterial({ color: 0x020202 }),
+    shard: new THREE.MeshStandardMaterial({ color: 0xe6e9ea, roughness: 0.25, side: THREE.DoubleSide }),
     mirror: new THREE.MeshStandardMaterial({ color: 0x9aa0a4, metalness: 1, roughness: 0.06 }),
-    panelFrame: new THREE.MeshStandardMaterial({ color: 0xd8d8d6, roughness: 0.5, metalness: 0.2 }),
+    panelFrame: new THREE.MeshStandardMaterial({ color: 0xcfcbbf, roughness: 0.55, metalness: 0.2 }),
   };
+  // 페인트 벽은 질감 한 장이 4 m (벗겨진 자국이 자주 반복되지 않게)
+  for (const k of ['paint', 'whitePanel', 'bluePaint', 'hallPaint']) M[k].userData.tile = 4;
+  const rand = T.rng(99);
 
   function add(mesh, { cast = true, receive = true } = {}) {
     mesh.castShadow = cast;
@@ -161,8 +166,9 @@ export function buildClassroom(scene) {
   }
 
   // 축에 맞춘 상자 (x0..x1, y0..y1, z0..z1)
-  function slab(x0, x1, y0, y1, z0, z1, mat, { collide = false, tile = 2, cast = true } = {}) {
+  function slab(x0, x1, y0, y1, z0, z1, mat, { collide = false, tile, cast = true } = {}) {
     const w = x1 - x0, h = y1 - y0, d = z1 - z0;
+    tile = tile ?? mat.userData.tile ?? 2;
     const m = new THREE.Mesh(boxUV(new THREE.BoxGeometry(w, h, d), w, h, d, tile), mat);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     add(m, { cast });
@@ -176,6 +182,15 @@ export function buildClassroom(scene) {
     m.position.set(x, y, z);
     m.rotation.y = { 'z+': 0, 'z-': Math.PI, 'x+': Math.PI / 2, 'x-': -Math.PI / 2 }[face];
     return add(m, { cast });
+  }
+
+  // 두 점 사이를 잇는 늘어진 전선
+  function cable(a, b) {
+    const len = a.distanceTo(b);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, len, 6), M.darkPlastic);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    return add(m);
   }
 
   function floorPlane(x0, x1, z0, z1, mat, y = 0, down = false, tile = 2) {
@@ -192,7 +207,8 @@ export function buildClassroom(scene) {
   // ── 바닥·천장 ──
   floorPlane(-HX, HX, -HZ, HZ, M.floor);
   floorPlane(HX, HALL.x1, HALL.z0, HALL.z1, M.floor);
-  slab(-HX - 0.2, HX + 0.1, H, H + 0.12, -HZ - 0.2, HZ + 0.2, M.ceiling, { tile: 1.2 }); // 그림자를 막도록 두께 있는 천장
+  // 그림자를 막도록 두께 있는 천장. 크기를 텍스 0.6 m의 배수로 맞춰 격자가 x = -3.95 + 0.6k, z = -4.8 + 0.6k에 온다.
+  slab(-HX - 0.2, HX + 0.1, H, H + 0.12, -4.8, 4.8, M.ceiling, { tile: 1.2 });
   slab(HALL.x0, HALL.x1 + 0.2, H, H + 0.12, HALL.z0, HALL.z1, M.ceiling, { tile: 1.2 });
 
   // ── 앞·뒤 벽 ──
@@ -210,6 +226,51 @@ export function buildClassroom(scene) {
   for (const [z0, z1] of [[-HZ, -4.0], [-0.7, 0.4], [3.6, HZ]]) slab(wx0, wx1, winY0, winY1, z0, z1, M.paint, { collide: true });
   slab(-HX, -HX + 0.012, 0, 0.1, -HZ, HZ, M.skirting, { cast: false });
 
+  // 창문은 낡은 판자로 못질해 막았다. 판자 틈으로 달빛이 가늘게 새어 들어온다.
+  const plankMats = [111, 112, 113, 114].map((sd) => new THREE.MeshStandardMaterial({ map: T.plankTexture(sd), roughness: 0.85 }));
+  const nailGeos = [];
+  const _p = new THREE.Vector3();
+  function plank(len, h, x, y, z, tilt) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.025, h, len), plankMats[Math.floor(rand() * plankMats.length)]);
+    m.position.set(x, y, z);
+    m.rotation.x = tilt;
+    add(m);
+    m.updateMatrixWorld(true);
+    for (const e of [-1, 1]) for (const dy of [-0.25, 0.25]) {
+      if (rand() < 0.12) continue;                          // 빠진 못
+      m.localToWorld(_p.set(0.014, dy * h, e * (len / 2 - 0.05 - rand() * 0.04)));
+      nailGeos.push(new THREE.CylinderGeometry(0.007, 0.007, 0.008, 8).applyMatrix4(matrix(_p.x, _p.y, _p.z, 0, 0, Math.PI / 2)));
+    }
+    return m;
+  }
+  function boardUp(z0, z1, which) {
+    const w = z1 - z0, zc = (z0 + z1) / 2;
+    let y = winY0 + 0.02;
+    let k = 0;
+    while (y < winY1 - 0.08) {
+      const h = 0.14 + rand() * 0.07;
+      const gap = 0.03 + rand() * 0.07;
+      const skip = (k === 3 && which === 1) || ((k === 1 || k === 4) && which === 0);  // 떨어져 나가 큰 틈이 생긴 자리
+      if (!skip) {
+        if (k === 5 && which === 1) {
+          // 한쪽 못만 남아 비스듬히 늘어진 판자
+          const len = w + 0.2, th = 0.42;
+          const pivot = new THREE.Vector3(-HX + 0.04, y + h / 2, z0 - 0.06);
+          plank(len, h, pivot.x, pivot.y - Math.sin(th) * len / 2, pivot.z + Math.cos(th) * len / 2, th);
+        } else {
+          plank(w + 0.22 + rand() * 0.12, h, -HX + 0.0125, y + h / 2, zc + (rand() - 0.5) * 0.12, (rand() - 0.5) * 0.05);
+        }
+      }
+      y += h + gap;
+      k++;
+    }
+    if (which === 0) {                                       // 엇갈려 덧댄 대각선 판자
+      const hh = winY1 - winY0, a = Math.atan2(hh, w) * 0.9, len = Math.hypot(w, hh) * 0.92;
+      plank(len, 0.17, -HX + 0.0375, (winY0 + winY1) / 2, zc, a);
+      plank(len, 0.16, -HX + 0.0375 + 0.001, (winY0 + winY1) / 2 + 0.05, zc + 0.1, -a * 0.95);
+    }
+  }
+  const openingsRef = Object.fromEntries(openings.map((o) => [o[0], o]));
   for (const [z0, z1] of openings) {
     const w = z1 - z0, zc = (z0 + z1) / 2;
     // 돌 창턱
@@ -227,14 +288,7 @@ export function buildClassroom(scene) {
     slab(fx0, fx1, 1.62, 1.66, z0, z1, M.wood, { tile: 1 }); // 가로 살
     // 유리 (그림자를 만들지 않아 달빛이 들어온다)
     decal(w, winY1 - winY0, -HX - 0.1, (winY0 + winY1) / 2, zc, 'x+', M.glass);
-    // 블라인드: 창 윗부분을 가린다
-    const blind = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.04, 0.55), M.blind);
-    blind.position.set(-HX + 0.03, winY1 - 0.29, zc);
-    blind.rotation.y = Math.PI / 2;
-    const uv = blind.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i));
-    add(blind);
-    slab(-HX + 0.01, -HX + 0.08, winY1 - 0.02, winY1 + 0.05, z0, z1, M.whitePlastic); // 블라인드 상자
+    boardUp(z0, z1, openings.indexOf(openingsRef[z0]));
     // 안전봉 2줄
     for (const y of [1.12, 1.33]) {
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, w + 0.3, 12), M.alu);
@@ -362,21 +416,78 @@ export function buildClassroom(scene) {
   // 바닥 테이프 자국
   slab(-1.9, -1.45, 0.001, 0.003, 1.6, 1.64, new THREE.MeshStandardMaterial({ color: 0x23366e, roughness: 0.6 }), { cast: false });
 
-  // ── 천장: 조명 패널, 에어컨, 원형 디퓨저 ──
+  // ── 천장: 조명 패널(일부는 깨짐), 에어컨, 원형 디퓨저 ──
+  // 패널 상태: ok / cracked(금 간 채로 켜짐) / dead(깨져서 안 켜짐, 켤 때만 잠깐 번쩍)
+  //            hanging(한쪽이 떨어져 매달림, 스파크) / missing(덮개가 없어 속이 보임)
   const panelXs = [-2.8, -0.95, 0.95, 2.8];
   const panelZs = [-2.9, 0, 2.9];
+  const panelState = {
+    '-2.8,-2.9': 'cracked', '0.95,-2.9': 'dead', '2.8,-2.9': 'dead',
+    '-0.95,0': 'hanging', '0.95,2.9': 'cracked', '2.8,2.9': 'missing',
+  };
+  const shardSites = [];
+  const sparkTex = T.sparkTexture();
   for (const z of panelZs) {
     for (const [a, b] of [[0, 1], [2, 3]]) {
-      const mat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, emissive: 0xf4f7ff, emissiveIntensity: 0, roughness: 0.4 });
-      const meshes = [];
+      const panels = [];
+      let spark = null;
+      const lit = [];
       for (const x of [panelXs[a], panelXs[b]]) {
+        const state = panelState[`${x},${z}`] || 'ok';
+        if (state === 'hanging') {
+          // 천장에 남은 검은 구멍 + 한쪽 끝만 붙어 늘어진 등기구 + 전선
+          slab(x - 0.17, x + 0.17, H - 0.004, H, z - 0.62, z + 0.62, M.hole, { cast: false });
+          const g = new THREE.Group();
+          g.position.set(x, H - 0.01, z + 0.62);
+          g.rotation.x = -0.52;
+          g.rotation.z = 0.08;
+          scene.add(g);
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 1.24), M.panelFrame);
+          frame.position.set(0, -0.02, -0.62);
+          frame.castShadow = true;
+          g.add(frame);
+          const bit = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.01, 0.45), new THREE.MeshStandardMaterial({ map: T.crackedPanelTexture(141), color: 0x8a8a86, roughness: 0.4 }));
+          bit.position.set(0, -0.045, -0.3);
+          g.add(bit);
+          g.updateMatrixWorld(true);
+          const end = g.localToWorld(new THREE.Vector3(0, -0.04, -1.2));
+          for (const dx of [-0.07, 0.06]) cable(new THREE.Vector3(x + dx, H, z - 0.55), end.clone().add(new THREE.Vector3(dx, 0, 0)));
+          const light = new THREE.PointLight(0xbcd4ff, 0, 3.5, 2);
+          light.position.copy(end).add(new THREE.Vector3(0, -0.08, 0));
+          scene.add(light);
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
+          sprite.position.copy(light.position);
+          sprite.scale.setScalar(0.25);
+          scene.add(sprite);
+          spark = { light, sprite };
+          shardSites.push([x, z - 0.4, 0.7, 30]);
+          continue;
+        }
         slab(x - 0.17, x + 0.17, H - 0.04, H, z - 0.62, z + 0.62, M.panelFrame, { cast: false });
+        if (state === 'missing') {
+          slab(x - 0.145, x + 0.145, H - 0.041, H - 0.039, z - 0.585, z + 0.585, M.hole, { cast: false });
+          for (const dz of [-0.2, 0.25]) cable(new THREE.Vector3(x - 0.05, H - 0.04, z + dz), new THREE.Vector3(x - 0.05 + rand() * 0.1, H - 0.3 - rand() * 0.15, z + dz + 0.05));
+          shardSites.push([x, z, 0.6, 26]);
+          continue;
+        }
+        const broken = state === 'cracked' || state === 'dead';
+        const mat = new THREE.MeshStandardMaterial({
+          color: state === 'dead' ? 0x77756e : 0x9a9a96,
+          emissive: 0xeef3e2, emissiveIntensity: 0, roughness: 0.4,
+          map: broken ? T.crackedPanelTexture(150 + panels.length + Math.round(z * 10)) : null,
+        });
+        if (broken) mat.emissiveMap = mat.map;
         const d = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.01, 1.17), mat);
         d.position.set(x, H - 0.045, z);
         scene.add(d);
-        meshes.push(d);
+        const glow = state === 'ok' ? 1 : state === 'cracked' ? 0.8 : 0;
+        panels.push({ material: mat, glow, sputter: state === 'dead' ? 0.7 : glow });
+        if (glow > 0) lit.push(x);
+        if (state === 'dead') shardSites.push([x, z, 0.5, 16]);
       }
-      lampUnits.push({ position: new THREE.Vector3((panelXs[a] + panelXs[b]) / 2, H - 0.3, z), material: mat });
+      const cap = panels.reduce((acc, p) => acc + p.glow, 0) / 2;
+      const lx = lit.length ? lit.reduce((acc, v) => acc + v, 0) / lit.length : (panelXs[a] + panelXs[b]) / 2;
+      lampUnits.push({ position: new THREE.Vector3(lx, H - 0.3, z), panels, cap, spark });
     }
   }
   slab(-0.45, 0.45, H - 0.06, H, -1.9, -1.0, M.grille, { cast: false });                       // 천장형 에어컨
@@ -390,49 +501,135 @@ export function buildClassroom(scene) {
     scene.add(c);
   }
 
-  // ── 책상 30개, 의자 ──
+  // ── 책상 30개, 의자: 줄이 흐트러지고, 몇 개는 넘어져 있다 ──
   const desk = deskGeometry();
   const chair = chairGeometry();
   const pairXs = [-2.05, 0, 2.05];
   const rowZs = [-2.2, -1.0, 0.2, 1.4, 2.6];
-  const rand = T.rng(99);
   const deskMats = [];
   const chairMats = [];
-  // 의자가 바닥에 내려와 있는 책상들 (나머지는 의자를 뒤집어 책상 위에 올려 둠)
-  const uprightAt = new Map([['3,1', 0.25], ['1,4', -0.5], ['4,5', 0.1]]);
-  const bagsAt = new Set(['3,1', '1,4', '4,5', '0,2']);
+  const tipped = new Map([['1,1', 0.5], ['3,4', -2.3], ['0,5', 1.2]]);  // 옆으로 넘어진 책상 (값 = 방향)
+  const missingDesk = new Set(['2,3']);                                    // 책상이 빠진 자리
+  const bagsAt = new Set(['3,1', '1,4', '4,2', '0,2']);
   const bagGeo = backpackGeometry();
-  for (let r = 0; r < rowZs.length; r++) {
-    for (let c = 0; c < 6; c++) {
-      const x = pairXs[c >> 1] + (c % 2 ? 0.33 : -0.33) + (rand() - 0.5) * 0.05;
-      const z = rowZs[r] + (rand() - 0.5) * 0.04;
-      const ry = (rand() - 0.5) * 0.06;
-      const dm = matrix(x, 0, z, 0, ry, 0);
-      deskMats.push(dm);
-      colliders.push({ x, z: z + 0.02, hx: 0.34, hz: 0.25, rot: ry });
-      const key = `${r},${c}`;
-      if (uprightAt.has(key)) {
-        const cry = uprightAt.get(key);
-        const cx = x + (rand() - 0.5) * 0.1, cz = z + 0.5;
-        chairMats.push(matrix(cx, 0, cz, 0, cry, 0));
-        colliders.push({ x: cx, z: cz, hx: 0.22, hz: 0.22, rot: cry });
-      } else if (key !== '2,2') {
-        // 뒤집어서 좌판을 책상 위에, 등받이는 책상 뒤쪽 모서리로 늘어뜨린다
-        chairMats.push(dm.clone().multiply(matrix(0, DESK_TOP + 0.4425, 0.05, 0, 0, Math.PI)));
-      }
-      if (bagsAt.has(key)) {
-        const b = new THREE.Mesh(bagGeo, M.bag);
-        b.position.set(x + (rand() - 0.5) * 0.15, DESK_TOP, z + (key === '0,2' ? -0.12 : 0));
-        b.rotation.y = (rand() - 0.5) * 0.6 + (key === '0,2' ? Math.PI / 2 : 0);
-        add(b);
-      }
+  const rot2 = (lx, lz, ry) => [Math.cos(ry) * lx + Math.sin(ry) * lz, -Math.sin(ry) * lx + Math.cos(ry) * lz];
+  // 의자 놓기: on(책상 위에 뒤집어) / up(바닥에 바로) / side(옆으로 쓰러짐) / back(뒤로 넘어감)
+  function placeChair(state, x, z, ry, deskMatrix) {
+    if (state === 'on') {
+      chairMats.push(deskMatrix.clone().multiply(matrix(0, DESK_TOP + 0.4425, 0.05, 0, 0, Math.PI)));
+    } else if (state === 'up') {
+      chairMats.push(matrix(x, 0, z, 0, ry, 0));
+      colliders.push({ x, z, hx: 0.22, hz: 0.22, rot: ry });
+    } else if (state === 'side') {
+      chairMats.push(matrix(x, 0.2, z, 0, ry, 0).multiply(matrix(0, 0, 0, 0, 0, Math.PI / 2)));
+      const [ox, oz] = rot2(-0.41, 0, ry);
+      colliders.push({ x: x + ox, z: z + oz, hx: 0.41, hz: 0.24, rot: ry });
+    } else if (state === 'back') {
+      chairMats.push(matrix(x, 0.24, z, 0, ry, 0).multiply(matrix(0, 0, 0, Math.PI / 2, 0, 0)));
+      const [ox, oz] = rot2(0, 0.41, ry);
+      colliders.push({ x: x + ox, z: z + oz, hx: 0.22, hz: 0.41, rot: ry });
     }
   }
+  // 바닥 위 직사각형끼리 겹치는지 (분리축 검사). gap만큼 떨어져 있어야 '안 겹침'
+  const corners = (o) => {
+    const c = Math.cos(o.rot), sn = Math.sin(o.rot);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [o.x + c * a * o.hx + sn * b * o.hz, o.z - sn * a * o.hx + c * b * o.hz]);
+  };
+  const overlaps = (a, b, gap = 0.03) => {
+    const ca = corners(a), cb = corners(b);
+    for (const o of [a, b]) {
+      const c = Math.cos(o.rot), sn = Math.sin(o.rot);
+      for (const [ax, az] of [[c, -sn], [sn, c]]) {
+        const pa = ca.map(([x, z]) => x * ax + z * az), pb = cb.map(([x, z]) => x * ax + z * az);
+        if (Math.max(...pa) + gap < Math.min(...pb) || Math.max(...pb) + gap < Math.min(...pa)) return false;
+      }
+    }
+    return true;
+  };
+  const spawnZone = { x: SPAWN.x, z: SPAWN.z, hx: 0.4, hz: 0.4, rot: 0 };
+  const blocked = (o) => overlaps(o, spawnZone) || colliders.some((c) => overlaps(o, c));
+  // 몇 번 다시 던져 보고 자리가 없으면 포기한다
+  const tryPlace = (tries, make) => {
+    for (let i = 0; i < tries; i++) {
+      const cand = make(i / tries);
+      if (!blocked(cand.box)) return cand;
+    }
+    return null;
+  };
+
   // 통로 한가운데, 뒤쪽을 향해 혼자 놓인 의자 / 뒷벽에 붙은 의자
-  chairMats.push(matrix(-1.0, 0, 0.75, 0, Math.PI + 0.08, 0));
-  colliders.push({ x: -1.0, z: 0.75, hx: 0.22, hz: 0.22, rot: 0 });
-  chairMats.push(matrix(0.6, 0, HZ - 0.3, 0, 0.05, 0));
-  colliders.push({ x: 0.6, z: HZ - 0.3, hx: 0.22, hz: 0.22, rot: 0 });
+  placeChair('up', -1.0, 0.8, Math.PI + 0.08);
+  placeChair('up', 0.7, HZ - 0.3, 0.05);
+
+  // 1) 서 있는 책상
+  const desks = [];
+  for (let r = 0; r < rowZs.length; r++) {
+    for (let c = 0; c < 6; c++) {
+      const key = `${r},${c}`;
+      const side = c % 2 ? 1 : -1;
+      const bx = pairXs[c >> 1] + side * 0.36, bz = rowZs[r];
+      if (missingDesk.has(key)) { desks.push({ key, r, x: bx, z: bz, ry: 0, kind: 'missing' }); continue; }
+      if (tipped.has(key)) { desks.push({ key, r, x: bx, z: bz, ry: 0, kind: 'tipped' }); continue; }
+      // 흐트러진 정도를 시도할 때마다 조금씩 줄인다
+      const got = tryPlace(12, (t) => {
+        const f = 1 - t;
+        const x = bx + side * rand() * 0.2 * f, z = bz + (rand() - 0.5) * 0.24 * f;
+        const ry = (rand() - 0.5) * (rand() < 0.25 ? 0.9 : 0.4) * f;
+        return { x, z, ry, box: { x, z: z + 0.02, hx: 0.34, hz: 0.25, rot: ry } };
+      }) || { x: bx, z: bz, ry: 0, box: { x: bx, z: bz + 0.02, hx: 0.34, hz: 0.25, rot: 0 } };
+      colliders.push(got.box);
+      const dm = matrix(got.x, 0, got.z, 0, got.ry, 0);
+      deskMats.push(dm);
+      desks.push({ key, r, x: got.x, z: got.z, ry: got.ry, kind: 'desk', dm });
+    }
+  }
+  // 2) 옆으로 넘어진 책상
+  for (const d of desks.filter((d) => d.kind === 'tipped')) {
+    const got = tryPlace(16, (t) => {
+      const tr = t === 0 ? tipped.get(d.key) : rand() * Math.PI * 2;
+      const x = d.x + (rand() - 0.5) * 0.2, z = d.z + (rand() - 0.5) * 0.2;
+      const [ox, oz] = rot2(-0.375, 0, tr);
+      return { x, z, tr, box: { x: x + ox, z: z + oz, hx: 0.39, hz: 0.24, rot: tr } };
+    });
+    if (!got) { d.kind = 'missing'; continue; }
+    colliders.push(got.box);
+    deskMats.push(matrix(got.x, 0.33, got.z, 0, got.tr, 0).multiply(matrix(0, 0, 0, 0, 0, Math.PI / 2)));
+    Object.assign(d, { x: got.x, z: got.z, ry: got.tr });
+  }
+  // 3) 의자: 책상 위에 뒤집어 / 바닥에 바로 / 옆으로 쓰러짐 / 뒤로 넘어감
+  const chairBox = (state, x, z, ry) => {
+    if (state === 'up') return { x, z, hx: 0.22, hz: 0.22, rot: ry };
+    const [ox, oz] = state === 'side' ? rot2(-0.41, 0, ry) : rot2(0, 0.41, ry);
+    return state === 'side' ? { x: x + ox, z: z + oz, hx: 0.41, hz: 0.24, rot: ry } : { x: x + ox, z: z + oz, hx: 0.22, hz: 0.41, rot: ry };
+  };
+  for (const d of desks) {
+    const k = rand();
+    let state = d.kind !== 'desk' ? (rand() < 0.5 ? 'side' : 'back')
+      : d.r === 4 ? (k < 0.55 ? 'on' : 'up')
+      : k < 0.38 ? 'on' : k < 0.7 ? 'up' : k < 0.9 ? 'side' : 'back';
+    if (state !== 'on') {
+      const got = tryPlace(12, () => {
+        const back = state === 'up' ? 0.48 + rand() * 0.3 : 0.55 + rand() * 0.35;
+        const [cx, cz] = rot2((rand() - 0.5) * 0.5, back, d.ry);
+        const ry = d.ry + (rand() - 0.5) * (state === 'up' ? 1.6 : 6.28);
+        return { x: d.x + cx, z: d.z + cz, ry, box: chairBox(state, d.x + cx, d.z + cz, ry) };
+      });
+      if (got) placeChair(state, got.x, got.z, got.ry);
+      else state = d.kind === 'desk' ? 'on' : 'none';
+    }
+    if (state === 'on') placeChair('on', 0, 0, 0, d.dm);
+    if (bagsAt.has(d.key) && d.kind === 'desk') {
+      const b = new THREE.Mesh(bagGeo, M.bag);
+      b.position.set(d.x + (rand() - 0.5) * 0.15, DESK_TOP, d.z + (d.key === '0,2' ? -0.12 : 0));
+      b.rotation.y = d.ry + (rand() - 0.5) * 0.6 + (d.key === '0,2' ? Math.PI / 2 : 0);
+      if (state === 'on') {                                 // 의자를 올린 책상이면 가방은 바닥에 쓰러져 있다
+        const [fx, fz] = rot2((rand() - 0.5) * 0.2, -0.5, d.ry);
+        b.position.set(d.x + fx, 0.11, d.z + fz);
+        b.rotation.set(-Math.PI / 2, 0, (rand() - 0.5) * 1.2);
+      }
+      add(b);
+    }
+  }
 
   const instanced = (geo, mat, mats) => {
     const im = new THREE.InstancedMesh(geo, mat, mats.length);
@@ -446,6 +643,125 @@ export function buildClassroom(scene) {
   instanced(chair.blue, M.bluePlastic, chairMats);
   instanced(chair.metal, M.metal, chairMats);
   instanced(chair.dark, M.darkPlastic, chairMats);
+
+  // ── 금과 오래된 흔적 ──
+  const crackMats = [1, 2, 3, 4, 5].map((sd) => new THREE.MeshStandardMaterial({
+    map: T.crackTexture(sd), transparent: true, depthWrite: false, roughness: 0.9,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
+  const glassCrackMat = new THREE.MeshStandardMaterial({
+    map: T.glassCrackTexture(), transparent: true, depthWrite: false, roughness: 0.15, metalness: 0.2,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const stainMat = new THREE.MeshStandardMaterial({
+    map: T.waterStainTexture(), transparent: true, depthWrite: false, roughness: 0.95,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  // face: z+ z- x+ x- up down (그 방향을 바라보는 면에 붙인다)
+  function sticker(mat, face, x, y, z, size) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    m.position.set(x, y, z);
+    if (face === 'up') m.rotation.x = -Math.PI / 2;
+    else if (face === 'down') m.rotation.x = Math.PI / 2;
+    else m.rotation.y = { 'z+': 0, 'z-': Math.PI, 'x+': Math.PI / 2, 'x-': -Math.PI / 2 }[face];
+    m.rotateZ(rand() * Math.PI * 2);
+    m.receiveShadow = true;
+    m.renderOrder = 1;
+    scene.add(m);
+    return m;
+  }
+  let ci = 0;
+  const crack = (face, x, y, z, size) => sticker(crackMats[ci++ % crackMats.length], face, x, y, z, size);
+  const e = 0.004;
+  // 앞벽
+  crack('z+', -1.05, 2.42, -HZ + e, 1.2);
+  crack('z+', 3.45, 2.2, -HZ + e, 0.9);
+  crack('z+', 0.9, 0.45, -HZ + e, 1.1);
+  crack('z+', 1.45, 1.7, -HZ + 0.036, 0.75);            // 칠판
+  // 뒷벽
+  crack('z-', -2.95, 1.55, HZ - e, 1.5);
+  crack('z-', 1.7, 0.5, HZ - e, 0.9);
+  crack('z-', -0.4, 2.45, HZ - e, 1.0);
+  // 창가 벽
+  crack('x+', -HX + e, 0.5, -2.4, 1.1);
+  crack('x+', -HX + e, 0.45, 1.9, 0.9);
+  crack('x+', -HX + e, 1.3, -0.15, 0.7);
+  // 칸막이 아래 흰 벽
+  crack('x-', HX - e, 0.55, -1.0, 0.8);
+  // 바닥
+  crack('up', 0.6, e, -0.3, 1.7);
+  crack('up', -3.05, e, 3.25, 1.3);
+  crack('up', 3.05, e, -3.5, 1.1);
+  crack('up', 1.5, e, 3.7, 0.9);
+  // 천장
+  crack('down', 0.4, H - e, 2.0, 1.7);
+  crack('down', -2.4, H - e, -3.6, 1.2);
+  crack('down', 2.6, H - e, 0.6, 1.0);
+  // 복도
+  crack('x-', HALL.x1 - e, 1.2, -4.5, 1.3);
+  crack('up', 5.0, e, 0.5, 1.5);
+  crack('x+', HX + 0.1 + e, 1.6, 7.0, 1.2);
+  // 깨진 유리: 칸막이 창 한 칸, 채광창 한 칸, TV, 거울
+  sticker(glassCrackMat, 'x-', HX + 0.045, 1.62, 0.58, 0.95);
+  sticker(glassCrackMat, 'x+', HX + 0.055, 1.62, 0.58, 0.95);
+  sticker(glassCrackMat, 'x-', HX + 0.045, 2.41, -2.6, 0.5);
+  sticker(glassCrackMat, 'z+', -2.35, 2.05, -HZ + 0.064, 0.8);
+  sticker(glassCrackMat, 'z-', 2.75, 1.6, HZ - 0.056, 0.5);
+  // 천장 물 자국
+  sticker(stainMat, 'down', -2.45, H - 0.005, 1.5, 1.5);
+  sticker(stainMat, 'down', 1.0, H - 0.005, -3.4, 1.1);
+  sticker(stainMat, 'down', -2.9, H - 0.005, 3.6, 1.2);
+  sticker(stainMat, 'down', 1.75, H - 0.005, -0.9, 1.2);
+
+  // 빠진 천장 텍스 두 장: 하나는 바닥에 떨어져 깨졌고, 하나는 한쪽 모서리에 걸려 늘어졌다
+  slab(-2.75, -2.15, H - 0.003, H - 0.001, 1.2, 1.8, M.hole, { cast: false });
+  slab(1.45, 2.05, H - 0.003, H - 0.001, -1.2, -0.6, M.hole, { cast: false });
+  {
+    const tileA = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.014, 0.34), M.ceiling);
+    tileA.position.set(-2.05, 0.012, 1.0);
+    tileA.rotation.set(0.04, 0.7, 0.03);
+    add(tileA);
+    const tileB = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.014, 0.26), M.ceiling);
+    tileB.position.set(-1.7, 0.008, 1.12);
+    tileB.rotation.set(0, -0.4, 0);
+    add(tileB);
+    const g = new THREE.Group();
+    g.position.set(1.45, H - 0.01, -0.9);
+    g.rotation.z = -1.15;
+    scene.add(g);
+    const tileC = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.014, 0.6), M.ceiling);
+    tileC.position.set(0.3, -0.007, 0);
+    tileC.castShadow = true;
+    g.add(tileC);
+    shardSites.push([-1.9, 1.1, 0.5, 18]);
+  }
+  // 칸막이 유리 파편
+  shardSites.push([HX - 0.35, 0.58, 0.45, 20]);
+
+  // 바닥에 흩어진 조명 덮개·유리 파편
+  {
+    const tri = new THREE.BufferGeometry();
+    tri.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.06, 0, 0.015, 0.018, 0, 0.065], 3));
+    tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+    tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+    const mats = [];
+    for (const [sx, sz, r, n] of shardSites) {
+      for (let i = 0; i < n; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * r;
+        const sc = 0.5 + rand() * 1.4;
+        mats.push(new THREE.Matrix4().compose(
+          new THREE.Vector3(sx + Math.cos(a) * d, 0.003 + rand() * 0.004, sz + Math.sin(a) * d),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.15, rand() * 6.3, (rand() - 0.5) * 0.15)),
+          new THREE.Vector3(sc, 1, sc),
+        ));
+      }
+    }
+    const im = new THREE.InstancedMesh(tri, M.shard, mats.length);
+    mats.forEach((m, i) => im.setMatrixAt(i, m));
+    im.computeBoundingSphere();
+    im.receiveShadow = true;
+    scene.add(im);
+  }
 
   // ── 복도 ──
   const hx0 = HALL.x0, hx1 = HALL.x1;
@@ -478,6 +794,8 @@ export function buildClassroom(scene) {
   city.position.set(-45, 6, 0);
   city.rotation.y = Math.PI / 2;
   scene.add(city);
+
+  if (nailGeos.length) add(new THREE.Mesh(merge(nailGeos), M.nail), { cast: false });
 
   scene.updateMatrixWorld(true);
   return {

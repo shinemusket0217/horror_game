@@ -5,7 +5,8 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound } from './audio.js';
+import { clickSound, lampSound, sparkSound } from './audio.js';
+import { Dust } from './dust.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -31,8 +32,8 @@ const ambient = new THREE.HemisphereLight(0x8a96a8, 0x1c1610, 0.04);
 scene.add(ambient);
 
 // ── 달빛: 창가 쪽 바깥 높은 곳에서 비스듬히 들어와 창틀·안전봉·의자 그림자를 바닥에 드리운다 ──
-const moon = new THREE.DirectionalLight(0x9fb6e0, 1.2);
-moon.position.set(-14, 9, -4);
+const moon = new THREE.DirectionalLight(0x9fb6e0, 2);
+moon.position.set(-14, 7, -2.5);
 moon.target.position.set(0, 0, 0);
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);
@@ -70,7 +71,10 @@ function updateFlashRig(dt) {
 }
 
 // ── 교실 천장 등 ──
-const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on') });
+const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on'), onSpark: sparkSound });
+
+// ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
+const dust = new Dust(scene, { x0: -3.7, x1: 3.7, z0: -4.4, z1: 4.4 });
 
 // ── 플레이어 ──
 const player = new Player(camera, renderer.domElement, room.colliders);
@@ -89,7 +93,7 @@ function apply(s) {
   settings = s;
   renderer.toneMappingExposure = s.exposure;
   moon.intensity = s.moon;
-  player.eye = s.eyeHeight;
+  player.eye = s.height - 0.11;   // 정수리에서 눈까지 약 11 cm
   player.radius = s.bodyWidth / 2;
   flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
   flash.penumbra = s.flashSoftness;
@@ -243,6 +247,7 @@ function frame(timestamp) {
   room.update(dt);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
   ambient.intensity = settings.ambient + lamps.bounce * 0.7;
+  dust.update(elapsed, flash, flashOn, lamps.bounce, renderer.getPixelRatio());
   post.render(scene, camera, elapsed);
   updateFps(dt);
   statusTimer += dt;

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
-// 교실 천장 LED 등.
+// 교실 천장 등.
 // 1번 키: 꺼져 있으면 앞줄부터 한 묶음씩 '틱… 틱틱… 팍' 하며 켜지고, 켜져 있으면 모두 꺼진다.
+//         깨진 묶음은 켤 때 잠깐 번쩍이고 다시 죽는다. 매달린 등기구에서는 스파크가 튄다.
 // 2번 키: 깜빡임. 묶음마다 따로 놀고, 그중 하나는 거의 고장 난 등처럼 심하게 깜빡인다.
 // 등 하나 = 천장 패널 2장 + 점광원 1개 (그림자 없음, 성능 때문)
 
-const LAMP_COLOR = 0xeef3ff;   // 살짝 푸르스름한 LED 빛
+const LAMP_COLOR = 0xe8efd8;   // 오래된 형광등처럼 살짝 누르스름한 초록빛
 const LAMP_INTENSITY = 7;
 const LAMP_DISTANCE = 7;
 const PANEL_GLOW = 2.4;
@@ -13,9 +14,13 @@ const SEQ_GAP = 0.6;           // 묶음과 묶음 사이 켜지는 간격(초)
 const BROKEN_INDEX = 3;        // 유난히 심하게 깜빡이는 묶음
 
 export class CeilingLamps {
-  // units: [{ position: Vector3, material: 패널 발광 재질 }]
-  constructor(scene, units, { onSwitch } = {}) {
+  // units: [{ position, panels: [{ material, glow, sputter }], cap, spark }]
+  //   glow    = 평소 밝기 비율 (깨진 패널은 0)
+  //   sputter = 켜질 때 번쩍이는 밝기 비율
+  //   cap     = 묶음 전체의 평소 밝기 비율 (0이면 아예 안 켜지는 묶음)
+  constructor(scene, units, { onSwitch, onSpark } = {}) {
     this.onSwitch = onSwitch || (() => {});
+    this.onSpark = onSpark || (() => {});
     this.flicker = false;
     this.time = 0;
     this.lamps = units.map((u, i) => {
@@ -24,7 +29,12 @@ export class CeilingLamps {
       scene.add(light);
       return {
         light,
-        material: u.material,
+        panels: u.panels,
+        cap: u.cap,
+        dead: u.cap === 0,
+        spark: u.spark,
+        nextSparkAt: 0,
+        sparkSegs: [],
         power: false,        // 스위치 상태
         startAt: Infinity,   // 차례로 켜질 시각
         segs: [],            // [끝나는 시각, 밝기] 깜빡임 구간들
@@ -37,7 +47,7 @@ export class CeilingLamps {
 
   // 켜진 등의 평균 밝기. 벽·천장에서 튕긴 빛(간접광) 흉내에 쓴다.
   get bounce() {
-    return this.lamps.reduce((a, l) => a + l.level, 0) / this.lamps.length;
+    return this.lamps.reduce((a, l) => a + l.level * (l.dead ? 0.2 : l.cap), 0) / this.lamps.length;
   }
 
   get state() {
@@ -54,7 +64,7 @@ export class CeilingLamps {
 
   toggleSequence() {
     if (this.anyOn) {
-      for (const l of this.lamps) { l.power = false; l.startAt = Infinity; l.segs = []; }
+      for (const l of this.lamps) { l.power = false; l.startAt = Infinity; l.segs = []; l.sparkSegs = []; }
       this.onSwitch('off');
       return false;
     }
@@ -87,7 +97,15 @@ export class CeilingLamps {
     const r = Math.random;
     const segs = [];
     let at = this.time;
-    if (l.broken) {
+    if (l.dead) {
+      // 죽은 등: 아주 가끔 힘없이 번쩍
+      const n = 1 + Math.floor(r() * 3);
+      for (let k = 0; k < n; k++) {
+        at += 0.03 + r() * 0.05; segs.push([at, 0.3 + r() * 0.4]);
+        at += 0.05 + r() * 0.2; segs.push([at, 0]);
+      }
+      l.nextFlickerAt = at + 3 + r() * 6;
+    } else if (l.broken) {
       const n = 3 + Math.floor(r() * 6);
       for (let k = 0; k < n; k++) {
         at += 0.02 + r() * 0.06; segs.push([at, r() < 0.5 ? 0 : 0.15]);
@@ -115,24 +133,51 @@ export class CeilingLamps {
     l.segs = segs;
   }
 
+  // 스파크: 몇 번 연달아 '파직'
+  _sparkEvent(l) {
+    const r = Math.random;
+    let at = this.time;
+    const segs = [];
+    const n = 2 + Math.floor(r() * 5);
+    for (let k = 0; k < n; k++) {
+      at += 0.01 + r() * 0.05; segs.push([at, 0.5 + r() * 0.5]);
+      at += 0.02 + r() * 0.09; segs.push([at, 0]);
+    }
+    l.sparkSegs = segs;
+    l.nextSparkAt = at + 1.5 + r() * 6;
+    this.onSpark();
+  }
+
   update(dt) {
     this.time += dt;
     const t = this.time;
     const k = 1 - Math.exp(-dt * 60);
     for (const l of this.lamps) {
+      if (l.spark) {
+        if (l.power && l.sparkSegs.length === 0 && t >= l.nextSparkAt) this._sparkEvent(l);
+        while (l.sparkSegs.length && t >= l.sparkSegs[0][0]) l.sparkSegs.shift();
+        const f = l.sparkSegs.length ? l.sparkSegs[0][1] : 0;
+        l.spark.light.intensity = 2.5 * f;
+        l.spark.sprite.material.opacity = f;
+        l.spark.sprite.scale.setScalar(0.12 + f * 0.25 * (0.6 + Math.random() * 0.8));
+      }
       if (!l.power && t >= l.startAt) {
         l.power = true;
         l.startAt = Infinity;
         this._strike(l);
-        l.nextFlickerAt = t + 1 + Math.random();
+        l.nextFlickerAt = t + 1 + Math.random() * (l.dead ? 4 : 1);
+        l.nextSparkAt = t + 0.3 + Math.random();
         this.onSwitch('on');
       }
-      if (l.power && this.flicker && l.segs.length === 0 && t >= l.nextFlickerAt) this._flickerEvent(l);
+      // 죽은 등은 깜빡임 모드가 아니어도 가끔 번쩍인다
+      if (l.power && (this.flicker || l.dead) && l.segs.length === 0 && t >= l.nextFlickerAt) this._flickerEvent(l);
       while (l.segs.length && t >= l.segs[0][0]) l.segs.shift();
-      const target = !l.power ? 0 : l.segs.length ? l.segs[0][1] : 1;
+      const steady = l.dead ? 0 : 1;
+      const target = !l.power ? 0 : l.segs.length ? l.segs[0][1] : steady;
       l.level += (target - l.level) * k;
-      l.light.intensity = LAMP_INTENSITY * l.level;
-      l.material.emissiveIntensity = PANEL_GLOW * l.level;
+      // 깨진 묶음은 번쩍일 때만 보이므로 sputter 비율을 쓴다
+      l.light.intensity = LAMP_INTENSITY * l.level * (l.dead ? 0.35 : l.cap);
+      for (const p of l.panels) p.material.emissiveIntensity = PANEL_GLOW * l.level * (l.dead ? p.sputter : p.glow);
     }
   }
 }

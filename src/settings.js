@@ -3,8 +3,8 @@
 export const SLIDERS = [
   { key: 'exposure',        label: '전체 밝기',      min: 0.2, max: 3,   step: 0.05, unit: '' },
   { key: 'ambient',         label: '주변광',         min: 0,   max: 0.6, step: 0.005, unit: '' },
-  { key: 'moon',            label: '창밖 달빛',      min: 0,   max: 2,   step: 0.01, unit: '' },
-  { key: 'eyeHeight',       label: '눈높이',         min: 1.1, max: 1.8, step: 0.01, unit: 'm' },
+  { key: 'moon',            label: '창밖 달빛',      min: 0,   max: 4,   step: 0.01, unit: '' },
+  { key: 'height',          label: '키',             min: 1.0, max: 1.9, step: 0.01, unit: 'm' },
   { key: 'bodyWidth',       label: '몸 폭',          min: 0.25, max: 0.7, step: 0.01, unit: 'm' },
   { key: 'flashIntensity',  label: '손전등 밝기',    min: 0,   max: 150, step: 1,    unit: '' },
   { key: 'flashAngle',      label: '손전등 각도',    min: 8,   max: 60,  step: 1,    unit: '°' },
@@ -17,8 +17,8 @@ export const SLIDERS = [
 export const DEFAULTS = {
   exposure: 0.5,
   ambient: 0.04,
-  moon: 1.2,
-  eyeHeight: 1.45,
+  moon: 2,
+  height: 1.25,
   bodyWidth: 0.4,
   flashIntensity: 45,
   flashAngle: 26,

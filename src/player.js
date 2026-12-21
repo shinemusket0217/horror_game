@@ -20,7 +20,7 @@ export class Player {
     this.bobPhase = 0;
     this.bob = 0;
     this.locked = false;
-    this.eye = 1.45;      // 눈높이 (m)
+    this.eye = 1.14;      // 눈높이 (m)
     this.radius = 0.2;    // 몸 반지름 (m) — 벽·책상과 이만큼 떨어진다
 
     document.addEventListener('mousemove', (e) => {

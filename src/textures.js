@@ -56,17 +56,46 @@ function tex(c, { repeat = true, srgb = true } = {}) {
 
 // ── 표면 ──
 
-// 연회색 페인트 벽. 아래쪽과 손 닿는 높이에 옅은 손때.
+// 오래된 페인트 벽. 질감 한 장 = 4 m.
+// 누렇게 바랜 색, 위에서 흘러내린 옅은 물 자국, 군데군데 벗겨진 페인트.
 export function paintTexture(base = '#cfd0ce', seed = 7) {
-  const s = 512;
+  const s = 1024;
   const [c, ctx] = canvas(s);
   const rand = rng(seed);
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, s, s);
-  stains(ctx, s, s, rand, 30, '90,90,85', 110, 0.12);
-  stains(ctx, s, s, rand, 14, '255,255,250', 80, 0.1);
-  speckle(ctx, s, s, rand, 7000, '0,0,0', 0.06);
-  speckle(ctx, s, s, rand, 2500, '255,255,255', 0.08);
+  ctx.fillStyle = 'rgba(190,170,110,0.12)';           // 세월에 누렇게 뜬 색
+  ctx.fillRect(0, 0, s, s);
+  stains(ctx, s, s, rand, 40, '120,110,85', 160, 0.12);
+  stains(ctx, s, s, rand, 16, '255,250,235', 120, 0.1);
+  // 위에서 흘러내린 옅은 자국
+  for (let i = 0; i < 14; i++) {
+    const x = rand() * s, w = 6 + rand() * 30, h = 120 + rand() * 500;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(140,120,80,0.10)');
+    g.addColorStop(1, 'rgba(140,120,80,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, w, h);
+  }
+  // 벗겨진 페인트: 안쪽은 밝은 회반죽, 가장자리는 들뜬 그림자
+  for (let i = 0; i < 9; i++) {
+    const cx = rand() * s, cy = rand() * s, r = 10 + rand() * 45;
+    const pts = [];
+    const n = 9 + Math.floor(rand() * 6);
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2, rr = r * (0.45 + rand() * 0.75);
+      pts.push([cx + Math.cos(a) * rr * 1.4, cy + Math.sin(a) * rr]);
+    }
+    const path = () => { ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
+    ctx.save();
+    ctx.translate(2, 3);
+    path(); ctx.fillStyle = 'rgba(70,60,45,0.35)'; ctx.fill();
+    ctx.restore();
+    path(); ctx.fillStyle = 'rgba(226,220,204,0.95)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(110,100,80,0.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+  speckle(ctx, s, s, rand, 26000, '0,0,0', 0.06);
+  speckle(ctx, s, s, rand, 9000, '255,255,255', 0.08);
   return tex(c);
 }
 
@@ -81,6 +110,13 @@ export function terrazzoTexture() {
     ctx.fillRect(x * ts, y * ts, ts, ts);
   }
   stains(ctx, s, s, rand, 30, '120,118,110', 140, 0.08);
+  stains(ctx, s, s, rand, 24, '170,150,100', 160, 0.1);   // 오래되어 누렇게 뜬 얼룩
+  for (let i = 0; i < 60; i++) {                          // 의자 끌린 자국
+    ctx.strokeStyle = `rgba(80,75,65,${0.05 + rand() * 0.1})`;
+    ctx.lineWidth = 1 + rand() * 2;
+    const x = rand() * s, y = rand() * s, a = rand() * Math.PI, l = 20 + rand() * 90;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+  }
   speckle(ctx, s, s, rand, 26000, '40,40,40', 0.55, 2.2);
   speckle(ctx, s, s, rand, 9000, '110,105,95', 0.5, 2.6);
   speckle(ctx, s, s, rand, 9000, '255,255,255', 0.6, 2.2);
@@ -132,7 +168,7 @@ export function ceilingTileTexture() {
 }
 
 // 밝은 참나무색 나뭇결 (문, 칸막이, 창틀, 교탁)
-export function woodTexture(seed = 31, base = [184, 132, 80]) {
+export function woodTexture(seed = 31, base = [158, 120, 84]) {
   const s = 512;
   const [c, ctx] = canvas(s);
   const rand = rng(seed);
@@ -150,7 +186,21 @@ export function woodTexture(seed = 31, base = [184, 132, 80]) {
     ctx.stroke();
   }
   speckle(ctx, s, s, rand, 2500, '60,35,10', 0.12);
+  stains(ctx, s, s, rand, 12, '200,190,170', 100, 0.12);  // 햇빛에 바랜 자국
+  for (let i = 0; i < 40; i++) {                          // 긁힌 자국
+    ctx.strokeStyle = `rgba(225,200,165,${0.1 + rand() * 0.2})`;
+    ctx.lineWidth = 0.6 + rand();
+    const x = rand() * s, y = rand() * s, a = rand() * Math.PI * 2, l = 8 + rand() * 50;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+  }
   return tex(c);
+}
+
+// 세월에 누렇게 바랜 효과 (종이, 깃발 등)
+function yellow(ctx, w, h, amount, rand) {
+  ctx.fillStyle = `rgba(190,160,90,${amount})`;
+  ctx.fillRect(0, 0, w, h);
+  stains(ctx, w, h, rand, 8, '160,120,60', Math.max(w, h) * 0.2, amount * 0.8);
 }
 
 // 미닫이문: 위쪽 가운데에 세로로 긴 작은 창, 아래에 가로 몰딩.
@@ -212,9 +262,9 @@ export function chalkboardTexture() {
   const [c, ctx] = canvas(w, h);
   const rand = rng(51);
   // 판서를 쓰는 층은 따로 만들어 거칠게 깎은 뒤 얹는다
-  boardBase(ctx, w, h, rand, '#2d5242', 60);
+  boardBase(ctx, w, h, rand, '#2b4d3f', 110);
   const [lc, l] = canvas(w, h);
-  l.fillStyle = 'rgba(238,238,228,0.88)';
+  l.fillStyle = 'rgba(238,238,228,0.55)';
   l.textBaseline = 'top';
   l.font = `44px ${KO_FONT}`;
   l.fillText('12월 21일 (월)', 50, 40);
@@ -228,7 +278,7 @@ export function chalkboardTexture() {
   l.font = `34px ${KO_FONT}`;
   l.fillText('수행평가 제출 금요일까지', w * 0.66, 170);
   l.fillText('하교 전 창문 닫기', w * 0.66, 230);
-  l.strokeStyle = 'rgba(238,238,228,0.8)';
+  l.strokeStyle = 'rgba(238,238,228,0.5)';
   l.lineWidth = 3;
   l.beginPath(); l.moveTo(w * 0.64, 160); l.lineTo(w * 0.64, 290); l.stroke();
   chalkify(l, w, h, rand);
@@ -286,6 +336,7 @@ export function bulletinTexture() {
     ctx.beginPath(); ctx.arc(0, -nh / 2 + 6, 5, 0, 7); ctx.fill();
     ctx.restore();
   }
+  yellow(ctx, w, h, 0.22, rand);
   return tex(c, { repeat: false });
 }
 
@@ -349,6 +400,7 @@ export function flagTexture() {
     });
     ctx.restore();
   }
+  yellow(ctx, w, h, 0.2, rng(59));
   return tex(c, { repeat: false });
 }
 
@@ -378,6 +430,8 @@ export function clockFaceTexture() {
     ctx.lineTo(h + Math.sin(a) * h * (0.86 - l), h - Math.cos(a) * h * (0.86 - l));
     ctx.stroke();
   }
+  yellow(ctx, s, s, 0.12, rng(63));
+  drawGlassCrack(ctx, s, rng(64), s * 0.62, s * 0.36, s * 0.55, 'rgba(250,250,250,0.85)');
   return tex(c, { repeat: false });
 }
 
@@ -409,25 +463,11 @@ export function exitSignTexture() {
   return tex(c, { repeat: false });
 }
 
-// 콤비 블라인드: 불투명 띠와 반투명 띠가 번갈아
-export function blindTexture() {
-  const w = 64, h = 256;
-  const [c, ctx] = canvas(w, h);
-  const bands = 8;
-  for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i % 2 ? '#a9a68c' : '#cfcab0';
-    ctx.fillRect(0, i * h / bands, w, h / bands);
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(0, (i + 1) * h / bands - 2, w, 2);
-  }
-  return tex(c);
-}
-
 // 플라스틱 의자 좌판: 파란 바탕에 길쭉한 구멍들
 export function chairPlasticTexture() {
   const s = 256;
   const [c, ctx] = canvas(s);
-  ctx.fillStyle = '#3d66b8';
+  ctx.fillStyle = '#4f6a9c';
   ctx.fillRect(0, 0, s, s);
   ctx.fillStyle = 'rgba(15,25,55,0.85)';
   for (let r = 0; r < 5; r++) for (let k = 0; k < 7; k++) {
@@ -437,6 +477,7 @@ export function chairPlasticTexture() {
     ctx.fill();
   }
   speckle(ctx, s, s, rng(61), 1500, '255,255,255', 0.06);
+  stains(ctx, s, s, rng(62), 10, '200,200,190', 60, 0.15);   // 햇빛에 바랜 얼룩
   return tex(c, { repeat: false });
 }
 
@@ -521,5 +562,250 @@ export function flashlightCookie() {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, s, s);
   speckle(ctx, s, s, rng(5), 1500, '0,0,0', 0.06);
+  return tex(c, { repeat: false });
+}
+
+// ── 금, 깨진 유리, 물 자국 ──
+
+// 가장자리로 갈수록 흐려지게 해서 사각형 경계가 안 보이게 한다
+function fadeEdges(ctx, s) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  const g = ctx.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(0,0,0,1)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  ctx.restore();
+}
+
+// 벽·바닥·천장의 금: 갈라지며 뻗어 나가는 선. 아래쪽에 밝은 선을 겹쳐 틈의 모서리를 표현.
+export function crackTexture(seed, { dark = '25,22,18', chips = true } = {}) {
+  const s = 512;
+  const [c, ctx] = canvas(s);
+  const rand = rng(seed);
+  const segs = [];
+  const branch = (x, y, ang, len, w, depth) => {
+    const step = 6;
+    for (let i = 0; i < len / step; i++) {
+      ang += (rand() - 0.5) * 0.8;
+      const nx = x + Math.cos(ang) * step, ny = y + Math.sin(ang) * step;
+      segs.push([x, y, nx, ny, w]);
+      x = nx; y = ny;
+      w = Math.max(0.5, w * 0.986);
+      if (depth < 3 && rand() < 0.07) branch(x, y, ang + (rand() < 0.5 ? -1 : 1) * (0.4 + rand() * 0.8), len * (0.25 + rand() * 0.35), w * 0.65, depth + 1);
+      if (x < 0 || y < 0 || x > s || y > s) break;
+    }
+  };
+  const ox = s / 2 + (rand() - 0.5) * 80, oy = s / 2 + (rand() - 0.5) * 80;
+  const a0 = rand() * Math.PI * 2;
+  branch(ox, oy, a0, s * 0.5, 3.2, 0);
+  branch(ox, oy, a0 + Math.PI + (rand() - 0.5) * 0.6, s * 0.45, 3, 0);
+  if (rand() < 0.6) branch(ox, oy, a0 + Math.PI / 2 + (rand() - 0.5), s * 0.3, 2, 1);
+  ctx.lineCap = 'round';
+  for (const [x0, y0, x1, y1, w] of segs) {      // 밝은 모서리
+    ctx.strokeStyle = 'rgba(255,250,240,0.35)';
+    ctx.lineWidth = w + 1.2;
+    ctx.beginPath(); ctx.moveTo(x0 + 1, y0 + 1.5); ctx.lineTo(x1 + 1, y1 + 1.5); ctx.stroke();
+  }
+  for (const [x0, y0, x1, y1, w] of segs) {      // 어두운 틈
+    ctx.strokeStyle = `rgba(${dark},0.9)`;
+    ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  if (chips) {                                   // 금 주변 떨어져 나간 부스러기
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = segs[Math.floor(rand() * segs.length)];
+      ctx.fillStyle = `rgba(${dark},${0.25 + rand() * 0.3})`;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = k / 6 * Math.PI * 2, r = 2 + rand() * 7;
+        k ? ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      }
+      ctx.fill();
+    }
+  }
+  fadeEdges(ctx, s);
+  return tex(c, { repeat: false });
+}
+
+// 거미줄처럼 깨진 유리
+function drawGlassCrack(ctx, s, rand, cx, cy, R, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1, s / 400);
+  const spokes = 11 + Math.floor(rand() * 6);
+  const angs = [];
+  for (let i = 0; i < spokes; i++) angs.push((i + rand() * 0.6) / spokes * Math.PI * 2);
+  const pts = angs.map(() => []);
+  angs.forEach((a, i) => {
+    let x = cx, y = cy;
+    const len = R * (0.6 + rand() * 0.5);
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let d = 0; d < len; d += R / 14) {
+      const aa = a + (rand() - 0.5) * 0.25;
+      x = cx + Math.cos(aa) * d; y = cy + Math.sin(aa) * d;
+      ctx.lineTo(x, y);
+      pts[i].push([x, y]);
+    }
+    ctx.stroke();
+  });
+  // 동심원 방향 금
+  for (const ring of [2, 4, 7, 10]) {
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= spokes; i++) {
+      const p = pts[i % spokes][ring];
+      if (!p || rand() < 0.15) { started = false; continue; }
+      started ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]);
+      started = true;
+    }
+    ctx.stroke();
+  }
+  // 충격 지점의 하얗게 부서진 부분
+  ctx.fillStyle = color.replace(/[\d.]+\)$/, '0.4)');
+  ctx.beginPath();
+  for (let k = 0; k < 9; k++) {
+    const a = k / 9 * Math.PI * 2, r = R * (0.04 + rand() * 0.06);
+    k ? ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+  ctx.fill();
+}
+
+export function glassCrackTexture(seed = 81) {
+  const s = 512;
+  const [c, ctx] = canvas(s);
+  drawGlassCrack(ctx, s, rng(seed), s / 2, s / 2, s * 0.48, 'rgba(225,232,240,0.85)');
+  fadeEdges(ctx, s);
+  return tex(c, { repeat: false });
+}
+
+// 천장 물 자국: 누런 얼룩과 진한 테두리
+export function waterStainTexture(seed = 91) {
+  const s = 512;
+  const [c, ctx] = canvas(s);
+  const rand = rng(seed);
+  for (let ring = 0; ring < 4; ring++) {
+    const r0 = s * (0.18 + ring * 0.07);
+    ctx.beginPath();
+    const n = 40;
+    for (let k = 0; k <= n; k++) {
+      const a = k / n * Math.PI * 2, r = r0 * (0.8 + rand() * 0.35);
+      const x = s / 2 + Math.cos(a) * r * 1.2, y = s / 2 + Math.sin(a) * r;
+      k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.fillStyle = `rgba(150,115,55,${0.07})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(120,85,35,${0.18 + rand() * 0.15})`;
+    ctx.lineWidth = 2 + rand() * 3;
+    ctx.stroke();
+  }
+  fadeEdges(ctx, s);
+  return tex(c, { repeat: false });
+}
+
+// 누렇게 바랜 책상 상판: 긁힘, 칼자국, 오래된 낙서
+export function deskTopTexture() {
+  const w = 512, h = 356;
+  const [c, ctx] = canvas(w, h);
+  const rand = rng(101);
+  ctx.fillStyle = '#d9cfb0';
+  ctx.fillRect(0, 0, w, h);
+  stains(ctx, w, h, rand, 14, '185,160,105', 120, 0.18);
+  for (let i = 0; i < 160; i++) {
+    const light = rand() < 0.5;
+    ctx.strokeStyle = light ? `rgba(250,245,230,${rand() * 0.4})` : `rgba(90,80,60,${rand() * 0.25})`;
+    ctx.lineWidth = 0.5 + rand();
+    const x = rand() * w, y = rand() * h, a = rand() * Math.PI * 2, l = 5 + rand() * 60;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+  }
+  for (let i = 0; i < 5; i++) {                       // 흐려진 낙서
+    ctx.strokeStyle = ['rgba(40,50,120,0.25)', 'rgba(20,20,20,0.22)', 'rgba(120,30,30,0.18)'][i % 3];
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    let x = 60 + rand() * (w - 120), y = 50 + rand() * (h - 100);
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 12; k++) { x += (rand() - 0.5) * 30; y += (rand() - 0.5) * 18; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, w * 0.6);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(150,120,60,0.25)');           // 가장자리가 더 누렇다
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  speckle(ctx, w, h, rand, 3000, '0,0,0', 0.08);
+  return tex(c, { repeat: false });
+}
+
+// 창문을 막은 낡은 판자: 회갈색, 굵은 결, 옹이, 어두운 끝
+export function plankTexture(seed = 111) {
+  const w = 1024, h = 96;
+  const [c, ctx] = canvas(w, h);
+  const rand = rng(seed);
+  const v = 95 + rand() * 30;
+  ctx.fillStyle = `rgb(${v + 12},${v - 4},${v - 22})`;
+  ctx.fillRect(0, 0, w, h);
+  for (let k = 0; k < 70; k++) {
+    const y = rand() * h;
+    ctx.strokeStyle = rand() < 0.6 ? `rgba(45,30,18,${0.1 + rand() * 0.3})` : `rgba(190,175,150,${0.08 + rand() * 0.15})`;
+    ctx.lineWidth = 0.6 + rand() * 2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(w * 0.3, y + (rand() - 0.5) * 14, w * 0.7, y + (rand() - 0.5) * 14, w, y + (rand() - 0.5) * 8);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 3; i++) {                        // 옹이
+    const x = rand() * w, y = h * (0.3 + rand() * 0.4), r = 5 + rand() * 9;
+    for (let k = 3; k >= 0; k--) {
+      ctx.strokeStyle = `rgba(40,25,12,${0.25 + k * 0.1})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(x, y, r * (1 + k * 0.7) * 1.8, r * (1 + k * 0.5), 0, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(30,18,8,0.7)';
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.7, 0, 0, 7); ctx.fill();
+  }
+  stains(ctx, w, h, rand, 10, '170,160,140', 80, 0.2);  // 비바람에 바랜 자국
+  for (const x of [0, w - 40]) {                       // 잘린 끝은 더 어둡게
+    const g = ctx.createLinearGradient(x, 0, x + 40, 0);
+    g.addColorStop(x ? 0 : 1, 'rgba(30,20,10,0)');
+    g.addColorStop(x ? 1 : 0, 'rgba(30,20,10,0.5)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 40, h);
+  }
+  speckle(ctx, w, h, rand, 4000, '0,0,0', 0.15);
+  return tex(c, { repeat: false });
+}
+
+// 스파크: 가운데가 하얗고 바깥이 푸른 빛 덩어리
+export function sparkTexture() {
+  const s = 128;
+  const [c, ctx] = canvas(s);
+  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.15, 'rgba(210,230,255,0.9)');
+  g.addColorStop(0.4, 'rgba(120,160,255,0.35)');
+  g.addColorStop(1, 'rgba(60,90,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  ctx.strokeStyle = 'rgba(230,240,255,0.9)';
+  ctx.lineWidth = 2;
+  const rand = rng(121);
+  for (let i = 0; i < 7; i++) {
+    const a = rand() * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(s / 2, s / 2);
+    ctx.lineTo(s / 2 + Math.cos(a) * s * 0.45, s / 2 + Math.sin(a) * s * 0.45);
+    ctx.stroke();
+  }
+  return tex(c, { repeat: false });
+}
+
+// 금 간 조명 덮개: 흰 바탕 위에 금. 발광 지도로 쓰면 켜졌을 때 금이 어둡게 드러난다.
+export function crackedPanelTexture(seed = 131) {
+  const s = 512;
+  const [c, ctx] = canvas(s);
+  ctx.fillStyle = '#f2f2ee';
+  ctx.fillRect(0, 0, s, s);
+  stains(ctx, s, s, rng(seed), 8, '150,130,90', 120, 0.25);  // 오래되어 누렇게 탄 자국
+  ctx.drawImage(crackTexture(seed, { dark: '40,38,34', chips: false }).image, 0, 0);
+  ctx.drawImage(crackTexture(seed + 1, { dark: '40,38,34', chips: false }).image, 0, 0);
   return tex(c, { repeat: false });
 }
