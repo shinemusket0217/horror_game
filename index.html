@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>공포 분위기 테스트 방</title>
+  <link rel="stylesheet" href="src/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <div id="fps">-- FPS</div>
+
+  <div id="overlay">
+    <div class="card">
+      <h1>공포 분위기 테스트 방</h1>
+      <p class="hint">화면을 클릭하면 시작합니다</p>
+      <table>
+        <tr><td>WASD</td><td>이동</td></tr>
+        <tr><td>Shift</td><td>달리기</td></tr>
+        <tr><td>마우스</td><td>둘러보기</td></tr>
+        <tr><td>F</td><td>손전등 켜기 / 끄기</td></tr>
+        <tr><td>1</td><td>복도 등 차례로 켜기 / 끄기</td></tr>
+        <tr><td>2</td><td>복도 등 깜빡임 켜기 / 끄기</td></tr>
+        <tr><td>H</td><td>조절 패널 숨기기 / 보이기</td></tr>
+        <tr><td>Esc</td><td>마우스 풀기 (패널 조작)</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <aside id="panel">
+    <h2>조절</h2>
+    <div id="sliders"></div>
+    <div class="status" id="status"></div>
+    <div class="buttons">
+      <button id="btn-save" title="지금 값을 settings.json 파일로 내려받습니다">설정 저장</button>
+      <button id="btn-load" title="저장해 둔 설정 파일을 불러옵니다">불러오기</button>
+      <button id="btn-reset">기본값</button>
+      <input type="file" id="file-load" accept=".json,application/json" hidden />
+    </div>
+    <p class="note">저장한 settings.json을 이 폴더에 덮어쓰면 다음 실행 때 자동으로 불러옵니다.</p>
+  </aside>
+
+  <div id="toast"></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

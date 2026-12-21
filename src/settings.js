@@ -1,0 +1,58 @@
+// 화면 옆 슬라이더로 조절하는 값들. 저장 버튼은 이 값들을 settings.json으로 내려받는다.
+
+export const SLIDERS = [
+  { key: 'exposure',        label: '전체 밝기',      min: 0.2, max: 3,   step: 0.05, unit: '' },
+  { key: 'ambient',         label: '주변광',         min: 0,   max: 0.6, step: 0.005, unit: '' },
+  { key: 'flashIntensity',  label: '손전등 밝기',    min: 0,   max: 150, step: 1,    unit: '' },
+  { key: 'flashAngle',      label: '손전등 각도',    min: 8,   max: 60,  step: 1,    unit: '°' },
+  { key: 'flashSoftness',   label: '손전등 가장자리', min: 0,   max: 1,   step: 0.01, unit: '' },
+  { key: 'fogDistance',     label: '안개 거리',      min: 3,   max: 40,  step: 0.5,  unit: 'm' },
+  { key: 'noise',           label: '노이즈 세기',    min: 0,   max: 0.4, step: 0.005, unit: '' },
+  { key: 'vignette',        label: '가장자리 어둡게', min: 0,   max: 1.5, step: 0.01, unit: '' },
+];
+
+export const DEFAULTS = {
+  exposure: 1.0,
+  ambient: 0.04,
+  flashIntensity: 45,
+  flashAngle: 26,
+  flashSoftness: 0.55,
+  fogDistance: 14,
+  noise: 0.08,
+  vignette: 0.75,
+};
+
+// 알 수 없는 키는 버리고, 범위를 벗어난 값은 잘라 낸다.
+export function sanitize(obj) {
+  const out = { ...DEFAULTS };
+  if (!obj || typeof obj !== 'object') return out;
+  for (const s of SLIDERS) {
+    const v = Number(obj[s.key]);
+    if (Number.isFinite(v)) out[s.key] = Math.min(s.max, Math.max(s.min, v));
+  }
+  return out;
+}
+
+// 이 폴더의 settings.json이 있으면 불러온다. 없으면 기본값.
+export async function loadInitialSettings() {
+  try {
+    const res = await fetch('settings.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    return { values: sanitize(await res.json()), from: 'settings.json' };
+  } catch {
+    return { values: { ...DEFAULTS }, from: '기본값' };
+  }
+}
+
+export function downloadSettings(values) {
+  const data = { ...values, savedAt: new Date().toISOString() };
+  const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'settings.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

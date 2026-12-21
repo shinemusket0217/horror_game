@@ -1,0 +1,240 @@
+import * as THREE from 'three';
+import { buildLevel } from './level.js';
+import { CorridorLamps } from './lamps.js';
+import { Player } from './player.js';
+import { PostFX } from './post.js';
+import { flashlightCookie } from './textures.js';
+import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
+import { clickSound, lampSound } from './audio.js';
+
+// ── 렌더러 ──
+const container = document.getElementById('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap; // shadow.radius로 그림자 가장자리를 부드럽게
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+scene.fog = new THREE.Fog(0x000000, 2, 14);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
+scene.add(camera);
+
+const { colliders } = buildLevel(scene);
+
+// ── 주변광: 완전한 검정이 아니라 '겨우 형체만' 보이는 정도 ──
+const ambient = new THREE.HemisphereLight(0x8a96a8, 0x1c1610, 0.04);
+scene.add(ambient);
+
+// ── 손전등 ──
+// 카메라를 그대로 따라가지 않고 손에 든 것처럼 약간 늦게 따라온다.
+const flashRig = new THREE.Object3D();
+scene.add(flashRig);
+const flash = new THREE.SpotLight(0xfff0dc, 45, 28, THREE.MathUtils.degToRad(26), 0.55, 2);
+flash.position.set(0.18, -0.22, 0.05);   // 오른손 위치(카메라 기준)
+flash.castShadow = true;
+flash.shadow.mapSize.set(1024, 1024);
+flash.shadow.camera.near = 0.1;
+flash.shadow.camera.far = 28;
+flash.shadow.bias = -0.0004;
+flash.shadow.normalBias = 0.02;
+flash.shadow.radius = 4;
+flash.map = flashlightCookie();
+flashRig.add(flash);
+flashRig.add(flash.target);
+flash.target.position.set(0.02, -0.04, -4);
+let flashOn = true;
+
+function updateFlashRig(dt) {
+  flashRig.position.copy(camera.position);
+  // 회전은 부드럽게 따라가기 → 빠르게 돌면 빛이 살짝 뒤처진다
+  const k = 1 - Math.exp(-dt * 14);
+  flashRig.quaternion.slerp(camera.quaternion, k);
+}
+
+// ── 복도 등 ──
+const lamps = new CorridorLamps(scene, { onSwitch: (s) => lampSound(s === 'on') });
+
+// ── 플레이어 ──
+const player = new Player(camera, renderer.domElement, colliders);
+player.update(0);
+flashRig.position.copy(camera.position);
+flashRig.quaternion.copy(camera.quaternion);
+
+// ── 후처리 ──
+const post = new PostFX(renderer);
+
+// ── 설정값 적용 ──
+let settings = { ...DEFAULTS };
+function apply(s) {
+  settings = s;
+  renderer.toneMappingExposure = s.exposure;
+  ambient.intensity = s.ambient;
+  flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
+  flash.penumbra = s.flashSoftness;
+  flash.intensity = flashOn ? s.flashIntensity : 0;
+  scene.fog.far = s.fogDistance;
+  scene.fog.near = s.fogDistance * 0.15;
+  post.material.uniforms.uNoise.value = s.noise;
+  post.material.uniforms.uVignette.value = s.vignette;
+  syncSliders();
+}
+
+// ── 패널 ──
+const sliderBox = document.getElementById('sliders');
+const sliderEls = {};
+for (const def of SLIDERS) {
+  const wrap = document.createElement('div');
+  wrap.className = 'slider';
+  wrap.innerHTML = `<div class="row"><label for="s-${def.key}">${def.label}</label><span class="val"></span></div>
+    <input type="range" id="s-${def.key}" min="${def.min}" max="${def.max}" step="${def.step}">`;
+  const input = wrap.querySelector('input');
+  const val = wrap.querySelector('.val');
+  input.addEventListener('input', () => {
+    apply({ ...settings, [def.key]: Number(input.value) });
+  });
+  // 슬라이더에 포커스가 남아 있으면 방향키 등이 슬라이더를 움직이므로 놓아 준다
+  input.addEventListener('change', () => input.blur());
+  sliderEls[def.key] = { input, val, def };
+  sliderBox.appendChild(wrap);
+}
+function fmt(def, v) {
+  const decimals = def.step >= 1 ? 0 : def.step >= 0.1 ? 1 : def.step >= 0.01 ? 2 : 3;
+  return v.toFixed(decimals) + def.unit;
+}
+function syncSliders() {
+  for (const { input, val, def } of Object.values(sliderEls)) {
+    input.value = settings[def.key];
+    val.textContent = fmt(def, settings[def.key]);
+  }
+}
+
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
+}
+
+document.getElementById('btn-save').addEventListener('click', () => {
+  downloadSettings(settings);
+  toast('settings.json 저장');
+});
+const fileInput = document.getElementById('file-load');
+document.getElementById('btn-load').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+  const f = fileInput.files[0];
+  if (!f) return;
+  try {
+    apply(sanitize(JSON.parse(await f.text())));
+    toast(`${f.name} 불러옴`);
+  } catch {
+    toast('설정 파일을 읽지 못했습니다');
+  }
+  fileInput.value = '';
+});
+document.getElementById('btn-reset').addEventListener('click', () => { apply({ ...DEFAULTS }); toast('기본값'); });
+
+const statusEl = document.getElementById('status');
+function updateStatus() {
+  const on = (b) => `<span class="${b ? 'on' : 'off'}">${b ? 'ON' : 'OFF'}</span>`;
+  const ls = lamps.state;
+  statusEl.innerHTML =
+    `손전등   ${on(flashOn)}\n` +
+    `복도 등  <span class="${ls === 'OFF' ? 'off' : 'on'}">${ls}</span>\n` +
+    `깜빡임   ${on(lamps.flicker)}\n` +
+    `이동     ${player.running ? '달리기' : player.speed > 0.2 ? '걷기' : '정지'}`;
+}
+
+// ── 시작 화면과 포인터 잠금 ──
+const overlay = document.getElementById('overlay');
+const panel = document.getElementById('panel');
+overlay.addEventListener('click', () => player.lock());
+renderer.domElement.addEventListener('click', () => player.lock());
+document.addEventListener('pointerlockchange', () => {
+  overlay.classList.toggle('hidden', document.pointerLockElement === renderer.domElement);
+});
+
+// ── 키 입력 ──
+window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
+  player.keyDown(e.code);
+  if (e.repeat) return;
+  switch (e.code) {
+    case 'KeyF':
+      flashOn = !flashOn;
+      flash.intensity = flashOn ? settings.flashIntensity : 0;
+      clickSound();
+      break;
+    case 'Digit1':
+    case 'Numpad1':
+      toast(lamps.toggleSequence() ? '복도 등 켜는 중' : '복도 등 끔');
+      break;
+    case 'Digit2':
+    case 'Numpad2':
+      lamps.setFlicker(!lamps.flicker);
+      toast(lamps.flicker ? '깜빡임 켬' : '깜빡임 끔');
+      break;
+    case 'KeyH':
+      panel.classList.toggle('hidden');
+      break;
+  }
+  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', (e) => player.keyUp(e.code));
+window.addEventListener('blur', () => player.keys.clear());
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  post.setSize();
+});
+
+// ── FPS 표시 ──
+const fpsEl = document.getElementById('fps');
+let fpsFrames = 0, fpsTime = 0, worst = 0;
+function updateFps(dt) {
+  fpsFrames++;
+  fpsTime += dt;
+  worst = Math.max(worst, dt);
+  if (fpsTime >= 0.5) {
+    const fps = fpsFrames / fpsTime;
+    fpsEl.textContent = `${fps.toFixed(0)} FPS  ${(1000 / fps).toFixed(1)} ms  (최대 ${(worst * 1000).toFixed(0)} ms)`;
+    fpsEl.style.color = fps >= 55 ? '#8f8' : fps >= 30 ? '#ff8' : '#f88';
+    fpsFrames = 0; fpsTime = 0; worst = 0;
+  }
+}
+
+// ── 루프 ──
+const timer = new THREE.Timer();
+timer.connect(document); // 탭이 가려졌다 돌아올 때 시간이 튀지 않게
+let elapsed = 0, statusTimer = 0;
+function frame(timestamp) {
+  timer.update(timestamp);
+  const dt = Math.min(timer.getDelta(), 0.1);
+  elapsed += dt;
+  player.update(dt);
+  updateFlashRig(dt);
+  lamps.update(dt);
+  post.render(scene, camera, elapsed);
+  updateFps(dt);
+  statusTimer += dt;
+  if (statusTimer > 0.15) { statusTimer = 0; updateStatus(); }
+}
+
+// 시작 시 이 폴더의 settings.json을 읽어 온다.
+loadInitialSettings().then(({ values, from }) => {
+  apply(values);
+  toast(`설정: ${from}`);
+  renderer.setAnimationLoop(frame);
+});
+
+// 개발/테스트용
+window.__test = { scene, camera, player, lamps, flash, apply, get settings() { return settings; } };
