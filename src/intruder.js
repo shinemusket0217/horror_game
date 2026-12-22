@@ -75,10 +75,21 @@ export const DWELL = [21.4, 23.8];
 const STARE = DWELL[1] - DWELL[0];
 // ── 알아챘을 때 ── stare: 멈춰서 비추는 시간(초), speed: 다가오는 속도(m/s), stride: 한 걸음(m), lean: 앞으로 기운 각도, turn: 몸을 돌리는 빠르기
 const HUNT = {
-  spotted: { stare: 0.35, speed: 5.2, accel: 5, stride: 1.7, lean: 0.36, turn: 9 },    // 훑다가 눈에 띄었다 → 바로 달려든다
-  cameOut: { stare: STARE, speed: 5.2, accel: 5, stride: 1.7, lean: 0.36, turn: 6 },   // 숨어 있다 나왔다 → 비추다가 달려든다
+  spotted: { stare: 0.35, speed: 5.2, accel: 5, stride: 1.7, lean: 0.66, turn: 9 },    // 훑다가 눈에 띄었다 → 바로 달려든다
+  cameOut: { stare: STARE, speed: 5.2, accel: 5, stride: 1.7, lean: 0.66, turn: 6 },   // 숨어 있다 나왔다 → 비추다가 달려든다
   light: { stare: STARE, speed: 0.62, accel: 1.5, stride: 0.8, lean: 0, turn: 3 },    // 숨은 채 손전등을 켰다 → 비추다가 선 채로 천천히 온다
 };
+// 미친 듯이 달리는 걸음: 한 걸음마다 보폭과 휘청임이 다르다. 7걸음이 한 바퀴라 왼발·오른발이 매번 바뀐다
+//   보폭(m), 옆으로 쏠림, 앞으로 고꾸라짐, 어깨 비틀림, 고개 꺾임, 고개 돌아감, 주저앉음
+const WILD = [
+  [1.60, 0.10, 0.02, 0.30, -0.35, 0.10, 0.00],
+  [0.85, -0.16, 0.16, -0.12, 0.30, -0.25, 0.10],
+  [1.25, 0.05, -0.04, 0.38, 0.45, 0.15, 0.02],
+  [0.70, 0.18, 0.20, 0.10, -0.15, 0.30, 0.14],
+  [1.75, -0.12, 0.00, -0.34, -0.50, -0.10, 0.00],
+  [1.00, -0.04, 0.12, 0.22, 0.10, 0.28, 0.06],
+  [0.78, 0.14, 0.06, -0.28, 0.40, -0.30, 0.09],
+];
 const REACH = 0.85;                       // 이만큼 가까워지면 잡힌다 (m)
 const LOOM = 1.1;                         // 숨은 자리 앞에 다 와서 내려다보는 시간 (천천히 왔을 때)
 // 표에서 시각 t의 값 (out이 있으면 벡터로)
@@ -169,7 +180,8 @@ export class Intruder {
     const torso = this.torso = joint(body, 0, 0.9, 0);
     mesh(torsoGeometry(), torso, 0, 0, 0);
     const head = this.head = joint(torso, 0, 0.6, 0.02);
-    mesh(headGeometry(), head, 0, 0, 0);
+    // 얼굴은 나중에 보여 줄 것이므로 지금은 빛을 거의 안 받는 재질로 (검은 윤곽만 보인다)
+    mesh(headGeometry(), head, 0, 0, 0).material = new THREE.MeshStandardMaterial({ color: 0x040405, roughness: 1 });
     this.legs = [-1, 1].map((s) => {
       const leg = new Leg(s, mat);
       leg.mesh.position.set(s * 0.082, 0.9, 0);
@@ -353,11 +365,11 @@ export class Intruder {
     let d = 0;
     if (want) {
       const dx = to.x - this.x, dz = to.z - this.z, far = Math.hypot(dx, dz);
-      d = Math.min(far, h.v * dt);
+      d = Math.min(far, h.v * dt * (h.speed > 2 ? 0.72 + 0.24 * this._wild(0, false, 0.5) : 1));      // 크게 내디딜 때 확 다가온다
       if (far > 1e-6) { this.x += dx / far * d; this.z += dz / far * d; }
     }
     if (dt > 0) this.moving += (clamp01((d + Math.abs(spin) * 0.3) / dt / 0.5) - this.moving) * (1 - Math.exp(-dt * 8));
-    this.phase += Math.PI * (d + Math.abs(spin) * 0.3) / h.stride;
+    this.phase += Math.PI * (d + Math.abs(spin) * 0.3) / (h.speed > 2 ? this._wild(0, false, 0.5) : h.stride);     // 발을 디딜 때마다 빠르기가 바뀐다 (발소리도 들쭉날쭉)
     // 복도로 나가거나 들어올 때는 문틀 아래로 숙인다
     h.duck = 1 - ease((Math.abs(this.x - 4.55) - 0.45) / 0.6);
   }
@@ -397,6 +409,12 @@ export class Intruder {
     if (this.pending) this._turnOn();
   }
 
+  // 지금 걸음의 WILD 값. smooth면 다음 걸음 값으로 부드럽게 넘어간다 (보폭은 두 다리가 모인 순간에 바뀌어 티가 안 난다)
+  _wild(k, smooth = false, ahead = 0) {
+    const u = this.phase / Math.PI + ahead, i = Math.floor(u), at = (n) => WILD[((n % 7) + 7) % 7][k];
+    return smooth ? at(i) + (at(i + 1) - at(i)) * ease(u - i) : at(i);
+  }
+
   _pose(t) {
     const { phase, moving, body, torso, head } = this;
     const turn = ease(this.turn), look = ease(this.turn * 1.6);   // 고개가 몸보다 먼저 돌아간다
@@ -406,20 +424,25 @@ export class Intruder {
     const run = h && h.speed > 2 ? ease(h.v / 3) : 0, duck = h ? h.duck || 0 : 0;       // run: 달리는 정도 0..1
     const bow = Math.max(at('bow'), duck), crouch = visit ? at('crouch') : 0.65 * duck;
     const bend = visit ? at('bend') : Math.max(run * h?.lean || 0, 0.3 * duck);
+    const [roll, pitchy, twist, headRoll, headYaw, sink] = run ? [1, 2, 3, 4, 5, 6].map((k) => this._wild(k, true) * run * (1 - duck)) : [0, 0, 0, 0, 0, 0];
 
     // 다리. 달릴 때는 크게 벌리고 뒷다리를 접어 올린다
     let long = 0;
     for (const l of this.legs) {
       const swing = Math.max(0, Math.cos(phase) * l.s) * moving;
-      const hip = -l.s * sw * (0.4 + 0.42 * run) - 0.2 * run - crouch, knee = swing * (0.65 + 0.95 * run) + 0.32 * run + crouch * 2;
+      // 달릴 때: 보폭만큼 벌리고, 몸을 받치는 다리는 굽힌 채라 몸이 통통 튀지 않고 낮게 깔린다
+      const wide = 0.4 + (Math.asin(Math.min(0.85, this._wild(0) / 2.5)) + 0.06 - 0.4) * run;
+      const low = crouch + run * (0.12 + 0.42 * Math.max(0, -Math.cos(phase) * l.s) * moving) + sink * 1.7;
+      const hip = -l.s * sw * wide - 0.12 * run - low, knee = swing * (0.65 + 1.0 * run) + 0.1 * run + low * 2;
       l.pose(hip, knee);
       long = Math.max(long, Math.cos(hip) + Math.cos(hip + knee));
     }
-    // 딛는 발이 바닥에 닿는 높이로 (달릴 때는 두 발이 벌어진 순간 살짝 뜬다)
-    const y = (long / 2 - 1) * 0.88 * SIZE.y * (1 - 0.35 * moving * (1 - run)) + 0.06 * run * sw * sw;
+    // 딛는 발이 바닥에 닿는 높이로 
+    const y = (long / 2 - 1) * 0.88 * SIZE.y * (1 - 0.35 * moving * (1 - run));
     body.position.set(this.x + sw * 0.018, y, this.z);
+    body.rotation.z = -roll * 0.35;                    // 발을 디딘 채 몸 전체가 옆으로 쏠린다
     body.rotation.y = h ? h.yaw : visit ? at('yaw') : -Math.PI / 2 * turn;             // 교실(-x) 쪽으로
-    torso.rotation.set(0.07 + bend, -sw * (0.07 + 0.16 * run), sw * 0.02);
+    torso.rotation.set(0.07 + bend + pitchy, -sw * (0.07 + 0.1 * run) + twist, sw * 0.02 - roll);
     torso.position.y = 0.9 + Math.sin(t * 1.7) * 0.004;
 
     // 빛 방향: 걸을 때는 걸음에 맞춰 위아래로 흔들리며 앞과 교실 쪽을 훑고, 멈춘 뒤에는 앞문 창을 비춘다
@@ -436,17 +459,23 @@ export class Intruder {
       this._seen.sub(body.position);
       const flat = Math.hypot(this._seen.x, this._seen.z), side = wrap(Math.atan2(this._seen.x, this._seen.z) - body.rotation.y);
       const down = Math.min(0.75, Math.atan2(2.25 - this._seen.y, Math.max(0.6, flat)));
-      head.rotation.set((down - 0.07 - bend) * (1 - bow) + BOW * bow, Math.max(-1.2, Math.min(1.2, side)) * (1 - bow) - torso.rotation.y, 0.05 * (1 - bow));
+      // 달릴 때는 고개가 덜렁거리고 부르르 떨리지만 눈은 플레이어 쪽에 둔다
+      const jerk = 0.05 * run * Math.sin(t * 37) * Math.sin(t * 5.3);
+      head.rotation.set((down - 0.07 - bend - pitchy * 0.6) * (1 - bow) + (BOW - Math.max(0, bend - 0.3)) * bow + jerk, Math.max(-1.2, Math.min(1.2, side)) * (1 - bow) - torso.rotation.y + headYaw, 0.05 * (1 - bow) + headRoll + roll + jerk * 1.5);
       if (!h) torso.rotation.y += 0.1 * side * (1 - bow);          // 어깨는 아주 조금만 딸려 간다
     }
     body.updateMatrixWorld(true);
-    this._arms(t, { bend, turn, sw, run, dir, visit, h, grip: at('grip'), press: at('reach') });
+    this._arms(t, { bend, turn, sw, run, dir, visit, h, grip: at('grip'), press: at('reach'), twist });
 
     if (visit || h) {
       dir.copy(this._aim).sub(this.torch.position);
       const far = Math.min(6, dir.length()) * 0.03;           // 손이 조금씩 흔들린다
       dir.x += Math.sin(t * 1.1) * far; dir.z += Math.sin(t * 0.8 + 1) * far;
       dir.y += (Math.sin(t * 1.7) * 0.6 + Math.sin(phase) * 2.2 * moving) * far;
+      if (run) {                                              // 달릴 때는 손전등이 마구 흔들린다
+        const wag = (twist * 7 + Math.sin(t * 17) * 0.9) * far * run;
+        dir.x += Math.cos(h.yaw) * wag; dir.z -= Math.sin(h.yaw) * wag; dir.y += (Math.sin(t * 23) * 0.8 - pitchy * 6) * far * run;
+      }
     } else if (turn > 0) {
       this._to.set(PANE.x, PANE.y - 0.03 + 0.05 * Math.sin(t * 0.9), PANE.z + 0.045 * Math.sin(t * 0.55)).sub(this.torch.position).normalize();
       dir.lerp(this._to, turn);
@@ -460,12 +489,12 @@ export class Intruder {
   // 교실 지역 좌표의 점(방향) → 몸통 좌표
   _toTorso(p) { return this.torso.worldToLocal(this.root.localToWorld(p)); }
 
-  _arms(t, { bend, turn, sw, run, dir, visit, h, grip, press }) {
+  _arms(t, { bend, turn, sw, run, dir, visit, h, grip, press, twist }) {
     const { torso, body, armL, armR } = this;
     // ── 오른손: 어깨를 중심으로 손전등이 비추는 쪽으로 팔째 돌린다 ──
     const to = visit || h ? this._v1.copy(this._aim).sub(body.position) : this._v1.copy(dir);
     const side = Math.max(-1.1, Math.min(1.1, wrap(Math.atan2(to.x, to.z) - body.rotation.y - torso.rotation.y)));
-    const low = ARM_WALK + (ARM_STAND - ARM_WALK) * turn - bend - 0.12 * run + sw * 0.1 * run;
+    const low = ARM_WALK + (ARM_STAND - ARM_WALK) * turn - bend - 0.12 * run + (sw * 0.22 + 0.7 * twist) * run;
     const hand = this._v2.copy(HAND).sub(SHOULDER).applyAxisAngle(_X, low).applyAxisAngle(_Y, side * 0.75);
     this.handAt = (this.handAt || new THREE.Vector3()).copy(hand).add(armR.mesh.position);
     this.root.worldToLocal(torso.localToWorld(this.torch.position.copy(this.handAt)));
@@ -490,12 +519,15 @@ export class Intruder {
     } else if (run > 0) {
       const from = this.root.worldToLocal(torso.localToWorld(_v.copy(S)));
       const way = this._v4.set(this.prey.x, this.prey.y + 0.25, this.prey.z).sub(from).normalize();
-      this._target.copy(from).addScaledVector(way, 0.63 + 0.03 * Math.sin(t * 9));
-      this._target.y += 0.03 * Math.sin(t * 13);
+      // 뻗은 손을 허우적거린다: 내질렀다 당기고, 옆과 위아래로 할퀸다
+      this._target.copy(from).addScaledVector(way, 0.55 + 0.09 * Math.sin(this.phase * 1.3) + 0.02 * Math.sin(t * 19));
+      const claw = 0.12 * Math.sin(this.phase * 0.9 + 1) - 0.25 * twist;
+      this._target.x += Math.cos(h.yaw) * claw; this._target.z -= Math.sin(h.yaw) * claw;
+      this._target.y += 0.12 * Math.sin(this.phase * 1.7) + 0.02 * Math.sin(t * 27);
       const up = _v.set(0, 1, 0).addScaledVector(way, -way.y).normalize();
       f.copy(way).multiplyScalar(0.8).addScaledVector(up, 0.6);
       p.copy(way).multiplyScalar(0.6).addScaledVector(up, -0.8);
-      w = run; curl = 0.24 + 0.14 * Math.sin(t * 11);                        // 움켜쥐려는 듯 손가락이 꿈틀거린다
+      w = run; curl = 0.24 + 0.2 * Math.sin(t * 15);                        // 움켜쥐려는 듯 손가락이 꿈틀거린다
       pole.lerp(_v.set(0.7, -0.8, 0), run);
     }
     if (w > 0) {
