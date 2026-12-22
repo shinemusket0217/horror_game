@@ -55,6 +55,9 @@ scene.add(workAmbient);
 // 주변광(하늘빛)과 달리 천장·벽 아래쪽도 똑같이 밝아진다. 먼 곳은 여전히 안개에 묻힌다.
 const floorLight = new THREE.AmbientLight(0xaab6cc, 0);
 scene.add(floorLight);
+// 흰 상자뿐인 층은 처음부터 밝게 보기로 연다. 고른 빛만으로는 벽 모서리가 안 보여서, 비스듬한 빛을 하나 더 둔다
+const workSun = room.plain ? new THREE.DirectionalLight(0xffffff, 0) : null;
+if (workSun) { workSun.position.set(0.45, 1, 0.8); scene.add(workSun); }
 
 // ── 달빛: 창가 쪽 바깥 높은 곳에서 비스듬히 들어와 창틀·안전봉·의자 그림자를 바닥에 드리운다 ──
 let moon;
@@ -326,7 +329,7 @@ grabRig.visible = false;
 
 // ── 설정값 적용 ──
 let settings = { ...DEFAULTS };
-let workLight = false;   // G키 '밝게 보기'
+let workLight = room.plain;   // G키 '밝게 보기' (흰 상자 층은 켠 채로 시작)
 function apply(s) {
   settings = s;
   const pr = Math.min(s.renderScale, window.devicePixelRatio);
@@ -472,13 +475,14 @@ const intro = new WakeUpIntro({
   canvas: renderer.domElement,
 });
 intro.onDone = () => {
+  if (room.plain) return;                 // 흰 상자 층에는 이야기가 없다
   const sp = room.spawns[spawnIndex];
   player.yaw = sp.yaw;
   player.pitch = 0;
   quickbar.el.classList.add('show');      // 빈 퀵바: 아무것도 가진 게 없다
   objective.set('방을 조사해보자');
 };
-if (params.get('intro') === '0') { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
+if (params.get('intro') === '0' || room.plain) { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
 const letterbox = new Letterbox(document.getElementById('letterbox'));   // 컷신 동안 영화관 비율
 // 방 조사가 끝나는 조건: 교실 불이 켜져 있는 상태(퓨즈를 끼워야 켜짐)에서, 앞문과 뒷문을 둘 다 열어 봤다
 // (light는 매 프레임 지금 불이 켜져 있는지로 바뀐다. 한번 켠 불은 스위치로 끌 수 없다)
@@ -962,6 +966,10 @@ const SCENES = {
 function sceneIn() { resetStory('hide'); intruder.start(frontDoor.frame); beginHiding(); }
 function sceneHide() { sceneIn(); setHidden(true); updateHidden(0); }
 function sceneLight() { quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
+// 층 고르기: 고른 층으로 다시 연다
+const floorBox = document.getElementById('floors'), floorNow = params.get('floor') ?? '4';
+for (const b of floorBox.querySelectorAll('button')) b.disabled = b.dataset.floor === floorNow;
+floorBox.addEventListener('click', (e) => { const n = e.target.dataset?.floor; if (n) location.search = n === '4' ? '' : `?floor=${n}`; });
 const sceneBox = document.getElementById('scenes');
 sceneBox.hidden = !(room.interactables || []).some((it) => it.kind === 'hide' && it.lit);    // 1-11이 없는 층에서는 뺀다
 sceneBox.addEventListener('click', (e) => {
@@ -1239,6 +1247,7 @@ function frame(timestamp) {
   const bounceK = inZone && zones[activeZone]?.lit ? 0.7 : 0.1;
   ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
+  if (workSun) workSun.intensity = workLight ? 7 : 0;
   floorLight.intensity = settings.minLight;
   dust.update(elapsed, moonLent ? moon : flash, lightOn && !grab, lamps.bounce, pxScale, settings.exposure);
   post.render(scene, camera, elapsed);

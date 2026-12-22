@@ -111,6 +111,26 @@ function materials() {
   };
 }
 
+// 아직 꾸미지 않은 층: 전부 흰색. 바닥에만 1 m 격자
+function plainMaterials() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#c4c4c4';
+  g.fillRect(0, 0, 128, 2);
+  g.fillRect(0, 0, 2, 128);
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  const M = { floor: new THREE.MeshStandardMaterial({ map, roughness: 0.9 }), ceiling: white.clone(), stairs: new THREE.MeshStandardMaterial({ color: 0xc8c8c8, roughness: 0.9 }) };
+  for (const k of ['wall', 'outer', 'pillar', 'door', 'elevator', 'breakable', 'debris', 'alarm']) M[k] = white;
+  return M;
+}
+
 // 방 이름표 (글자 길이에 맞춰 줄여 쓴다)
 function plateTexture(text) {
   const w = 512, h = 128;
@@ -154,9 +174,14 @@ export function buildFloor(scene, map, floorNo) {
   const meta = map.meta;
   let F = map.floors.find((f) => f.floor === floorNo);
   if (!F) throw new Error(`${floorNo}층이 맵 파일에 없습니다`);
-  // 직접 만든 교실이 들어갈 방이 있으면, 교실이 꼭 맞도록 층 전체를 키운다
+  // 직접 적은 "prefab"이 하나도 없는 층은 아직 꾸미지 않은 층: 문 구멍만 뚫린 흰 상자로 세운다
+  const isPlain = (f) => !f.rooms.some((r) => r.prefab);
+  const plain = isPlain(F);
+  const prefabIn = (r) => (plain ? null : prefabOf(r));
+  // 직접 만든 교실이 들어갈 방이 있으면, 교실이 꼭 맞도록 층 전체를 키운다.
+  // 흰 상자 층은 꾸민 층(4층)과 같은 배율로 키워, 계단과 바깥벽이 위아래로 맞게 한다
   let scale = 0;
-  for (const r of F.rooms) {
+  for (const r of (plain ? map.floors.find((f) => !isPlain(f)) || F : F).rooms) {
     if (!prefabOf(r)) continue;
     const [fw, fd] = rotatedSize(prefabOf(r).footprint, prefabRot(r));
     scale = Math.max(scale, fw / r.w, fd / r.d);
@@ -168,7 +193,7 @@ export function buildFloor(scene, map, floorNo) {
   const T = meta.wallThickness;
   const CH = meta.ceilingHeight;
   const Y = F.y;
-  const M = materials();
+  const M = plain ? plainMaterials() : materials();
   const colliders = [];
   const rand = rng(4040 + floorNo);
 
@@ -187,7 +212,7 @@ export function buildFloor(scene, map, floorNo) {
     return m;
   }
   // 걸레받이: 벽 아래 10 cm를 사방으로 1.2 cm 두껍게 감싼다
-  const skirting = (x0, x1, z0, z1) => box(x0 - 0.012, x1 + 0.012, 0, 0.1, z0 - 0.012, z1 + 0.012, M.skirting, { cast: false });
+  const skirting = (x0, x1, z0, z1) => !plain && box(x0 - 0.012, x1 + 0.012, 0, 0.1, z0 - 0.012, z1 + 0.012, M.skirting, { cast: false });
 
   // ── 벽 목록 만들기 (나중에 문 구멍을 뚫고 한꺼번에 세운다) ──
   const walls = [];   // { x0, x1, z0, z1, mat }
@@ -220,7 +245,7 @@ export function buildFloor(scene, map, floorNo) {
     if (Math.abs(e.dx) > 1e-6 && Math.abs(e.dz) > 1e-6) {
       // 비스듬한 변: 문 구멍 없이 돌린 상자로
       const len = Math.hypot(bx - ax, bz - az);
-      const m = new THREE.Mesh(boxUV(new THREE.BoxGeometry(len, CH, T), len, CH, T, M.outer.userData.tile), M.outer);
+      const m = new THREE.Mesh(boxUV(new THREE.BoxGeometry(len, CH, T), len, CH, T, M.outer.userData.tile || 1), M.outer);
       m.position.set((ax + bx) / 2 + e.nx * T / 2, Y + CH / 2, (az + bz) / 2 + e.nz * T / 2);
       m.rotation.y = -Math.atan2(e.dz, e.dx);
       m.castShadow = m.receiveShadow = true;
@@ -240,7 +265,7 @@ export function buildFloor(scene, map, floorNo) {
     walls.push({ x0, x1: x0 + t2, z0: z0 + t2, z1: z1 - t2, mat });    // w
     walls.push({ x0: x1 - t2, x1, z0: z0 + t2, z1: z1 - t2, mat });    // e
   };
-  for (const r of F.rooms) if (r.kind !== 'open' && !prefabOf(r)) roomWalls(r, M.wall);
+  for (const r of F.rooms) if (r.kind !== 'open' && !prefabIn(r)) roomWalls(r, M.wall);
 
   // ── 직접 만든 교실 넣기 ──
   // 천장 등은 맵에 "prefab": "classroom"이 직접 적힌 교실(4층 1-11)에서만 켜진다.
@@ -251,7 +276,7 @@ export function buildFloor(scene, map, floorNo) {
   const lampUnits = [], shards = [], updaters = [], interactables = [];
   const UP = new THREE.Vector3(0, 1, 0);
   for (const r of F.rooms) {
-    const P = prefabOf(r);
+    const P = prefabIn(r);
     if (!P) continue;
     const gi = prefabs.length;
     const rot = prefabRot(r);
@@ -448,7 +473,7 @@ export function buildFloor(scene, map, floorNo) {
       else box(w.x0, w.x1, y0, y1, s, e, w.mat, { collide });
       if (y0 > 0 || e - s < 0.01) return;
       if (alongX) skirting(s, e, w.z0, w.z1); else skirting(w.x0, w.x1, s, e);
-      if (w.inward) windows(w, alongX, s, e);
+      if (w.inward && !plain) windows(w, alongX, s, e);
     };
     let at = a0;
     for (const [s, e, hh] of cuts) {
@@ -579,7 +604,8 @@ export function buildFloor(scene, map, floorNo) {
   };
   for (const plan of F.barriers || []) {
     const b = fitWalls(plan);
-    if (b.type === 'shutter') shutter(b);
+    if (plain) rectBox(b, M.door);
+    else if (b.type === 'shutter') shutter(b);
     else {
       fireDoor(b);
       box(b.x, b.x + b.w, opt.doorHeight, CH, b.z, b.z + b.d, M.wall);
@@ -616,15 +642,15 @@ export function buildFloor(scene, map, floorNo) {
     box(ax - 0.13, ax + 0.13, 1.3, 1.62, az - 0.05, az + 0.05, M.alarm);
   }
 
-  // 계단: 아직 계단 모양은 없고, 자리만 어둡게 표시 + 바닥 글씨
-  for (const s of F.stairs || []) {
+  // 계단과 출입구: 아직 모양은 없고, 자리만 어둡게 표시 + 바닥 글씨
+  for (const s of [...(F.stairs || []), ...(F.exits || [])]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.d).rotateX(-Math.PI / 2), M.stairs);
     m.position.set(s.x + s.w / 2, Y + 0.004, s.z + s.d / 2);
     m.receiveShadow = true;
     scene.add(m);
     const lab = new THREE.Mesh(
       new THREE.PlaneGeometry(Math.min(s.w, s.d) * 0.8, Math.min(s.w, s.d) * 0.2).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ map: plateTexture(`${s.name} (${s.up}↑)`), roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ map: plateTexture(s.up ? `${s.name} (${s.up}↑)` : s.name + (s.blocked ? ' (막힘)' : '')), roughness: 0.9 }),
     );
     lab.position.set(s.x + s.w / 2, Y + 0.008, s.z + s.d / 2);
     lab.receiveShadow = true;
@@ -663,15 +689,17 @@ export function buildFloor(scene, map, floorNo) {
     return { x, z, yaw, team: sp.team, label: `${sp.team} (${sp.room})`, room: r };
   });
   if (!spawns.length) {
-    // spawns가 없는 층: 첫 번째 방 가운데
-    const r = F.rooms.find((rr) => rr.kind !== 'void') || F.rooms[0];
-    spawns.push({ x: r.x + r.w / 2, z: r.z + r.d / 2, yaw: 0, label: r.name, room: r });
+    // spawns가 없는 층: 엘리베이터 앞에서 복도 쪽을 보고. 엘리베이터도 없으면 첫 번째 방 가운데
+    const D = el?.door;
+    const r = D ? { name: '엘리베이터 앞', x: D.x - 2.4, z: D.z + D.d / 2 - 0.5, w: 2, d: 1 } : F.rooms.find((rr) => rr.kind !== 'void') || F.rooms[0];
+    spawns.push({ x: r.x + r.w / 2, z: r.z + r.d / 2, yaw: D ? Math.PI : 0, label: r.name, room: r });
   }
 
   if (scale !== 1) console.info(`맵 평면 ${scale.toFixed(3)}배 (교실 크기에 맞춤)`);
   scene.updateMatrixWorld(true);
   return {
-    title: `${meta.name} ${floorNo}층${prefabs.length ? ` (교실 ${prefabs.length}개)` : ' (회색 상자)'}`,
+    title: `${meta.name} ${floorNo}층${prefabs.length ? ` (교실 ${prefabs.length}개)` : ' (흰 상자)'}`,
+    plain,
     colliders,
     lampUnits,
     interactables,
