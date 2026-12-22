@@ -263,3 +263,4 @@ body.cinema #objective, body.cinema #quickbar, body.cinema #prompt { opacity: 0 
 /* 숨어 있는 동안: 틈새를 가리지 않게 안내는 아래로, 퀵바는 감춘다 */
 body.hiding #prompt { top: auto; bottom: 8%; }
 body.hiding #quickbar { opacity: 0; }
+body.grabbed #objective, body.grabbed #quickbar, body.grabbed #toast { visibility: hidden; }

@@ -156,6 +156,47 @@ export function rightArmGeometry(elbow, grip) {
   return bendAt(join(arm, palm, ...fingers), upper, elbow, low, 0.035);
 }
 
+// 관절에서 굽는 살 한 장. joints: 위에서 아래 순서 { y: 관절 높이, top: 굽기 시작하는 높이, len: 굽는 구간 길이 }
+// x축 둘레로만 굽는다 (정점의 y, z만 바뀐다)
+class Flesh {
+  constructor(geo, material, joints) {
+    const { position, normal } = geo.attributes;
+    position.usage = normal.usage = THREE.DynamicDrawUsage;
+    this.rest = position.array.slice();
+    this.restN = normal.array.slice();
+    this.joints = joints.map(({ y, top, len }) => {
+      const w = new Float32Array(position.count);
+      for (let i = 0; i < w.length; i++) w[i] = smooth((top - this.rest[i * 3 + 1]) / len);
+      return { y, w };
+    });
+    geo.computeBoundingSphere();
+    geo.boundingSphere.radius *= 2.2;                  // 굽혀도 화면 밖으로 잘못 판정되지 않게
+    this.mesh = new THREE.Mesh(geo, material);
+    this.mesh.castShadow = true;
+    this.angles = joints.map(() => 0);
+  }
+
+  pose(angles) {
+    if (angles.every((a, i) => a === this.angles[i])) return;
+    this.angles = angles;
+    const { rest, restN, joints } = this, { position, normal } = this.mesh.geometry.attributes, P = position.array, N = normal.array;
+    for (let i = 0, j = 0; j < rest.length; i++, j += 3) {
+      let y = rest[j + 1], z = rest[j + 2], sum = 0;
+      for (let n = joints.length - 1; n >= 0; n--) {   // 끝 쪽 관절부터
+        const a = angles[n] * joints[n].w[i];
+        if (!a) continue;
+        const c = Math.cos(a), s = Math.sin(a), yy = y - joints[n].y;
+        y = yy * c - z * s + joints[n].y; z = yy * s + z * c;
+        sum += a;
+      }
+      const c = Math.cos(sum), s = Math.sin(sum), ny = restN[j + 1], nz = restN[j + 2];
+      P[j + 1] = y; P[j + 2] = z;
+      N[j + 1] = ny * c - nz * s; N[j + 2] = ny * s + nz * c;
+    }
+    position.needsUpdate = normal.needsUpdate = true;
+  }
+}
+
 // ── 다리: 허벅지부터 발까지 한 장. pose(고관절 각도, 무릎 각도)로 굽힌다 (원점 = 고관절) ──
 export const KNEE = 0.44;
 export class Leg {
@@ -186,40 +227,64 @@ export class Leg {
     const a = foot.attributes.position;
     for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i), Math.max(-0.9, a.getZ(i)), a.getY(i));
     for (let i = 0; i < foot.index.count; i += 3) { const k = foot.index.getX(i); foot.index.setX(i, foot.index.getX(i + 1)); foot.index.setX(i + 1, k); }
-    const geo = join(skin, foot);
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.45, 0), 1.1);
-    geo.attributes.position.usage = geo.attributes.normal.usage = THREE.DynamicDrawUsage;
-    this.rest = geo.attributes.position.array.slice();
-    this.restN = geo.attributes.normal.array.slice();
-    const n = this.rest.length / 3;
-    this.wHip = new Float32Array(n); this.wKnee = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const y = this.rest[i * 3 + 1];
-      this.wHip[i] = smooth((0.05 - y) / 0.13);
-      this.wKnee[i] = smooth((-KNEE + 0.045 - y) / 0.09);
-    }
-    this.mesh = new THREE.Mesh(geo, material);
-    this.mesh.castShadow = true;
+    this.flesh = new Flesh(join(skin, foot), material, [{ y: 0, top: 0.05, len: 0.13 }, { y: -KNEE, top: -KNEE + 0.045, len: 0.09 }]);
+    this.mesh = this.flesh.mesh;
     this.s = side;
-    this.hip = this.knee = 0;
   }
+  pose(hip, knee) { this.flesh.pose([hip, knee]); }
+}
 
-  // x축 둘레 회전만 하므로 y, z만 바뀐다
-  pose(hip, knee) {
-    if (hip === this.hip && knee === this.knee) return;
-    this.hip = hip; this.knee = knee;
-    const { rest, restN, wHip, wKnee } = this, { position, normal } = this.mesh.geometry.attributes, P = position.array, N = normal.array;
-    for (let i = 0, j = 0; i < wHip.length; i++, j += 3) {
-      let y = rest[j + 1], z = rest[j + 2];
-      const k = knee * wKnee[i], h = hip * wHip[i];
-      if (k) {
-        const c = Math.cos(k), s = Math.sin(k), yy = y + KNEE;
-        y = yy * c - z * s - KNEE; z = yy * s + z * c;
-      }
-      const c = Math.cos(h), s = Math.sin(h), cn = Math.cos(h + k), sn = Math.sin(h + k), ny = restN[j + 1], nz = restN[j + 2];
-      P[j + 1] = y * c - z * s; P[j + 2] = y * s + z * c;
-      N[j + 1] = ny * cn - nz * sn; N[j + 2] = ny * sn + nz * cn;
-    }
-    position.needsUpdate = normal.needsUpdate = true;
+// ── 화면을 덮치는 손 ── 원점 = 손바닥 가운데. 손바닥은 +z(카메라), 손가락은 +y, 팔은 아래 뒤로 빠진다
+export class GrabHand {
+  constructor(material) {
+    const root = this.root = new THREE.Group(), wrist = 0.42, reach = new THREE.Vector3(0, -0.72, 0.7);
+    const arm = loft([
+      [0.02, 0, 0, 0.02, 0.02], [0, 0, 0, 0.034, 0.03], [-0.12, 0, 0, 0.038, 0.032], [-0.26, 0, 0, 0.026, 0.021], [-0.37, 0, 0, 0.022, 0.016], [-0.41, 0, 0, 0.026, 0.017],
+      [-0.44, 0, 0, 0.036, 0.017], [-0.48, 0, 0, 0.045, 0.016], [-0.52, 0, 0, 0.047, 0.0135], [-0.545, 0, -0.001, 0.044, 0.011], [-0.556, 0, -0.002, 0.036, 0.007],
+    ], {
+      n: 150, sides: 44, seed: 7,
+      // 손금과 쭈글쭈글한 주름 (손바닥 쪽만)
+      shape(y, a) {
+        const palm = smooth((-0.4 - y) / 0.03) * smooth((1.35 - Math.abs(a)) / 0.4);
+        const line = (c, slope, bend) => gauss(y - c - slope * a - bend * a * a, 0.0028);
+        return -palm * (0.0042 * line(-0.522, 0.008, -0.006) + 0.0042 * line(-0.505, -0.007, 0.004) + 0.004 * line(-0.475, 0.035, 0.012)
+          + 0.0011 * (1 + Math.sin(y * 640 + a * 5 + Math.sin(a * 9) * 1.5))) - 0.0014 * (1 + Math.sin(y * 420 + Math.sin(a * 6))) * smooth((y + 0.42) / 0.02) * smooth((-0.3 - y) / 0.04);
+      },
+      bumps: [
+        [-0.455, 0.75, 0.012, 0.03, 0.4], [-0.46, -0.75, 0.006, 0.035, 0.35],        // 손바닥 두덩 (엄지 쪽, 새끼 쪽)
+        [-0.49, 0, -0.005, 0.022, 0.6], [-0.535, 0, 0.004, 0.009, 1],                // 오목한 손바닥, 손가락 뿌리
+        [-0.36, 0.25, 0.005, 0.07, 0.13], [-0.36, -0.2, 0.005, 0.07, 0.13],          // 손목 힘줄
+        [-0.4, Math.PI / 2, 0.006, 0.014, 0.4], [-0.4, -Math.PI / 2, 0.007, 0.014, 0.4],
+      ],
+    });
+    bendAt(arm, wrist, reach, DOWN, 0.045);
+    const at = new THREE.Vector3(0, -wrist, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(DOWN, reach.clone().normalize()));
+    arm.translate(-at.x, -at.y + 0.07, -at.z).rotateZ(Math.PI);
+    const m = new THREE.Mesh(arm, material);
+    m.castShadow = true;
+    root.add(m);
+    // 마디가 불거진 긴 손가락과 뾰족한 손톱. [뿌리 x, 뿌리 y, 길이, 굵기, 벌어진 각도]
+    this.fingers = [[-0.035, 0.057, 0.125, 0.0085, 0.2], [-0.012, 0.064, 0.155, 0.0092, 0.06], [0.012, 0.063, 0.165, 0.0092, -0.07], [0.035, 0.055, 0.15, 0.0088, -0.22], [-0.04, -0.03, 0.115, 0.0105, 0.95]].map(([x, y, len, r, fan]) => {
+      const geo = loft([
+        [0.012, 0, 0, r * 0.7, r * 0.7], [0, 0, 0, r * 1.15, r * 1.1], [-len * 0.2, 0, 0, r * 0.88, r * 0.9], [-len * 0.38, 0, 0, r * 1.12, r * 1.08], [-len * 0.55, 0, 0, r * 0.78, r * 0.82],
+        [-len * 0.68, 0, 0, r * 0.98, r * 0.95], [-len * 0.82, 0, 0, r * 0.72, r * 0.7], [-len * 0.9, 0, -r * 0.1, r * 0.6, r * 0.45], [-len, 0, r * 0.1, r * 0.1, r * 0.08],
+      ], {
+        n: 60, sides: 12, seed: x * 90,
+        bumps: [0.01, 0.36, 0.4, 0.66, 0.7].map((k) => [-len * k, 0, -r * 0.16, len * 0.012, 1.1]),   // 마디 주름
+      });
+      const flesh = new Flesh(geo, material, [{ y: 0, top: 0.004, len: 0.02 }, { y: -len * 0.38, top: -len * 0.29, len: len * 0.18 }, { y: -len * 0.68, top: -len * 0.61, len: len * 0.14 }]);
+      flesh.mesh.position.set(x, y, 0);
+      flesh.mesh.rotation.z = Math.PI + fan;
+      root.add(flesh.mesh);
+      return flesh;
+    });
+    this.close(0);
+  }
+  // k: 0 = 쫙 벌림, 1 = 움켜쥠
+  close(k) {
+    this.fingers.forEach((f, i) => {
+      const late = Math.min(1, Math.max(0, k * 1.25 - i * 0.05));        // 손가락이 조금씩 차례로 감긴다
+      f.pose(i === 4 ? [0.1 - 0.75 * late, -0.1 - 0.5 * late, -0.1 - 0.5 * late] : [0.25 - 1.0 * late, -0.2 - 0.85 * late, -0.15 - 0.7 * late]);
+    });
   }
 }

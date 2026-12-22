@@ -233,7 +233,35 @@ export function tvCrashSound() {
   for (let i = 0; i < 26; i++) burst(a, t + 0.02 + r() * r() * 0.8, out, { dur: 0.02 + r() * 0.05, type: 'bandpass', freq: 3000 + r() * 5000, q: 4, gain: 0.12 + r() * 0.25, attack: 0.001 });
 }
 
-// 잡혔을 때: 가까이서 낮게 '쿵' 하고 끊긴다 (임시)
+// 손이 덮치는 순간: 살이 '쩍' 부딪히는 소리 + 귀를 긁는 불협화음 (dur초 동안 커지다 뚝 끊긴다)
+export function grabSound(dur) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, end = t + dur, out = a.createGain(), r = Math.random;
+  out.gain.setValueAtTime(0.5, t);
+  out.gain.linearRampToValueAtTime(1, end - 0.03);
+  out.gain.linearRampToValueAtTime(0, end);
+  out.connect(a.destination);
+  const f = a.createBiquadFilter();
+  f.type = 'bandpass'; f.Q.value = 0.6;
+  f.frequency.setValueAtTime(900, t);
+  f.frequency.exponentialRampToValueAtTime(2600, end);
+  f.connect(out);
+  for (const hz of [207, 293, 311, 622, 659, 932]) {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(hz * 0.8, t);
+    o.frequency.exponentialRampToValueAtTime(hz * (1.25 + r() * 0.15), end);
+    g.gain.value = 0.11;
+    o.connect(g).connect(f);
+    o.start(t); o.stop(end + 0.02);
+  }
+  burst(a, t, out, { dur: dur, type: 'highpass', freq: 1800, gain: 0.35, attack: 0.03 });
+  burst(a, t + 0.12, out, { dur: 0.09, type: 'bandpass', freq: 950, q: 0.8, gain: 1.6, attack: 0.001 });
+  burst(a, t + 0.12, out, { dur: 0.2, type: 'lowpass', freq: 260, gain: 1.6, attack: 0.001 });
+}
+
+// 화면이 끊길 때: 낮게 '쿵'
 export function caughtSound() {
   const a = ac();
   if (!a || a.state !== 'running') return;

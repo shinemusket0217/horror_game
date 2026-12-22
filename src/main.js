@@ -4,13 +4,14 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, caughtSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, caughtSound, grabSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
 import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
 import { Intruder, DWELL } from './intruder.js';
+import { GrabHand } from './figure.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -183,7 +184,7 @@ const intruder = new Intruder(scene, flash, {
     else if (name === 'open') doorSlideSound(1.7);
     else if (name === 'close') doorSlideSound(1.4);
     else if (name === 'switch') { clickSound(); if (lamps.anyOn) lamps.toggleSequence(); }
-    else if (name === 'catch') die();
+    else if (name === 'catch') startGrab();
     else if (name === 'gone') {        // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다. 앞문은 잠그지 않고 갔다
       intruder.stop();
       frontDoor.unlocked = true;
@@ -192,6 +193,13 @@ const intruder = new Intruder(scene, flash, {
     }
   },
 });
+
+// ── 잡힐 때 화면을 덮치는 손 (평소에는 숨김) ──
+const grabMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.55 });
+grabMat.userData.unique = true;
+const grabHand = new GrabHand(grabMat);
+grabHand.root.userData.dynamic = true;
+scene.add(grabHand.root);
 
 // ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
 const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 2400);
@@ -274,6 +282,7 @@ const culled = [];
 scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
 for (const m of Object.values(held)) m.visible = true;    // 손에 드는 물건도 미리 컴파일
 intruder.setVisible(true);                                 // 컷신에 나오는 사람도
+grabHand.root.visible = true;
 for (const v of [true, false]) {
   lamps.setLightsVisible(v);
   moon.shadow.needsUpdate = true;
@@ -283,6 +292,7 @@ for (const v of [true, false]) {
 for (const o of culled) o.frustumCulled = true;
 for (const m of Object.values(held)) m.visible = false;
 intruder.setVisible(false);
+grabHand.root.visible = false;
 // 달빛 그림자 맵은 위에서 (모든 교실이 보이는 상태로) 그린 것을 계속 쓴다
 
 // ── 설정값 적용 ──
@@ -414,7 +424,7 @@ document.addEventListener('pointerlockchange', () => {
 // 좌클릭: 손전등을 들고 있으면 켜고 끈다
 document.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || document.pointerLockElement !== renderer.domElement || intro.active || roomCut.active) return;
-  if (dead) return;
+  if (dead || grab) return;
   if (quickbar.held === 'flashlight') {
     if (intruder.active && !hide.on) { toast('(지금 켜면 들킨다)', 1500); return; }   // 이 빛은 복도의 사람이 쓰고 있다 (숨어 있을 때는 lendMoon)
     flashOn = !flashOn;
@@ -546,7 +556,7 @@ function startRoomCutscene() {
 const fadeEl = document.getElementById('fade');
 const hide = { it: null, on: false, busy: false, yaw: 0, pitch: 0, eye: new THREE.Vector3() };
 function toggleHide() {
-  if (hide.busy || dead) return;
+  if (hide.busy || dead || grab) return;
   hide.busy = true;
   fadeEl.classList.add('show');
   equipSound();
@@ -651,18 +661,76 @@ function lendMoon(on) {
     moonLent = null;
   }
   if (!moonLent) return;
+  moonTick++;
+  if (grab) {                                // 덮치는 손을 옆에서 비스듬히 비춘다 (뼈마디가 드러나게)
+    moon.intensity = grab.k > 0 ? 1.7 : 0;
+    moon.angle = 1.1; moon.penumbra = 1;
+    moon.position.copy(_lens.set(-0.4, 0.26, 0.16).applyQuaternion(camera.quaternion)).add(camera.position);
+    moon.target.position.copy(_ahead.set(0, 0, -0.3).applyQuaternion(camera.quaternion)).add(camera.position);
+    moon.shadow.needsUpdate = true;
+    return;
+  }
   moon.intensity = settings.flashIntensity * HIDE_FLASH;
   moon.position.copy(_lens.set(0.05, -0.06, 0).applyQuaternion(camera.quaternion)).add(camera.position);
   moon.target.position.copy(_ahead.set(0, 0, -4).applyQuaternion(camera.quaternion)).add(camera.position);
-  if (moonTick++ % 2 === 0) moon.shadow.needsUpdate = true;          // 그림자가 커서 두 프레임에 한 번만 그린다
+  if (moonTick % 2 === 1) moon.shadow.needsUpdate = true;          // 그림자가 커서 두 프레임에 한 번만 그린다
 }
 const HIDE_FLASH = 0.1;                  // 코앞의 TV가 하얗게 타지 않게 줄인 비율
 
-// ── 죽음 ── 잡히면 화면이 끊기고, 목표 '숨기'가 뜬 때로 돌아가 다시 한다 (잡히는 순간의 연출은 아직 없다)
+// ── 잡히는 순간 ── 긴 손가락이 얼굴을 덮쳐 움켜쥐고 끌어당긴다. 얼굴은 아직 보여 주지 않는다 (손이 가린다)
+// 숨은 채 천천히 다가왔을 때는 그 전에 불이 모두 꺼지고 잠깐 조용하다
+const GRAB = { dark: 1.1, reach: 0.15, end: 0.72 };
+let grab = null;                           // { t, wait, k: 손이 나온 뒤 흐른 시간, from: 카메라 자세 }
+const _look = new THREE.Matrix4(), _chest = new THREE.Vector3(), _off = new THREE.Vector3();
+function startGrab() {
+  const slow = hide.on && intruder.h.speed < 1;
+  player.keys.clear();
+  grab = { t: 0, wait: slow ? GRAB.dark : 0, k: -1, pos: camera.position.clone(), rot: camera.quaternion.clone(), to: null };
+  // 가슴께를 보게 돌린다 (머리는 화면 위로 나간다). 숨어 있으면 보던 틈새 그대로
+  intruder.root.localToWorld(_chest.set(intruder.x, 1.45, intruder.z));
+  grab.dir = _chest.clone().sub(camera.position).normalize();
+  if (!hide.on) grab.to = new THREE.Quaternion().setFromRotationMatrix(_look.lookAt(camera.position, _chest, camera.up));
+  flashOn = false;
+  quickbar.putAway();
+  if (slow) {
+    clickSound();
+    intruder.power = 0;
+    if (lamps.anyOn) lamps.toggleSequence();
+  }
+}
+function updateGrab(dt) {
+  const g = grab, clamp01 = (t) => Math.min(1, Math.max(0, t));
+  g.t += dt;
+  const before = g.k;
+  g.k = g.t - g.wait;
+  if (g.k <= 0) return;
+  if (before <= 0) { intruder.power = 1; grabHand.root.visible = true; grabSound(GRAB.end); }
+  if (g.k >= GRAB.end) { die(); return; }
+  const near = clamp01(g.k / GRAB.reach) ** 1.6, grip = clamp01((g.k - GRAB.reach * 0.6) / 0.16), pull = clamp01((g.k - 0.26) / (GRAB.end - 0.26)) ** 2;
+  const shake = grip * (0.35 + 0.65 * (1 - clamp01((g.k - 0.2) / 0.3)));
+  // 잡히는 순간 고개가 뒤로 밀렸다가, 앞으로 끌려간다
+  camera.quaternion.copy(g.rot);
+  if (g.to) camera.quaternion.slerp(g.to, clamp01(g.k / 0.12));
+  camera.rotateX(0.16 * grip * (1 - pull) - 0.1 * pull + Math.sin(g.k * 95) * 0.012 * shake);
+  camera.rotateZ(-0.1 * grip - 0.35 * pull + Math.sin(g.k * 71) * 0.02 * shake);
+  camera.position.copy(g.pos).addScaledVector(g.dir, -0.05 * grip * (1 - pull) + (hide.on ? 0.1 : 0.3) * pull);
+  camera.position.y += 0.08 * pull;
+  grabHand.close(grip);
+  // 손: 화면 오른쪽 아래(그 사람의 왼손)에서 뻗어 와 얼굴을 덮는다
+  _off.set(0.26 * (1 - near) + 0.012, -0.34 * (1 - near) - 0.07 + 0.05 * pull, -0.95 + 0.76 * near - 0.03 * (1 - grip) + 0.07 * pull);
+  grabHand.root.position.copy(_off.applyQuaternion(camera.quaternion)).add(camera.position);
+  grabHand.root.quaternion.copy(camera.quaternion);
+  grabHand.root.rotateZ(-0.35 * (1 - near) + 0.12 + Math.sin(g.k * 83) * 0.015 * shake);
+  grabHand.root.rotateX(-0.5 * (1 - near));
+}
+
+// ── 죽음 ── 잡히면 화면이 끊기고, 목표 '숨기'가 뜬 때로 돌아가 다시 한다
 const deathEl = document.getElementById('death');
 let dead = false, deadFor = 0;
 function die() {
   dead = true; deadFor = 0;
+  grab = null;
+  grabHand.root.visible = false;
   intruder.stop();
   flashOn = false;
   lendMoon(false);
@@ -796,6 +864,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   player.keyDown(e.code);
   if (e.repeat) return;
+  if (grab) { if (e.code === 'KeyF') toggleFullscreen(); return; }
   if (dead) { if (['Enter', 'NumpadEnter', 'KeyE', 'Space'].includes(e.code)) retry(); if (e.code !== 'KeyF') return; }
   if (e.code === 'KeyF') { toggleFullscreen(); return; }   // 전체화면은 컷신 중에도
   if (intro.active || roomCut.active) {   // 컷신 중에는 건너뛰기와 패널 키만
@@ -903,6 +972,8 @@ function frame(timestamp) {
     setFov(baseFov + (TV_FOV - baseFov) * g.zoomTv + (CUT_FOV - baseFov) * g.zoom);
   } else if (dead) {
     deadFor += dt;
+  } else if (grab) {
+    if (player.locked) updateGrab(dt);
   } else if (hide.on) {
     updateHidden(dt);
   } else {
@@ -924,7 +995,8 @@ function frame(timestamp) {
   updateZone();
   updateVisibility();
   document.body.classList.toggle('hiding', hide.on);
-  if (dead) aimed = null;
+  document.body.classList.toggle('grabbed', !!grab);
+  if (dead || grab) { aimed = null; promptEl.classList.remove('show'); }
   else if (hide.on) {
     aimed = null;
     promptEl.innerHTML = '<b>E</b> 나오기';
@@ -933,7 +1005,7 @@ function frame(timestamp) {
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); }   // 복도로 나왔다
-  lendMoon(hide.on && intruder.active && lightOn);
+  lendMoon(!dead && (!!grab || (hide.on && intruder.active && lightOn)));
   if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim : 0;
   // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
@@ -965,4 +1037,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get hideClock() { return hideClock; }, get tvWaiting() { return tvWaiting; }, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get hideClock() { return hideClock; }, get tvWaiting() { return tvWaiting; }, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

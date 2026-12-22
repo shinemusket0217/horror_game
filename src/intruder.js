@@ -222,6 +222,8 @@ export class Intruder {
     this.mode = 'walk';
     this.z = FROM_Z; this.x = PATH_X;
     this.phase = 0; this.stepCount = 0; this.moving = 1; this.turn = 0; this.reveal = 0; this.from = 0; this.pending = null;
+    this.power = 1;                    // 손전등이 켜져 있는지 (잡기 직전에 꺼진다)
+    this.armL.visible = true;
     this.active = true;
     // 빛이 장면에서 빠졌다 들어오면 셰이더를 전부 다시 만드느라 끊긴다 → root는 늘 보이게 두고 부품만 숨긴다
     this.body.visible = this.haze.visible = this.glow.visible = this.beam.visible = false;
@@ -286,6 +288,7 @@ export class Intruder {
 
   _hunt(dt) {
     const h = this.h, { prey } = this;
+    if (h.caught) return;                      // 잡았다: 그 자리에 선 채로 (덮치는 손은 main.js가 화면에 그린다)
     h.t += dt;
     h.aim.lerp(_v.set(prey.x, prey.y - 0.1, prey.z), 1 - Math.exp(-dt * 7));
     let to = prey, want = 0;
@@ -299,7 +302,7 @@ export class Intruder {
       const left = Math.hypot(goal.x - this.x, goal.z - this.z);
       if (left < (prey.hidden ? 0.05 : REACH)) {
         h.there += dt;
-        if (h.there >= (prey.hidden && h.speed < 1 ? LOOM : 0)) { this.onEvent('catch'); return; }
+        if (h.there >= (prey.hidden && h.speed < 1 ? LOOM : 0)) { h.caught = true; this.armL.visible = false; this.onEvent('catch'); return; }
       } else {
         to = h.path[0];
         want = h.speed;
@@ -418,7 +421,7 @@ export class Intruder {
     const { turn, dir } = this._pose(this.t);
     const gain = 1 / Math.max(exposure, 0.2);
     const hunt = this.mode === 'hunt', visit = hunt || this.mode === 'visit', inside = this.torch.position.x < 4.62;
-    const on = clamp01(this.t / 0.6) * (visit && !hunt ? track(VISIT.fade, this.v) : 1);
+    const on = clamp01(this.t / 0.6) * (visit && !hunt ? track(VISIT.fade, this.v) : 1) * this.power;
     const pane = visit ? (inside || hunt ? 0 : 1 - ease((this.v - 38.6) / 1.5)) : turn;    // 1 = 손전등이 문짝 바로 앞에 있다
     this.beamMat.uniforms.uWall.value.w = visit && inside ? -1e9 : this.wall;
     this.light.intensity = 130 * on;
