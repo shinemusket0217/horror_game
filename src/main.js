@@ -459,14 +459,14 @@ function checkObjective() {
   if (roomSearched || intro.active || !Object.values(searched).every(Boolean)) return;
   roomSearched = true;
   objective.complete();
-  setTimeout(loosenTv, 1200);
+  tvTimer = setTimeout(loosenTv, 1200);
 }
 // 방 조사가 끝나면 앞벽의 TV가 삐걱거리고, 플레이어가 그 TV를 바라보는 순간 떨어지면서 컷신이 시작된다
-let tvWaiting = false, tvSeen = 0;
+let tvWaiting = false, tvSeen = 0, tvTimer = 0;
 const _tv = new THREE.Vector3();
-function loosenTv() {
+function readyTv() {                       // 1-11의 TV를 찾아 소리를 잇는다
   hide.it = interactables.find((it) => it.kind === 'hide' && it.lit);
-  if (!hide.it) return;
+  if (!hide.it) return null;
   const { hideout } = hide.it;
   hideout.onCreak = () => {                // 소리가 나는 쪽을 좌우로 알 수 있게
     hideout.group.getWorldPosition(_tv).sub(camera.position).setY(0).normalize();
@@ -474,6 +474,11 @@ function loosenTv() {
   };
   hideout.onHit = tvHitSound;
   hideout.onCrash = tvCrashSound;
+  return hideout;
+}
+function loosenTv() {
+  const hideout = readyTv();
+  if (!hideout) return;
   hideout.loosen();
   toast('(칠판 쪽에서 삐걱거리는 소리가 난다)', 3000);
   tvWaiting = true;
@@ -518,6 +523,15 @@ function beginHiding() {
   intruder.linger();
   objective.set('숨기');
 }
+let tvBlock = null;                        // 떨어진 TV가 막는 자리
+function blockTv(on) {
+  const i = room.colliders.indexOf(tvBlock);
+  if (i >= 0) room.colliders.splice(i, 1);
+  tvBlock = null;
+  if (!on) return;
+  const { hideout, frame } = hide.it, c = hideout.collider, at = frame.localToWorld(new THREE.Vector3(c.x, 0, c.z));
+  room.colliders.push(tvBlock = { x: at.x, z: at.z, hx: c.hx, hz: c.hz, rot: c.rot + frame.rotation.y });
+}
 const tvAim = new THREE.Vector3();         // 떨어지는 TV를 눈으로 좇는 점
 function startRoomCutscene() {
   const door = interactables.find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
@@ -531,8 +545,7 @@ function startRoomCutscene() {
   // TV 떨어뜨리기 (떨어진 자리는 이제 지나갈 수 없다)
   const { hideout, frame } = hide.it, c = hideout.collider;
   hideout.fall();
-  const at = frame.localToWorld(new THREE.Vector3(c.x, 0, c.z));
-  room.colliders.push({ x: at.x, z: at.z, hx: c.hx, hz: c.hz, rot: c.rot + frame.rotation.y });
+  blockTv(true);
   // TV가 떨어질 자리에 서 있었으면 얼른 비켜선다
   const local = frame.worldToLocal(player.pos.clone());
   const path = [here];
@@ -560,36 +573,39 @@ function toggleHide() {
   hide.busy = true;
   fadeEl.classList.add('show');
   equipSound();
-  setTimeout(() => {                       // 까매진 사이에 자리를 옮긴다
-    if (dead) { hide.busy = false; return; }
-    const { it } = hide, f = it.frame;
-    hide.on = !hide.on;
-    flashOn = false;
-    player.keys.clear();
-    player.vel.set(0, 0);
-    if (hide.on) {
-      quickbar.putAway();
-      hide.eye.copy(f.localToWorld(it.eye.clone()));
-      const d = f.localToWorld(it.look.clone()).sub(hide.eye);
-      player.yaw = hide.yaw = Math.atan2(-d.x, -d.z);
-      player.pitch = hide.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
-      player.pos.set(hide.eye.x, 0, hide.eye.z);
-      camera.near = 0.02;                  // 코앞의 TV가 잘려 뚫려 보이지 않게
-      setFov(HIDE_FOV);
-      objective.complete();
-      intruder.arrive();
-      cameOut = false;
-    } else {
-      quickbar.putAway();
-      cameOut = intruder.active;
-      const e = f.localToWorld(it.exit.clone());
-      player.pos.set(e.x, 0, e.z);
-      camera.near = 0.05;
-      setFov(baseFov);
-    }
-    fadeEl.classList.remove('show');
+  hideTimer = setTimeout(() => {           // 까매진 사이에 자리를 옮긴다
     hide.busy = false;
+    fadeEl.classList.remove('show');
+    if (!dead) setHidden(!hide.on);
   }, 330);
+}
+let hideTimer = 0;
+function setHidden(on) {
+  const { it } = hide, f = it.frame;
+  hide.on = on;
+  flashOn = false;
+  player.keys.clear();
+  player.vel.set(0, 0);
+  if (hide.on) {
+    quickbar.putAway();
+    hide.eye.copy(f.localToWorld(it.eye.clone()));
+    const d = f.localToWorld(it.look.clone()).sub(hide.eye);
+    player.yaw = hide.yaw = Math.atan2(-d.x, -d.z);
+    player.pitch = hide.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    player.pos.set(hide.eye.x, 0, hide.eye.z);
+    camera.near = 0.02;                  // 코앞의 TV가 잘려 뚫려 보이지 않게
+    setFov(HIDE_FOV);
+    objective.complete();
+    intruder.arrive();
+    cameOut = false;
+  } else {
+    quickbar.putAway();
+    cameOut = intruder.active;
+    const e = f.localToWorld(it.exit.clone());
+    player.pos.set(e.x, 0, e.z);
+    camera.near = 0.05;
+    setFov(baseFov);
+  }
 }
 // 숨어 있는 동안의 카메라: 고개만 조금 돌릴 수 있고, 숨 쉬는 만큼 살짝 흔들린다
 function updateHidden(dt) {
@@ -760,6 +776,83 @@ function retry() {
   beginHiding();
 }
 document.addEventListener('mousedown', retry);
+
+// ── 장면 보기 (패널) ── 지금 어디까지 했든 그 장면에 필요한 상태로 맞추고 바로 시작한다. 끝나면 거기서부터 그대로 이어진다
+const placeAt = (x, z, tx, ty, tz) => {     // 교실 지역 좌표: (x, z)에 서서 (tx, ty, tz)를 본다
+  const { frame } = hide.it, p = frame.localToWorld(new THREE.Vector3(x, 0, z));
+  player.pos.set(p.x, 0, p.z);
+  player.vel.set(0, 0);
+  player.crouch = false; player.crouchK = 0;
+  player.update(0);
+  const d = frame.localToWorld(new THREE.Vector3(tx, ty, tz)).sub(camera.position);
+  player.yaw = Math.atan2(-d.x, -d.z);
+  player.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+  player.update(0);
+};
+// stage: 'start' = 게임 맨 처음, 'tv' = 방 조사를 마친 뒤, 'hide' = TV가 떨어지고 숨을 차례
+function resetStory(stage) {
+  clearTimeout(tvTimer); clearTimeout(hideTimer);
+  const first = stage === 'start', hideout = readyTv();
+  // 하던 것을 모두 멈춘다
+  if (intro.active) { intro.start(); intro.finish(); }
+  roomCut.active = false;
+  skipEl.classList.remove('show');
+  grab = null; grabHand.root.visible = false;
+  dead = false; deathEl.classList.remove('show');
+  intruder.stop();
+  flashOn = lightOn = false;
+  lendMoon(false);
+  hide.on = hide.busy = false; hide.it.enabled = false;
+  fadeEl.classList.remove('show');
+  camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
+  leaving = tvWaiting = false; tvSeen = 0; seenFor = 0; hideClock = 0; cameOut = false;
+  player.keys.clear(); player.noclip = false;
+  frontDoor.shut();
+  // 물건, 퓨즈, 불
+  roomSearched = !first;
+  searched.front = searched.back = !first;
+  quickbar.putAway(); quickbar.remove('fuse'); quickbar.remove('flashlight');
+  shownItem = null; handLift = 0;
+  for (const m of Object.values(held)) m.visible = false;
+  for (const it of interactables) {
+    if (it.kind === 'pickup') { it.taken = !first; it.object.visible = first; }
+    if (it.kind === 'fuseBox' && it.lit) it.powered = !first;
+  }
+  if (!first) quickbar.add('flashlight');
+  if (lamps.anyOn === first) lamps.toggleSequence();
+  if (stage === 'hide') hideout.settle(); else hideout.hang();
+  blockTv(stage === 'hide');
+  placeAt(1.4, -2.6, -3.2, 1.2, -4.4);                    // 교탁 앞에서 TV 쪽을 본다
+  checkpoint = { pos: player.pos.clone(), yaw: player.yaw, pitch: player.pitch };
+}
+const SCENES = {
+  intro() {
+    resetStory('start');
+    objective.el.className = '';
+    quickbar.el.classList.remove('show');
+    goToSpawn(spawnIndex = Math.max(0, room.spawns.findIndex((s) => s.team === 'right')));
+    intro.rewind();
+  },
+  tv() { resetStory('tv'); objective.el.className = ''; startRoomCutscene(); },
+  visit() { sceneHide(); intruder.skipTo(1.2); },
+  late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
+  cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(19.5); },
+  light() { sceneHide(); sceneLight(); intruder.skipTo(19.5); },
+  grab() { sceneIn(); placeAt(-1.6, -2.75, 3, 1.4, -2.75); updateDetection(0); intruder.charge('spotted', 2.8, -2.75); },
+  grabHidden() { sceneHide(); sceneLight(); updateDetection(0); intruder.charge('light', hide.it.front.x + 0.9, hide.it.front.z); },
+};
+function sceneIn() { resetStory('hide'); intruder.start(frontDoor.frame); beginHiding(); }
+function sceneHide() { sceneIn(); setHidden(true); updateHidden(0); }
+function sceneLight() { quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
+const sceneBox = document.getElementById('scenes');
+sceneBox.hidden = !(room.interactables || []).some((it) => it.kind === 'hide' && it.lit);    // 1-11이 없는 층에서는 뺀다
+sceneBox.addEventListener('click', (e) => {
+  const run = SCENES[e.target.dataset?.scene];
+  if (!run) return;
+  e.target.blur();                         // 컷신을 건너뛰는 Enter가 버튼을 다시 누르지 않게
+  run();
+  player.lock();                           // 마우스가 잡혀야 장면이 흐른다 (브라우저가 거절하면 화면을 한 번 클릭)
+});
 
 // 주소 뒤 ?cut=1 이면 방 조사를 마친 것으로 치고 TV가 삐걱거리는 데부터 (컷신 만들 때 확인용)
 if (params.get('cut') === '1') {
@@ -995,7 +1088,7 @@ function frame(timestamp) {
   updateZone();
   updateVisibility();
   document.body.classList.toggle('hiding', hide.on);
-  document.body.classList.toggle('grabbed', !!grab);
+  document.body.classList.toggle('grabbed', !!grab || dead);
   if (dead || grab) { aimed = null; promptEl.classList.remove('show'); }
   else if (hide.on) {
     aimed = null;
@@ -1037,4 +1130,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get hideClock() { return hideClock; }, get tvWaiting() { return tvWaiting; }, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { SCENES, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get hideClock() { return hideClock; }, get tvWaiting() { return tvWaiting; }, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

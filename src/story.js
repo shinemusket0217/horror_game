@@ -92,6 +92,15 @@ export class WakeUpIntro {
     if (this.active && this.started) this.finish();
   }
 
+  // 처음부터 다시 (마우스를 잡으면 흐른다)
+  rewind() {
+    this.t = 0;
+    this.active = true;
+    this.started = false;
+    this.setLids(0);
+    this.canvas.style.filter = 'blur(10px)';
+  }
+
   finish() {
     this.active = false;
     this.setLids(1);

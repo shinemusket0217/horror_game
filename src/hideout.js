@@ -111,6 +111,12 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
       tip = g.rotation.x; roll = g.rotation.z; vTip = 0.25; vRoll = 0; vy = 0; hop = 0; landed = 0;
       pivot.copy(pivotAt(g.position, tip, roll, 0));
     },
+    hang() {                              // 떨어지기 전으로 (장면 다시 보기)
+      mode = 'hung';
+      t = 0;
+      g.position.copy(home);
+      g.rotation.set(0, 0, 0);
+    },
     settle() {                            // 곧장 떨어진 상태로
       mode = 'done';
       tip = TIP_END; roll = 0;

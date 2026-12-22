@@ -103,6 +103,13 @@ html, body {
 .buttons #btn-save:hover { background: #5e1a1a; }
 .buttons #btn-fullscreen { flex-basis: 100%; }
 
+/* 장면 보기 */
+#scenes { margin: 0 0 14px; }
+#scenes summary { cursor: pointer; font-size: 14px; color: #eee; font-weight: 600; margin-bottom: 8px; }
+#scenes h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 400; color: #999; }
+#scenes .buttons { flex-direction: column; gap: 4px; }
+#scenes .buttons button { text-align: left; padding: 6px 9px; }
+
 .note { color: #777; font-size: 11px; margin-top: 10px; }
 
 #toast {
@@ -160,7 +167,7 @@ html, body {
 #fade.show { opacity: 1; }
 /* 사망: 한순간에 끊기듯 까매지고, 조금 뒤 글씨가 떠오른다 */
 #death {
-  position: fixed; inset: 0; background: #000; visibility: hidden; pointer-events: none; z-index: 9;
+  position: fixed; inset: 0; background: #000; visibility: hidden; pointer-events: none; z-index: 4;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
 }
 #death.show { visibility: visible; }

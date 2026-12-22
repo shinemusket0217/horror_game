@@ -264,6 +264,28 @@ export class Intruder {
     this.from = rush ? 1.7 : 0;
   }
 
+  // 들어왔다 나가는 장면의 v초로 건너뛴다 (장면 다시 보기)
+  skipTo(v) {
+    this.linger();
+    this.mode = 'visit';
+    this.v = v;
+    this.turn = 1;
+    this.reveal = 1;
+    [this.x, this.z] = track(VISIT.at, v, []);
+    this.onDoor(track(VISIT.door, v));
+    this._pose(this.t);
+  }
+  // (x, z)에서 이미 다가오는 중으로 (장면 다시 보기)
+  charge(kind, x, z) {
+    this.skipTo(14);
+    this.x = x; this.z = z;
+    this.pending = kind;
+    this._turnOn();
+    this.h.t = this.h.stare;
+    this.h.yaw = Math.atan2(this.prey.x - x, this.prey.z - z);
+    this.h.aim.set(this.prey.x, this.prey.y - 0.1, this.prey.z);
+  }
+
   // 알아챘다 (kind: HUNT의 이름). 문틀을 지나거나 스위치를 누르던 중이면 그 동작을 마치고 돌아본다
   notice(kind) {
     if (this.mode !== 'visit' || this.pending) return;
