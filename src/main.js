@@ -12,7 +12,7 @@ import { viewModel, ITEMS } from './items.js';
 import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
 import { TV } from './hideout.js';
 import { Intruder, DWELL, SHUT, LURE, LURE_LATE } from './intruder.js';
-import { GrabHand, Arm, WRIST } from './figure.js';
+import { GrabHand, Arm, ARM_LENGTH, WRIST } from './figure.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -830,7 +830,7 @@ function updateGrab(dt) {
   intruder.veil = 0.96 * clamp01(g.k / 0.1);
   // 손: 어깨 앞에서 정면으로 곧장 뻗어 와 얼굴을 움켜쥔다. 처음엔 손가락이 이쪽을 향하고, 닿으면서 손바닥이 얼굴을 덮는다
   const shoulder = g.from || intruder.armL.mesh.getWorldPosition(g.at ||= new THREE.Vector3());
-  _off.set(0.01, -0.055 + 0.04 * pull, -0.21 - 0.03 * (1 - grip) + 0.07 * pull).applyQuaternion(camera.quaternion).add(camera.position);
+  _off.set(0.01, -0.055 + 0.04 * pull, -0.21 - 0.03 * (1 - grip) + 0.012 * pull).applyQuaternion(camera.quaternion).add(camera.position);
   grabHand.root.position.lerpVectors(shoulder, _off, 0.42 + 0.58 * near);
   grabHand.root.position.y -= 0.12 * Math.sin(Math.PI * near);
   grabHand.root.quaternion.copy(camera.quaternion);
@@ -839,7 +839,7 @@ function updateGrab(dt) {
   grabRig.updateMatrixWorld(true);
   // 팔: 어깨에서 손목까지. 다 뻗었을 때 팔꿈치가 거의 펴지는 크기로
   const { mesh } = grabArm, wrist = grabHand.root.localToWorld(_wrist.set(0, WRIST, 0)).sub(shoulder);
-  g.size = Math.max(g.size, _off.distanceTo(shoulder) / 0.485, wrist.length() / 0.4795);
+  g.size = Math.max(g.size, _off.distanceTo(shoulder) / ARM_LENGTH, wrist.length() / (ARM_LENGTH - 0.0055));
   mesh.position.copy(shoulder);
   mesh.scale.setScalar(g.size);
   grabArm.reach(wrist.divideScalar(g.size), _pole.set(0.35, -0.95, 0).applyQuaternion(camera.quaternion));

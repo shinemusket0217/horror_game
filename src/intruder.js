@@ -581,9 +581,10 @@ export class Intruder {
     this.root.worldToLocal(torso.localToWorld(this.torch.position.copy(this.handAt)));
 
     // ── 왼손 ── 평소에는 늘어뜨린다 (숙여도 아래로). 달려들 때는 플레이어 쪽으로 뻗고, 문틀을 잡고, 스위치를 누른다
-    const swing = sw * 0.35 - bend, S = armL.mesh.position;
-    const wrist = this._v1.set(0.012, -0.478, 0.045).applyAxisAngle(_X, swing), pole = this._v3.set(0.35, 0, -1);
+    const swing = sw * 0.3 - bend, S = armL.mesh.position;
+    const wrist = this._v1.set(0.015, -0.794, 0.08).applyAxisAngle(_X, swing), pole = this._v3.set(0.35, 0, -1);
     let w = 0;
+    this.tuck = grip;                                 // 문을 지날 때는 오른쪽 팔꿈치도 몸 쪽으로 붙인다
     const f = this._f, p = this._p;                    // 손가락이 향하는 쪽, 손바닥이 향하는 쪽 (교실 지역 좌표)
     let curl = 0.22;
     if (grip > 0) {
@@ -591,7 +592,7 @@ export class Intruder {
       f.set(way, 0.1, 0).normalize(); p.set(-way * 0.1, 1, 0).normalize();
       w = grip; curl = 0.1 + 0.62 * ease((grip - 0.8) / 0.2);
       this._target.set(LINTEL.x + way * 0.015, LINTEL.y - 0.028, GATE + (way < 0 ? 0.2 : -0.2)).addScaledVector(f, WRIST * PALM * 1.2);
-      pole.lerp(_v.set(0.9, -0.5, 0.1), grip);
+      pole.lerp(_v.set(0.4, -1, -0.5), grip);            // 긴 팔꿈치가 옆 문짝을 뚫지 않게 아래로
     } else if (press > 0) {
       f.set(0.1, -0.55, -0.83).normalize(); p.set(0, -0.83, 0.55);
       w = press; curl = 0.12;
@@ -599,9 +600,10 @@ export class Intruder {
       pole.lerp(_v.set(0.8, -0.3, -0.6), press);
     } else if (run > 0) {
       const from = this.root.worldToLocal(torso.localToWorld(_v.copy(S)));
-      const way = this._v4.set(this.prey.x, this.prey.y + 0.25, this.prey.z).sub(from).normalize();
+      const way = this._v4.set(this.prey.x, this.prey.y + 0.25, this.prey.z).sub(from), far = Math.min(0.86, Math.max(0.5, way.length() - 0.45));   // 긴 팔을 앞으로 내뻗되, 코앞에서는 얼굴을 뚫지 않게
+      way.normalize();
       // 뻗은 손을 허우적거린다: 내질렀다 당기고, 옆과 위아래로 할퀸다
-      this._target.copy(from).addScaledVector(way, 0.55 + 0.09 * Math.sin(this.phase * 1.3) + 0.02 * Math.sin(t * 19));
+      this._target.copy(from).addScaledVector(way, far + 0.09 * Math.sin(this.phase * 1.3) + 0.02 * Math.sin(t * 19));
       const claw = 0.12 * MAD * Math.sin(this.phase * 0.9 + 1) - 0.25 * twist;
       this._target.x += Math.cos(h.yaw) * claw; this._target.z -= Math.sin(h.yaw) * claw;
       this._target.y += 0.12 * MAD * Math.sin(this.phase * 1.7) + 0.02 * Math.sin(t * 27);
@@ -614,7 +616,7 @@ export class Intruder {
     if (w > 0) {
       wrist.lerp(this._toTorso(this._target).sub(S), w);
       const out = Math.sin(Math.PI * w);                 // 오르내리는 손이 가슴을 뚫지 않게 바깥·앞으로 돌아간다
-      wrist.x += 0.16 * out; wrist.z += 0.1 * out;
+      wrist.x += (grip > 0 ? 0.06 : 0.16) * out; wrist.z += (press > 0 ? -0.06 : 0.1) * out;     // (문짝과 앞벽에는 닿지 않게)
     }
     armL.reach(wrist, pole);
     // 손의 방향: 늘어뜨렸을 때는 팔을 따라 아래로, 손바닥은 몸 쪽으로
@@ -634,7 +636,7 @@ export class Intruder {
     const d = this._v1.copy(dir).applyQuaternion(this._q3.copy(body.quaternion).multiply(torso.quaternion).invert());
     fistR.quaternion.setFromUnitVectors(_v.set(0, -1, 0), d);
     fistR.position.copy(this.handAt).addScaledVector(d, -0.07);
-    armR.reach(this._v2.copy(fistR.position).sub(armR.mesh.position), this._v3.set(-0.45, -0.7, -0.75));
+    armR.reach(this._v2.copy(fistR.position).sub(armR.mesh.position), this._v3.set(-0.45 + 0.35 * this.tuck, -0.7, -0.75));
   }
 
   // exposure: 화면 전체 밝기 (어둡게 맞춰도 눈부심은 그대로 보이게)
