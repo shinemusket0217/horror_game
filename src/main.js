@@ -426,7 +426,7 @@ document.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || document.pointerLockElement !== renderer.domElement || intro.active || roomCut.active) return;
   if (dead || grab) return;
   if (quickbar.held === 'flashlight') {
-    if (intruder.active && !hide.on) { toast('(지금 켜면 들킨다)', 1500); return; }   // 이 빛은 복도의 사람이 쓰고 있다 (숨어 있을 때는 lendMoon)
+    if (intruder.active && !hide.on) return;   // 이 빛은 복도의 사람이 쓰고 있다 (숨어 있을 때는 lendMoon)
     flashOn = !flashOn;
     clickSound();
   }
