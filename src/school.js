@@ -34,7 +34,7 @@ const TOL = 0.3;        // 문·구멍이 이만큼 가까운 벽만 뚫는다 (
 const PREFABS = {
   classroom: {
     footprint: FOOTPRINT,
-    build: (parent, opts) => buildClassroom(parent, { hallway: false, backdrop: false, ...opts }),
+    build: (parent, opts) => buildClassroom(parent, opts),
     spawn: CLASS_SPAWN,
     moon: CLASS_MOON,
   },

@@ -25,7 +25,7 @@ const vertexShader = /* glsl */`
     p.z += cos(t * 1.1 + seed * 7.0) * 0.25;
     p.y = mod(p.y - uTime * 0.01 * (0.5 + seed), 2.6) + 0.05;
 
-    vec3 v = p - uFlashPos;
+    vec3 v = (modelMatrix * vec4(p, 1.0)).xyz - uFlashPos;   // 층 높이만큼 올라가 있으므로 세계 좌표로 비교
     float d = length(v);
     float c = dot(v / d, uFlashDir);
     float beam = smoothstep(uCosOuter, uCosInner, c) * uFlash / (1.0 + d * d * 0.08);

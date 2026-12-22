@@ -121,8 +121,6 @@ html, body {
 }
 #toast.show { opacity: 1; }
 
-.note.maps a { color: #c9c9c9; }
-.note.maps a:hover { color: #fff; }
 
 /* E키 안내: 화면 가운데 조금 아래 */
 #prompt {

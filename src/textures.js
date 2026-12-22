@@ -435,34 +435,6 @@ export function clockFaceTexture() {
   return tex(c, { repeat: false });
 }
 
-// 비상구 유도등
-export function exitSignTexture() {
-  const w = 512, h = 200;
-  const [c, ctx] = canvas(w, h);
-  ctx.fillStyle = '#19a55a';
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#f2fff6';
-  ctx.fillRect(16, 16, 150, h - 32);
-  // 달리는 사람
-  ctx.strokeStyle = '#19a55a';
-  ctx.fillStyle = '#19a55a';
-  ctx.lineWidth = 14;
-  ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(104, 50, 14, 0, 7); ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(95, 72); ctx.lineTo(80, 120);           // 몸
-  ctx.moveTo(80, 120); ctx.lineTo(108, 140); ctx.lineTo(100, 170); // 앞다리
-  ctx.moveTo(80, 120); ctx.lineTo(62, 150); ctx.lineTo(40, 150);   // 뒷다리
-  ctx.moveTo(93, 80); ctx.lineTo(120, 100); ctx.lineTo(138, 88);   // 앞팔
-  ctx.moveTo(93, 80); ctx.lineTo(68, 92); ctx.lineTo(55, 80);      // 뒷팔
-  ctx.stroke();
-  ctx.fillStyle = '#f2fff6';
-  ctx.font = `bold 78px ${KO_FONT}`;
-  ctx.textBaseline = 'middle';
-  ctx.fillText('비상구', 190, h / 2 + 4);
-  return tex(c, { repeat: false });
-}
-
 // 플라스틱 의자 좌판: 파란 바탕에 길쭉한 구멍들
 export function chairPlasticTexture() {
   const s = 256;
@@ -780,10 +752,13 @@ export function sparkTexture() {
   const s = 128;
   const [c, ctx] = canvas(s);
   const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  // 화면 밝기 보정으로 몇 배 밝게 그려지므로, 바깥은 아주 옅게 깔아야 파란 공처럼 보이지 않는다
   g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.15, 'rgba(210,230,255,0.9)');
-  g.addColorStop(0.4, 'rgba(120,160,255,0.35)');
-  g.addColorStop(1, 'rgba(60,90,255,0)');
+  g.addColorStop(0.1, 'rgba(215,232,255,0.7)');
+  g.addColorStop(0.22, 'rgba(180,208,255,0.2)');
+  g.addColorStop(0.45, 'rgba(160,195,255,0.05)');
+  g.addColorStop(0.75, 'rgba(150,185,255,0.012)');
+  g.addColorStop(1, 'rgba(150,185,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, s, s);
   ctx.strokeStyle = 'rgba(230,240,255,0.9)';

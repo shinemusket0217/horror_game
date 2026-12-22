@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { buildClassroom, ROOM, MOON } from './classroom.js';
 import { CeilingLamps } from './lamps.js';
 import { Player } from './player.js';
 import { PostFX } from './post.js';
@@ -30,32 +29,18 @@ scene.fog = new THREE.Fog(0x000000, 2, 14);
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
 scene.add(camera);
 
-// ── 맵 고르기: 주소 뒤에 ?floor=4 를 붙이면 학교 맵 파일의 그 층을 회색 상자로 세운다 ──
+// ── 맵: 학교 맵 파일의 한 층. 기본은 4층, 주소 뒤에 ?floor=1~5 로 다른 층 ──
 const params = new URLSearchParams(location.search);
-function classroomLevel() {
-  const r = buildClassroom(scene);
-  for (const it of r.interactables) it.lit = true;
-  return {
-    ...r,
-    title: '공포 분위기 테스트 — 밤의 교실',
-    groundY: 0,
-    spawns: [{ ...r.spawn, label: '교실' }],
-    outdoorLight: true,
-    dustBounds: () => ({ x0: -ROOM.hx + 0.05, x1: ROOM.hx - 0.05, z0: -ROOM.hz + 0.1, z1: ROOM.hz - 0.1 }),
-  };
-}
 let room;
-if (params.has('floor')) {
-  try {
-    room = buildFloor(scene, await loadSchoolMap('maps/school-map.json'), Number(params.get('floor')));
-  } catch (e) {
-    console.error(e);
-    alert(`학교 맵을 불러오지 못해 교실로 시작합니다.\n${e.message}`);
-  }
+try {
+  room = buildFloor(scene, await loadSchoolMap('maps/school-map.json'), Number(params.get('floor') ?? 4));
+} catch (e) {
+  document.querySelector('#overlay h1').textContent = '맵을 불러오지 못했습니다';
+  document.querySelector('#overlay .hint').textContent = e.message;
+  throw e;
 }
-room ??= classroomLevel();
 document.querySelector('#overlay h1').textContent = room.title;
-// 시작 위치: ?team=left 처럼 고를 수 있다. 기본은 오른쪽 팀(1-11 = 지금까지 만든 교실)
+// 시작 위치: ?team=left 처럼 고를 수 있다. 기본은 오른쪽 팀(1-11 = 이야기가 시작되는 교실)
 let spawnIndex = Math.max(0, room.spawns.findIndex((s) => s.team === (params.get('team') || 'right')));
 
 // ── 주변광: 완전한 검정이 아니라 '겨우 형체만' 보이는 정도 ──
@@ -72,7 +57,7 @@ scene.add(floorLight);
 // ── 달빛: 창가 쪽 바깥 높은 곳에서 비스듬히 들어와 창틀·안전봉·의자 그림자를 바닥에 드리운다 ──
 let moon;
 if (room.moonSpot) {
-  // 학교 맵: 달빛은 1-11 한 교실에만. 방향광은 층 전체를 비춰 버리므로, 멀리서 그 교실만 비추는
+  // 달빛은 1-11 한 교실에만. 방향광은 층 전체를 비춰 버리므로, 멀리서 그 교실만 비추는
   // 좁은 원뿔 빛(거리 감쇠 없음)으로. 빛이 닿는 거리 = 그림자 계산 거리로 맞춘다
   // (그림자 범위 밖까지 빛이 가면 거기서는 벽을 뚫고 비춘다)
   const m = room.moonSpot;
@@ -83,10 +68,7 @@ if (room.moonSpot) {
   moon.shadow.camera.near = 1;
   moon.shadow.camera.far = reach;
 } else {
-  moon = new THREE.DirectionalLight(0x9fb6e0, 2);
-  moon.position.set(...MOON.position);
-  moon.target.position.set(...MOON.target);
-  Object.assign(moon.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
+  moon = new THREE.DirectionalLight(0x9fb6e0, 2);   // 1-11이 없는 층: 달빛 없음 (아래에서 꺼 둔다)
 }
 moon.castShadow = true;
 moon.shadow.mapSize.set(2048, 2048);
@@ -94,7 +76,7 @@ moon.shadow.bias = -0.0004;
 moon.shadow.normalBias = 0.03;
 moon.shadow.radius = 3;
 moon.shadow.camera.updateProjectionMatrix();
-// 창이 없는 회색 상자 맵에서는 달빛을 뺀다
+// 1-11이 없는 층에서는 달빛을 뺀다
 if (!room.outdoorLight) { moon.visible = false; moon.castShadow = false; }
 // 달도 교실도 움직이지 않으므로 달빛 그림자 맵은 처음 한 번만 그린다 (매 프레임 2048² 렌더 절약)
 moon.shadow.autoUpdate = false;
@@ -193,7 +175,7 @@ function goToSpawn(i) {
 }
 goToSpawn(spawnIndex);
 
-// 학교 맵: 플레이어가 있는 교실(복도면 가장 가까운 교실). 어느 교실을 그릴지 정하는 데 쓴다.
+// 플레이어가 있는 교실(복도면 가장 가까운 교실). 어느 교실을 그릴지 정하는 데 쓴다.
 // (천장 등과 달빛은 1-11에만 있다)
 const zones = room.zones || [];
 let activeZone = 0, inZone = true;
@@ -690,8 +672,8 @@ function frame(timestamp) {
   lamps.update(dt);
   room.update(dt);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
-  // (학교 맵에서는 등이 있는 교실 안에서만)
-  const bounceK = !zones.length ? 0.7 : inZone && zones[activeZone].lit ? 0.7 : 0.1;
+  // (등이 있는 교실 1-11 안에서만)
+  const bounceK = inZone && zones[activeZone]?.lit ? 0.7 : 0.1;
   ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
   floorLight.intensity = settings.minLight;
