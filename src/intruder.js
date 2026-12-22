@@ -90,6 +90,8 @@ const WILD = [
   [1.00, -0.04, 0.12, 0.22, 0.10, 0.28, 0.06],
   [0.78, 0.14, 0.06, -0.28, 0.40, -0.30, 0.09],
 ];
+const MAD = 0.65;                         // 휘청이는 정도 (0 = 고르게 달림, 1 = 표 그대로)
+const EVEN = 1.13;                        // 표의 평균 보폭
 const REACH = 0.85;                       // 이만큼 가까워지면 잡힌다 (m)
 const LOOM = 1.1;                         // 숨은 자리 앞에 다 와서 내려다보는 시간 (천천히 왔을 때)
 // 표에서 시각 t의 값 (out이 있으면 벡터로)
@@ -411,7 +413,7 @@ export class Intruder {
 
   // 지금 걸음의 WILD 값. smooth면 다음 걸음 값으로 부드럽게 넘어간다 (보폭은 두 다리가 모인 순간에 바뀌어 티가 안 난다)
   _wild(k, smooth = false, ahead = 0) {
-    const u = this.phase / Math.PI + ahead, i = Math.floor(u), at = (n) => WILD[((n % 7) + 7) % 7][k];
+    const u = this.phase / Math.PI + ahead, i = Math.floor(u), at = (n) => { const w = WILD[((n % 7) + 7) % 7][k]; return k ? w * MAD : EVEN + (w - EVEN) * MAD; };
     return smooth ? at(i) + (at(i + 1) - at(i)) * ease(u - i) : at(i);
   }
 
@@ -460,7 +462,7 @@ export class Intruder {
       const flat = Math.hypot(this._seen.x, this._seen.z), side = wrap(Math.atan2(this._seen.x, this._seen.z) - body.rotation.y);
       const down = Math.min(0.75, Math.atan2(2.25 - this._seen.y, Math.max(0.6, flat)));
       // 달릴 때는 고개가 덜렁거리고 부르르 떨리지만 눈은 플레이어 쪽에 둔다
-      const jerk = 0.05 * run * Math.sin(t * 37) * Math.sin(t * 5.3);
+      const jerk = 0.05 * MAD * run * Math.sin(t * 37) * Math.sin(t * 5.3);
       head.rotation.set((down - 0.07 - bend - pitchy * 0.6) * (1 - bow) + (BOW - Math.max(0, bend - 0.3)) * bow + jerk, Math.max(-1.2, Math.min(1.2, side)) * (1 - bow) - torso.rotation.y + headYaw, 0.05 * (1 - bow) + headRoll + roll + jerk * 1.5);
       if (!h) torso.rotation.y += 0.1 * side * (1 - bow);          // 어깨는 아주 조금만 딸려 간다
     }
@@ -473,8 +475,8 @@ export class Intruder {
       dir.x += Math.sin(t * 1.1) * far; dir.z += Math.sin(t * 0.8 + 1) * far;
       dir.y += (Math.sin(t * 1.7) * 0.6 + Math.sin(phase) * 2.2 * moving) * far;
       if (run) {                                              // 달릴 때는 손전등이 마구 흔들린다
-        const wag = (twist * 7 + Math.sin(t * 17) * 0.9) * far * run;
-        dir.x += Math.cos(h.yaw) * wag; dir.z -= Math.sin(h.yaw) * wag; dir.y += (Math.sin(t * 23) * 0.8 - pitchy * 6) * far * run;
+        const wag = (twist * 7 + Math.sin(t * 17) * 0.9 * MAD) * far * run;
+        dir.x += Math.cos(h.yaw) * wag; dir.z -= Math.sin(h.yaw) * wag; dir.y += (Math.sin(t * 23) * 0.8 * MAD - pitchy * 6) * far * run;
       }
     } else if (turn > 0) {
       this._to.set(PANE.x, PANE.y - 0.03 + 0.05 * Math.sin(t * 0.9), PANE.z + 0.045 * Math.sin(t * 0.55)).sub(this.torch.position).normalize();
@@ -521,9 +523,9 @@ export class Intruder {
       const way = this._v4.set(this.prey.x, this.prey.y + 0.25, this.prey.z).sub(from).normalize();
       // 뻗은 손을 허우적거린다: 내질렀다 당기고, 옆과 위아래로 할퀸다
       this._target.copy(from).addScaledVector(way, 0.55 + 0.09 * Math.sin(this.phase * 1.3) + 0.02 * Math.sin(t * 19));
-      const claw = 0.12 * Math.sin(this.phase * 0.9 + 1) - 0.25 * twist;
+      const claw = 0.12 * MAD * Math.sin(this.phase * 0.9 + 1) - 0.25 * twist;
       this._target.x += Math.cos(h.yaw) * claw; this._target.z -= Math.sin(h.yaw) * claw;
-      this._target.y += 0.12 * Math.sin(this.phase * 1.7) + 0.02 * Math.sin(t * 27);
+      this._target.y += 0.12 * MAD * Math.sin(this.phase * 1.7) + 0.02 * Math.sin(t * 27);
       const up = _v.set(0, 1, 0).addScaledVector(way, -way.y).normalize();
       f.copy(way).multiplyScalar(0.8).addScaledVector(up, 0.6);
       p.copy(way).multiplyScalar(0.6).addScaledVector(up, -0.8);
