@@ -142,21 +142,22 @@ function updateHand(dt, want) {
 }
 
 const _lens = new THREE.Vector3(), _ahead = new THREE.Vector3();
-let handPull = 0, flashDim = 1;      // 벽 앞에서 손을 거둔 거리, 빛을 줄인 비율
+let handPull = 0, flashDim = 1, lensZ = LENS.z;      // 벽 앞에서 손을 거둔 거리, 빛을 줄인 비율, 렌즈 자리
 function updateFlashRig(dt) {
   flashRig.position.copy(camera.position);
   // 회전은 부드럽게 따라가기 → 빠르게 돌면 빛이 살짝 뒤처진다
   const k = 1 - Math.exp(-dt * 14);
   flashRig.quaternion.slerp(camera.quaternion, k);
   // 벽에 바짝 붙으면 렌즈가 벽 속에 들어가 빛이 사라진다 → 손을 뒤로 거두고, 가까울수록 눈부시지 않게 빛을 줄인다
-  if (intruder.active) return;               // 지금은 복도의 사람이 이 빛을 쓴다
+  if (hide.on) { handPull = 0; lensZ = LENS.z; flashDim = HIDE_FLASH; return; }
   _lens.set(LENS.x, 0, 0).applyQuaternion(flashRig.quaternion);
   _ahead.set(0, 0, -1).applyQuaternion(flashRig.quaternion);
   const flat = Math.max(0.3, Math.hypot(_ahead.x, _ahead.z)), far = -LENS.z * flat + 0.9;
   const gap = player.clearance(flashRig.position.x + _lens.x, flashRig.position.z + _lens.z, _ahead.x / flat, _ahead.z / flat, far) / flat + LENS.z;   // 렌즈에서 벽까지
   const pull = Math.max(0, 0.38 - gap);
   handPull += (pull - handPull) * k;
-  flash.position.z = LENS.z + pull;
+  lensZ = LENS.z + pull;
+  if (!intruder.active) flash.position.z = lensZ;      // 복도의 사람이 이 빛을 쓰는 동안은 lendMoon이 대신한다
   flashDim = Math.min(1, (gap + pull) / 0.9) ** 1.5;
 }
 
@@ -426,7 +427,6 @@ document.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || document.pointerLockElement !== renderer.domElement || intro.active || roomCut.active) return;
   if (dead || grab) return;
   if (quickbar.held === 'flashlight') {
-    if (intruder.active && !hide.on) return;   // 이 빛은 복도의 사람이 쓰고 있다 (숨어 있을 때는 lendMoon)
     flashOn = !flashOn;
     clickSound();
   }
@@ -580,14 +580,13 @@ function toggleHide() {
   }, 330);
 }
 let hideTimer = 0;
+// 손에 든 물건은 그대로 들고 있다. 손전등을 켠 채로 숨었으면 켜진 채다 (안 끄면 들킨다)
 function setHidden(on) {
   const { it } = hide, f = it.frame;
   hide.on = on;
-  flashOn = false;
   player.keys.clear();
   player.vel.set(0, 0);
   if (hide.on) {
-    quickbar.putAway();
     hide.eye.copy(f.localToWorld(it.eye.clone()));
     const d = f.localToWorld(it.look.clone()).sub(hide.eye);
     player.yaw = hide.yaw = Math.atan2(-d.x, -d.z);
@@ -599,7 +598,6 @@ function setHidden(on) {
     intruder.arrive();
     cameOut = false;
   } else {
-    quickbar.putAway();
     cameOut = intruder.active;
     const e = f.localToWorld(it.exit.clone());
     player.pos.set(e.x, 0, e.z);
@@ -656,7 +654,7 @@ function updateDetection(dt) {
 }
 const _eye = new THREE.Vector3(), _seenAt = new THREE.Vector3();
 
-// ── 숨은 채 켠 손전등 ── 손전등 빛은 복도의 사람이 쓰고 있어서, 그동안만 달빛을 빌려 손전등으로 쓴다
+// ── 사람이 와 있을 때 켠 손전등 ── 손전등 빛은 그 사람이 쓰고 있어서, 그동안만 달빛을 빌려 손전등으로 쓴다
 // (빛을 하나 더 두면 셰이더 종류가 늘어난다. 달빛은 판자 틈으로 새는 정도라 잠깐 없어도 티가 안 난다)
 let moonLent = null, moonTick = 0;
 function lendMoon(on) {
@@ -687,9 +685,14 @@ function lendMoon(on) {
     moon.shadow.needsUpdate = true;
     return;
   }
-  moon.intensity = settings.flashIntensity * HIDE_FLASH;
-  moon.position.copy(_lens.set(0.05, -0.06, 0).applyQuaternion(camera.quaternion)).add(camera.position);
-  moon.target.position.copy(_ahead.set(0, 0, -4).applyQuaternion(camera.quaternion)).add(camera.position);
+  moon.intensity = settings.flashIntensity * flashDim;
+  if (hide.on) {
+    moon.position.copy(_lens.set(0.05, -0.06, 0).applyQuaternion(camera.quaternion)).add(camera.position);
+    moon.target.position.copy(_ahead.set(0, 0, -4).applyQuaternion(camera.quaternion)).add(camera.position);
+  } else {
+    flashRig.localToWorld(moon.position.set(LENS.x, LENS.y, lensZ));
+    flashRig.localToWorld(moon.target.position.set(0.02, -0.04, -4));
+  }
   if (moonTick % 2 === 1) moon.shadow.needsUpdate = true;          // 그림자가 커서 두 프레임에 한 번만 그린다
 }
 const HIDE_FLASH = 0.1;                  // 코앞의 TV가 하얗게 타지 않게 줄인 비율
@@ -1099,7 +1102,7 @@ function frame(timestamp) {
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); }   // 복도로 나왔다
-  lendMoon(!dead && (!!grab || (hide.on && intruder.active && lightOn)));
+  lendMoon(!dead && (!!grab || (intruder.active && lightOn)));
   if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim : 0;
   // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
@@ -1112,7 +1115,7 @@ function frame(timestamp) {
   ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
   floorLight.intensity = settings.minLight;
-  dust.update(elapsed, flash, lightOn && !intruder.active, lamps.bounce, pxScale, settings.exposure);
+  dust.update(elapsed, moonLent ? moon : flash, lightOn && !grab, lamps.bounce, pxScale, settings.exposure);
   post.render(scene, camera, elapsed);
   updateFps(dt);
   statusTimer += dt;

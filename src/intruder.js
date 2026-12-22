@@ -182,8 +182,8 @@ export class Intruder {
     const torso = this.torso = joint(body, 0, 0.9, 0);
     mesh(torsoGeometry(), torso, 0, 0, 0);
     const head = this.head = joint(torso, 0, 0.6, 0.02);
-    // 얼굴은 나중에 보여 줄 것이므로 지금은 빛을 거의 안 받는 재질로 (검은 윤곽만 보인다)
-    mesh(headGeometry(), head, 0, 0, 0).material = new THREE.MeshStandardMaterial({ color: 0x040405, roughness: 1 });
+    // 얼굴은 나중에 보여 줄 것이므로 지금은 손전등을 비춰도 새까만 재질로 (검은 윤곽만 보인다)
+    mesh(headGeometry(), head, 0, 0, 0).material = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1, metalness: 1 });
     this.legs = [-1, 1].map((s) => {
       const leg = new Leg(s, mat);
       leg.mesh.position.set(s * 0.082, 0.9, 0);
