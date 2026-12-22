@@ -93,7 +93,7 @@ const WILD = [
 const MAD = 0.65;                         // 휘청이는 정도 (0 = 고르게 달림, 1 = 표 그대로)
 const EVEN = 1.13;                        // 표의 평균 보폭
 const REACH = 0.85;                       // 이만큼 가까워지면 잡힌다 (m)
-const LOOM = 1.1;                         // 숨은 자리 앞에 다 와서 내려다보는 시간 (천천히 왔을 때)
+const LOOM = 1.1;                         // 숨은 자리 앞에 다 와서 내려다보는 시간 (천천히 왔을 때. main.js가 h.loom으로 늘릴 수 있다)
 // 표에서 시각 t의 값 (out이 있으면 벡터로)
 function track(keys, t, out) {
   let i = 0;
@@ -353,7 +353,7 @@ export class Intruder {
       const left = Math.hypot(goal.x - this.x, goal.z - this.z);
       if (left < (prey.hidden ? 0.05 : REACH)) {
         h.there += dt;
-        if (h.there >= (prey.hidden && h.speed < 1 ? LOOM : 0)) { h.caught = true; for (const m of this.leftArm) m.visible = false; this.onEvent('catch'); return; }
+        if (h.there >= (prey.hidden && h.speed < 1 ? h.loom ?? LOOM : 0)) { h.caught = true; for (const m of this.leftArm) m.visible = false; this.onEvent('catch'); return; }
       } else {
         to = h.path[0];
         want = h.speed;
