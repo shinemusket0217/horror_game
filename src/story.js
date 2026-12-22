@@ -151,6 +151,9 @@ export class RoomCutscene {
     this.tv = tv; this.door = door;
     this.path = path;
     this.length = pathLength(path);
+    // 화면 구석에 걸친 TV로 고개를 돌릴 때는 돌리는 각도만큼 더 걸린다 (바닥에 부딪히는 1초 전까지)
+    const at = path[0], turn = Math.atan2(-(tv.x - at.x), -(tv.z - at.z)) - yaw;
+    this.look = Math.min(0.85, RoomCutscene.LOOK_TV[1] + 0.45 * Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))));
     this.t = 0;
     this.active = true;
   }
@@ -169,7 +172,7 @@ export class RoomCutscene {
     const { x, z } = along(this.path, this.length * span(this.t, 0, 0.2 + this.length / 2.5));
     const tv = this._aim('tv', this.tv, x, eyeY, z, this.from.yaw);
     const door = this._aim('door', this.door, x, eyeY, z, tv.yaw);
-    const a = span(this.t, ...C.LOOK_TV), b = span(this.t, ...C.LOOK_DOOR);
+    const a = span(this.t, C.LOOK_TV[0], this.look), b = span(this.t, ...C.LOOK_DOOR);
     const pose = {
       x, z,
       yaw: lerp(lerp(this.from.yaw, tv.yaw, a), door.yaw, b),

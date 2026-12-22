@@ -10,6 +10,7 @@ import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } 
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
 import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
+import { TV } from './hideout.js';
 import { Intruder, DWELL, SHUT, LURE, LURE_LATE } from './intruder.js';
 import { GrabHand, Arm, WRIST } from './figure.js';
 
@@ -480,7 +481,7 @@ intro.onDone = () => {
 if (params.get('intro') === '0') { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
 const letterbox = new Letterbox(document.getElementById('letterbox'));   // 컷신 동안 영화관 비율
 // 방 조사가 끝나는 조건: 교실 불이 켜져 있는 상태(퓨즈를 끼워야 켜짐)에서, 앞문과 뒷문을 둘 다 열어 봤다
-// (light는 매 프레임 지금 불이 켜져 있는지로 바뀐다 — 켰다가 끄면 다시 false)
+// (light는 매 프레임 지금 불이 켜져 있는지로 바뀐다. 한번 켠 불은 스위치로 끌 수 없다)
 const searched = { light: false, front: false, back: false };
 let roomSearched = false;
 function checkObjective() {
@@ -489,8 +490,9 @@ function checkObjective() {
   objective.complete();
   tvTimer = setTimeout(loosenTv, 1200);
 }
-// 방 조사가 끝나면 앞벽의 TV가 삐걱거리고, 플레이어가 그 TV를 바라보는 순간 떨어지면서 컷신이 시작된다
+// 방 조사가 끝나면 앞벽의 TV가 삐걱거리고, 그 TV가 시야에 들어오는 순간 떨어지면서 컷신이 시작된다
 let tvWaiting = false, tvSeen = 0, tvTimer = 0;
+const TV_CREAK = 1;                       // 이미 TV를 보고 있었어도 삐걱거리는 소리는 이만큼(초) 들려준다
 const _tv = new THREE.Vector3();
 function readyTv() {                       // 1-11의 TV를 찾아 소리를 잇는다
   hide.it = interactables.find((it) => it.kind === 'hide' && it.lit);
@@ -507,18 +509,21 @@ function loosenTv() {
   if (!hideout) return;
   hideout.loosen();
   toast('(칠판 쪽에서 삐걱거리는 소리가 난다)', 3000);
-  tvWaiting = true;
+  tvWaiting = true; tvSeen = 0;
 }
+// 화면에 TV가 걸치기만 하면 (가로든 세로든 1/5쯤 들어오면) 바로 떨어진다
 function watchTv(dt) {
-  const { hideout, frame } = hide.it;
-  hideout.group.getWorldPosition(_tv).sub(camera.position);
-  const dist = _tv.length();
-  camera.getWorldDirection(_fwd);
-  const off = Math.acos(Math.min(1, _tv.dot(_fwd) / dist));
-  const front = -_tv.dot(_to.set(0, 0, 1).transformDirection(frame.matrixWorld)) / dist;   // 0이면 완전히 옆에서 본 것
-  const seen = off < 0.13 + Math.atan(0.5 / dist) && front > 0.1 && lamps.lamps.some((l) => l.power);
-  tvSeen = seen ? tvSeen + dt : 0;
-  if (tvSeen > 0.2) { tvWaiting = false; startRoomCutscene(); }
+  tvSeen += dt;                            // 삐걱거리기 시작한 뒤 흐른 시간
+  if (tvSeen < TV_CREAK || !lamps.lamps.some((l) => l.power)) return;
+  const { hideout, frame } = hide.it, g = hideout.group;
+  g.getWorldPosition(_tv).sub(camera.position);
+  if (_tv.dot(_to.set(0, 0, 1).transformDirection(frame.matrixWorld)) > 0) return;      // 화면이 안 보이는 뒤쪽
+  let n = 0;
+  for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
+    g.localToWorld(_tv.set(i * TV.w * 0.3, k * TV.h * 0.3, 0)).project(camera);
+    if (Math.abs(_tv.x) < 1 && Math.abs(_tv.y) < 1 && _tv.z < 1) n++;
+  }
+  if (n >= 3) { tvWaiting = false; startRoomCutscene(); }
 }
 // 이어지는 컷신: TV가 떨어지고, 그 소리에 복도 멀리서 누군가 다가온다.
 // 제자리에서 앞문 쪽을 보다가 사람이 창으로 보이기 직전에 끝나고 목표가 '숨기'로 바뀐다
@@ -991,6 +996,7 @@ function updateAim() {
   camera.getWorldDirection(_fwd);
   for (const it of interactables) {
     if (it.taken || it.enabled === false || (it.kind === 'fuseBox' && it.powered)) continue;
+    if (it.kind === 'lightSwitch' && it.lit && lamps.anyOn) continue;      // 한번 켠 불은 끌 수 없다
     if (it.box) {                      // 문처럼 넓은 것: 시선이 그 상자에 닿는지
       if (!it.inside(player.pos.x, player.pos.z)) continue;
       it.toLocal ||= it.frame.matrixWorld.clone().invert();
