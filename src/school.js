@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rng, paintTexture, woodTexture, fireDoorTexture } from './textures.js';
+import { rng, paintTexture, woodTexture, fireDoorTexture, shutterTexture, SHUTTER_SLATS } from './textures.js';
 import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, MOON as CLASS_MOON } from './classroom.js';
 
 // 학교 맵(maps/school-map.json)의 한 층을 회색 상자로 세운다.
@@ -102,7 +102,7 @@ function materials() {
     door: std(0x6f7375, { roughness: 0.6 }),            // 방화문 틀
     fireDoor: std(0xffffff, { map: fireDoorTexture(), roughness: 0.55 }),
     doorMetal: std(0xa9adae, { roughness: 0.35 }),      // 손잡이, 경첩
-    shutter: std(0x4a4c50, { roughness: 0.5, metalness: 0.3 }),
+    shutter: std(0xffffff, { map: shutterTexture(), roughness: 0.5 }),
     elevator: std(0x96999c, { roughness: 0.4, metalness: 0.4 }),
     breakable: std(0x9b8f84),
     debris: std(0x6e6a66),
@@ -528,8 +528,43 @@ export function buildFloor(scene, map, floorNo) {
       }
     }
   };
+  // 내려와 닫힌 방화셔터: 가로 살을 엮은 강판, 양옆 레일, 천장 밑 셔터함, 바닥에 닿은 막대. 양쪽 면이 같다
+  const shutter = (b) => {
+    const alongX = b.w >= b.d, len = alongX ? b.w : b.d, dep = alongX ? b.d : b.w;
+    colliders.push({ x: b.x + b.w / 2, z: b.z + b.d / 2, hx: b.w / 2, hz: b.d / 2, rot: 0 });
+    const part = (u0, u1, y0, y1, v0, v1, mat) => alongX
+      ? box(b.x + u0, b.x + u1, y0, y1, b.z + v0, b.z + v1, mat)
+      : box(b.x + v0, b.x + v1, y0, y1, b.z + u0, b.z + u1, mat);
+    const RAIL = 0.09, IN = Math.min(0.13, dep * 0.3), top = CH - 0.36, BAR = 0.09;      // 레일 폭, 강판이 물러난 깊이, 셔터함 아랫면, 바닥 막대 높이
+    part(0, len, top, CH, 0.02, dep - 0.02, M.door);                          // 셔터함
+    for (const u of [0, len - RAIL]) part(u, u + RAIL, 0, top, 0, dep, M.door);
+    part(RAIL, len - RAIL, 0, top, IN + 0.03, dep - IN - 0.03, M.door);       // 강판 뒤 (빛이 새지 않게)
+    const W = len - RAIL * 2, H = top - BAR, SEG = 5;
+    for (const s of [-1, 1]) {
+      const v = s < 0 ? IN : dep - IN, out = (a, c) => (s < 0 ? [v - c, v - a] : [v + a, v + c]);
+      // 살 하나하나가 볼록하다. 오래돼서 판이 군데군데 조금 울었다
+      const geo = new THREE.PlaneGeometry(W, H, 14, SHUTTER_SLATS * SEG), p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const row = Math.floor(i / 15), k = (row % SEG) / SEG, x = p.getX(i) / W, y = row / (SHUTTER_SLATS * SEG);
+        const wave = 0.008 * Math.sin(x * 9 + 1.3 * s) * Math.sin(y * 7 + 2) * Math.cos(x * Math.PI);
+        p.setZ(i, (k === 0 ? 0 : 0.016 * Math.sin(Math.PI * k) ** 0.6) + wave);
+      }
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, M.shutter);
+      m.rotation.y = alongX ? (s < 0 ? Math.PI : 0) : (s < 0 ? -Math.PI / 2 : Math.PI / 2);
+      const mid = len / 2;
+      m.position.set(alongX ? b.x + mid : b.x + v, Y + BAR + H / 2, alongX ? b.z + v : b.z + mid);
+      m.receiveShadow = true;
+      scene.add(m);
+      part(RAIL, len - RAIL, 0, BAR, ...out(-0.03, 0.035), M.doorMetal);      // 바닥 막대
+      for (const u of [RAIL, len - RAIL - 0.025]) part(u, u + 0.025, 0, top, ...out(0, 0.05), M.skirting);     // 레일 홈
+      const lip = s < 0 ? [0, 0.02] : [dep - 0.02, dep];                      // 셔터함: 아래 턱과 이음매, 점검구
+      part(0, len, top, top + 0.035, ...lip, M.doorMetal);
+      for (let u = len / 3; u < len - 0.1; u += len / 3) part(u - 0.006, u + 0.006, top + 0.035, CH, ...lip, M.skirting);
+    }
+  };
   for (const b of F.barriers || []) {
-    if (b.type === 'shutter') rectBox(b, M.shutter);
+    if (b.type === 'shutter') shutter(b);
     else {
       fireDoor(b);
       box(b.x, b.x + b.w, opt.doorHeight, CH, b.z, b.z + b.d, M.wall);

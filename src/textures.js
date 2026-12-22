@@ -308,6 +308,66 @@ export function fireDoorTexture() {
   return tex(c, { repeat: false });
 }
 
+// 내려와 닫힌 방화셔터 한 면 (약 4.2 m × 2.35 m). 살의 굴곡은 도형으로 만들고(school.js), 여기서는 틈의 때와 녹, 글씨만 그린다
+export const SHUTTER_SLATS = 27;
+export function shutterTexture() {
+  const w = 1536, h = 860, rand = rng(207), step = h / SHUTTER_SLATS;
+  const [c, ctx] = canvas(w, h);
+  ctx.fillStyle = '#8b8f8e';
+  ctx.fillRect(0, 0, w, h);
+  stains(ctx, w, h, rand, 30, '66,70,70', 300, 0.16);
+  stains(ctx, w, h, rand, 12, '178,180,174', 220, 0.12);
+  // 살마다 조금씩 다른 색
+  for (let i = 0; i < SHUTTER_SLATS; i++) {
+    ctx.fillStyle = rand() < 0.5 ? `rgba(40,44,46,${rand() * 0.13})` : `rgba(210,212,205,${rand() * 0.08})`;
+    ctx.fillRect(0, i * step, w, step);
+  }
+  // 글씨 (살 위에 스텐실로 찍었다)
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(150,34,26,0.88)';
+  ctx.font = `bold 118px ${KO_FONT}`;
+  ctx.fillText('방 화 셔 터', w / 2, h * 0.4);
+  ctx.fillStyle = 'rgba(38,42,44,0.85)';
+  ctx.font = `bold 44px ${KO_FONT}`;
+  ctx.fillText('셔터 밑에 물건을 두지 마시오', w / 2, h * 0.53);
+  speckle(ctx, w, h, rand, 9000, '139,143,142', 0.7, 2.2);              // 글씨가 군데군데 벗겨졌다
+  speckle(ctx, w, h, rand, 5000, '40,42,44', 0.14, 1.6);
+  // 살 사이 틈: 까만 때와, 거기서 흘러내린 녹물
+  for (let i = 1; i < SHUTTER_SLATS; i++) {
+    const y = i * step;
+    ctx.fillStyle = 'rgba(20,21,22,0.8)';
+    ctx.fillRect(0, y - 2, w, 4);
+    ctx.fillStyle = 'rgba(30,30,30,0.22)';
+    ctx.fillRect(0, y - 7, w, 7);
+    for (let k = 0; k < 5; k++) {
+      if (rand() > 0.25 + 0.5 * (i / SHUTTER_SLATS)) continue;           // 아래로 갈수록 많다
+      const x = rand() * w, len = 20 + rand() * 110, g = ctx.createLinearGradient(0, y, 0, y + len);
+      g.addColorStop(0, `rgba(98,54,28,${0.2 + rand() * 0.35})`);
+      g.addColorStop(1, 'rgba(98,54,28,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, 3 + rand() * 9, len);
+    }
+  }
+  // 레일에 쓸리는 양 끝과 바닥 쪽의 녹
+  for (let i = 0; i < 170; i++) {
+    const low = rand() < 0.6, x = low ? rand() * w : rand() < 0.5 ? rand() ** 2 * 70 : w - rand() ** 2 * 70, y = low ? h - 30 - rand() ** 2 * 150 : rand() * h, r = 4 + rand() * 20;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(94,48,24,${0.25 + rand() * 0.4})`);
+    g.addColorStop(1, 'rgba(94,48,24,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // 긁힌 자국
+  for (let i = 0; i < 46; i++) {
+    const x = rand() * w, y = h * (0.35 + rand() * 0.6);
+    ctx.strokeStyle = rand() < 0.5 ? `rgba(208,212,210,${0.2 + rand() * 0.35})` : `rgba(38,40,42,${0.2 + rand() * 0.35})`;
+    ctx.lineWidth = 0.8 + rand() * 1.4;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 170, y + (rand() - 0.3) * 50); ctx.stroke();
+  }
+  return tex(c, { repeat: false });
+}
+
 // ── 칠판과 게시물 ──
 
 function chalkify(ctx, w, h, rand) {
