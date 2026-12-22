@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { placePickup } from './items.js';
+import { buildHideout, TV, CHARGER } from './hideout.js';
 
 // 질감은 인자가 같으면 한 번만 만든다 (학교 맵에 교실을 여러 개 넣어도 캔버스를 다시 그리지 않고,
 // 재질 합치기에서 같은 재질로 묶일 수 있게)
@@ -139,6 +140,17 @@ function backpackGeometry() {
     part(0.05, 0.36, 0.025, 0.08, 0.2, 0.09),
     part(0.08, 0.06, 0.02, 0, 0.46, 0.03),
   ]);
+}
+
+// 문짝: 세로로 긴 창이 실제로 뚫려 있어 복도 불빛이 새어 들어온다 (창 자리는 textures.js doorTexture와 같다)
+function doorLeaf(w, h, d) {
+  const s = new THREE.Shape([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const x0 = -w / 2 + w * 112 / 256, x1 = -w / 2 + w * 144 / 256, y0 = h / 2 - h * 220 / 576, y1 = h / 2 - h * 70 / 576;
+  s.holes.push(new THREE.Path([[x0, y0], [x0, y1], [x1, y1], [x1, y0]].map(([x, y]) => new THREE.Vector2(x, y))));
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
+  const p = g.attributes.position, uv = g.attributes.uv, caps = g.groups[0];     // 묶음 0 = 앞뒤 면, 1 = 옆면
+  for (let i = caps.start; i < caps.start + caps.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
+  return g;
 }
 
 // ── 교실 짓기 ──
@@ -368,7 +380,7 @@ export function buildClassroom(scene, { story = true } = {}) {
     const leaves = [];
     for (const [z0, z1, dx] of [[o0, mid + 0.03, 0.022], [mid - 0.03, o1, -0.022]]) {
       // 앞뒤(+z/-z) 면에 문 질감을 입히고, 상자를 돌려 칸막이 면에 맞춘다
-      const d = new THREE.Mesh(new THREE.BoxGeometry(z1 - z0, doorH, 0.04), [M.wood, M.wood, M.wood, M.wood, M.door, M.door]);
+      const d = new THREE.Mesh(doorLeaf(z1 - z0, doorH, 0.04), [M.door, M.wood]);
       d.rotation.y = Math.PI / 2;
       d.position.set(pc + dx, doorH / 2 + 0.01, (z0 + z1) / 2);
       d.userData.dynamic = true;        // 덜컹거리므로 정적 메시 병합에서 뺀다
@@ -444,10 +456,10 @@ export function buildClassroom(scene, { story = true } = {}) {
 
   // ── 앞벽: TV, 칠판, 게시판, 태극기, 교탁 ──
   const fz = -HZ;
-  slab(-4.35, -2.45, 1.45, 2.55, fz, fz + 0.06, M.screen);                                     // TV
-  slab(-4.4, -3.4, 0, 1.0, fz, fz + 0.45, M.whitePlastic, { collide: true });               // 충전함
-  decal(0.92, 0.85, -3.9, 0.52, fz + 0.452, 'z+', M.grille);
-  slab(-3.0, -2.6, 0.6, 1.05, fz, fz + 0.1, M.whitePlastic);                                   // 벽 박스
+  if (!story) slab(TV.x - TV.w / 2, TV.x + TV.w / 2, TV.y - TV.h / 2, TV.y + TV.h / 2, fz, fz + TV.d, M.screen);   // TV (이야기 교실은 떨어지므로 hideout.js가 만든다)
+  slab(CHARGER.x0, CHARGER.x1, 0, CHARGER.h, fz, fz + CHARGER.depth, M.whitePlastic, { collide: true });   // 충전함 (왼쪽 구석을 비워 둔다: 숨는 자리)
+  decal(0.92, 0.85, (CHARGER.x0 + CHARGER.x1) / 2, 0.52, fz + CHARGER.depth + 0.002, 'z+', M.grille);
+  slab(-2.15, -1.75, 0.6, 1.05, fz, fz + 0.1, M.whitePlastic);                                   // 벽 박스
   const board = (x0, x1, map) => {
     slab(x0, x1, 0.9, 2.05, fz, fz + 0.03, M.alu);
     decal(x1 - x0 - 0.06, 1.09, (x0 + x1) / 2, 1.475, fz + 0.032, 'z+', new THREE.MeshStandardMaterial({ map, roughness: 0.85 }));
@@ -842,7 +854,13 @@ export function buildClassroom(scene, { story = true } = {}) {
   sticker(glassCrackMat, 'x-', HX + 0.045, 1.62, 0.58, 0.95);
   sticker(glassCrackMat, 'x+', HX + 0.055, 1.62, 0.58, 0.95);
   sticker(glassCrackMat, 'x-', HX + 0.045, 2.41, -2.6, 0.5);
-  sticker(glassCrackMat, 'z+', -3.1, 2.05, -HZ + 0.064, 0.8);
+  const tvCrack = sticker(glassCrackMat, 'z+', -3.1, 2.05, -HZ + 0.064, 0.8);
+  if (story) {
+    tvCrack.removeFromParent();       // 떨어지는 TV에 따로 붙인다
+    const hideout = buildHideout(scene, { fz: -HZ, screen: M.screen, crack: glassCrackMat, bracket: M.alu });
+    updaters.push((dt) => hideout.update(dt));
+    interactables.push(hideout.interactable);
+  }
   sticker(glassCrackMat, 'z-', 3.2, 1.6, HZ - 0.056, 0.5);
   // 천장 물 자국
   sticker(stainMat, 'down', -3.0, H - 0.005, 1.5, 1.5);

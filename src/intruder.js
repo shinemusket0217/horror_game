@@ -1,22 +1,27 @@
 import * as THREE from 'three';
 
-// 방 조사 뒤 컷신: 누군가 손전등을 들고 어두운 복도를 걸어온다.
+// 방 조사 뒤 컷신부터: 누군가 손전등을 들고 어두운 복도를 걸어온다.
 // 좌표는 모두 교실 지역 좌표(classroom.js 머리말 참고)이고, place()로 어느 교실 앞에 둘지 정한다.
-//   앞문 쪽 복도 끝(-z)에서 나타나 → 앞문을 지나 → 복도 창 앞에 멈춰 서서 → 교실 안을 비춘다
+//   walk   앞문 쪽 복도 끝(-z)에서 걸어온다 (컷신). 빛과 발소리만, 몸은 아직 안 보인다
+//   linger 앞문 바로 앞에서 아주 조금씩만 다가온다. 플레이어가 숨기 전까지 발소리와 흔들리는 빛이 계속된다
+//   arrive 플레이어가 숨으면 앞문 앞까지 와서 → stand 멈춰 서서 문 창으로 안을 비춘다
 // 앞문 쪽에서 오는 이유: 4층 1-11은 뒷문 쪽 복도가 막다른 벽이다.
 //
 // 빛은 새로 만들지 않고 플레이어 손전등의 SpotLight를 컷신 동안 빌려 쓴다 (그동안 플레이어는 손전등을 끄고 넣는다).
 // 빛을 하나 더 두면 셰이더 종류가 1.5배로 늘어 크롬북에서 시작이 느려진다.
 
 const PATH_X = 6.0;                 // 복도에서 걷는 줄 (칸막이는 4.6)
-const FROM_Z = -9.6, TO_Z = -0.1;  // 걷기 시작하는 곳, 멈추는 곳(앞에서 두 번째 창)
-const SPEED = 0.8;                  // 천천히 (m/s)
-const STEP = 0.62;                  // 한 걸음
-const BRAKE = 0.8;                  // 멈출 때 느려지는 시간
-const PAUSE = 1.1;                  // 멈춰 선 뒤 몸을 돌리기까지
-const TURN = 1.5;                   // 교실 쪽으로 돌아서는 시간
+const FROM_Z = -10.3;               // 걷기 시작하는 곳
+const NEAR_Z = -5.2;                // 컷신이 끝날 때 있는 곳 (창으로 보이기 직전)
+const HOLD_Z = -4.3;                // 숨기 전까지 여기를 넘지 않는다 (앞문 바로 앞)
+const DOOR = { x: 5.3, z: -3.38 };  // 숨은 뒤 멈춰 서는 앞문 앞 (손전등이 문짝 창 바로 앞에 오는 자리)
+const PANE = { x: 4.62, y: 1.56, z: -3.62 };   // 안을 비추는 문짝 창
+const SHOULDER = new THREE.Vector3(-0.22, 1.39, 0);
+const SPEED = 0.8;                  // 걷는 속도 (m/s)
+const STEP = 0.62;                  // 한 걸음 (m)
+const CADENCE = SPEED / STEP;       // 1초에 몇 걸음
+const TURN = 1.3;                   // 문 쪽으로 돌아서는 시간
 const HAND = new THREE.Vector3(-0.2, 1.17, 0.36);   // 손전등 쥔 오른손 (+z를 보고 선 사람 기준)
-const WALK_TIME = (TO_Z - FROM_Z) / SPEED - BRAKE / 2;
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
@@ -25,8 +30,10 @@ const beamVS = /* glsl */`
   varying float vAlong;
   varying vec3 vN;
   varying vec3 vV;
+  varying vec3 vW;
   void main() {
     vAlong = uv.y;
+    vW = (modelMatrix * vec4(position, 1.0)).xyz;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vN = normalMatrix * normal;
     vV = -mv.xyz;
@@ -38,7 +45,10 @@ const beamFS = /* glsl */`
   varying float vAlong;   // 1 = 렌즈, 0 = 빛줄기 끝
   varying vec3 vN;
   varying vec3 vV;
+  varying vec3 vW;
+  uniform vec4 uWall;     // 칸막이 면: 교실 안쪽으로 넘어간 빛줄기는 그리지 않는다
   void main() {
+    if (dot(uWall.xyz, vW) < uWall.w) discard;
     float edge = abs(dot(normalize(vN), normalize(vV)));   // 가장자리로 갈수록 흐리게
     gl_FragColor = vec4(vec3(1.0, 0.95, 0.85) * uGain * vAlong * vAlong * edge * edge, 1.0);
   }
@@ -108,7 +118,7 @@ export class Intruder {
     this.armL = joint(torso, 0.225, 0.49, 0);
     mesh(limb(0.05, 0.33), this.armL, 0, 0, 0);
     mesh(limb(0.042, 0.34), this.armL, 0, -0.29, 0.01).rotation.x = -0.18;
-    const armR = joint(torso, -0.22, 0.49, 0);
+    const armR = this.armR = joint(torso, -0.22, 0.49, 0);
     const bar = (a, b, r) => {
       const d = b.clone().sub(a);
       const m = mesh(new THREE.CapsuleGeometry(r, d.length(), 4, 10), armR, 0, 0, 0);
@@ -126,7 +136,7 @@ export class Intruder {
     this.light = light;
     const L = 5;
     this.beamMat = new THREE.ShaderMaterial({
-      uniforms: { uGain: { value: 0 } }, vertexShader: beamVS, fragmentShader: beamFS,
+      uniforms: { uGain: { value: 0 }, uWall: { value: new THREE.Vector4(1, 0, 0, -1e9) } }, vertexShader: beamVS, fragmentShader: beamFS,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     });
     this.beamMat.userData.unique = true;  // 재질 합치기에서 뺀다
@@ -146,6 +156,7 @@ export class Intruder {
     root.add(this.haze);
 
     this._dir = new THREE.Vector3(); this._to = new THREE.Vector3(); this._cam = new THREE.Vector3(); this._q = new THREE.Quaternion();
+    this.z = FROM_Z; this.x = PATH_X; this.phase = 0; this.moving = 1; this.turn = 0; this.mode = 'walk';
     this._pose(0);
   }
 
@@ -156,13 +167,20 @@ export class Intruder {
     frame.updateWorldMatrix(true, false);
     frame.matrixWorld.decompose(this.root.position, this.root.quaternion, this.root.scale);
     this.root.updateMatrixWorld(true);
+    const n = _X.clone().transformDirection(this.root.matrixWorld), p = this.root.localToWorld(new THREE.Vector3(4.6, 0, 0));
+    this.beamMat.uniforms.uWall.value.set(n.x, n.y, n.z, n.dot(p));
   }
 
-  start(frame) {
+  // delay초 뒤에 복도 끝에서 나타난다
+  start(frame, delay = 0) {
     this.place(frame);
-    this.t = 0;
-    this.stepCount = 0;
+    this.t = -delay;
+    this.mode = 'walk';
+    this.z = FROM_Z; this.x = PATH_X;
+    this.phase = 0; this.stepCount = 0; this.moving = 1; this.turn = 0; this.reveal = 0;
     this.active = true;
+    // 빛이 장면에서 빠졌다 들어오면 셰이더를 전부 다시 만드느라 끊긴다 → root는 늘 보이게 두고 부품만 숨긴다
+    this.body.visible = this.haze.visible = this.glow.visible = this.beam.visible = false;
     this._pose(0);
     this.setVisible(true);
     // 빛 빌리기 (돌려줄 때를 위해 원래 자리를 적어 둔다)
@@ -184,27 +202,45 @@ export class Intruder {
     this.lent = null;
   }
 
-  // t초에 걸어온 거리
-  static walked(t) {
-    if (t < WALK_TIME) return SPEED * t;
-    const b = Math.min(t - WALK_TIME, BRAKE);
-    return SPEED * (WALK_TIME + b - b * b / (2 * BRAKE));
+  // 컷신이 끝난 뒤: 앞문 바로 앞에서 계속 다가오는 것처럼
+  linger() {
+    this.mode = 'linger';
+    this.t = Math.max(this.t, 1);
+    this.z = Math.max(this.z, NEAR_Z);
+    this.body.visible = this.haze.visible = true;
+  }
+
+  // 플레이어가 숨은 뒤: 앞문 앞까지 와서 멈춘다
+  arrive() { if (this.mode === 'linger') this.mode = 'arrive'; }
+
+  _step(dt) {
+    if (this.mode === 'walk') {
+      this.z = Math.min(NEAR_Z, this.z + SPEED * dt);
+      this.phase += Math.PI * CADENCE * dt;
+    } else if (this.mode === 'linger') {
+      this.z += (HOLD_Z - this.z) * (1 - Math.exp(-dt / 18));     // 걸음은 그대로인데 아주 조금씩만 가까워진다
+      this.phase += Math.PI * CADENCE * dt;
+    } else if (this.mode === 'arrive') {
+      this.z = Math.min(DOOR.z, this.z + SPEED * dt);
+      this.x += (DOOR.x - this.x) * (1 - Math.exp(-dt * 2));
+      this.phase += Math.PI * CADENCE * dt;
+      if (this.z === DOOR.z) this.mode = 'stand';
+    } else {
+      this.moving = Math.max(0, this.moving - dt / 0.4);
+      this.turn = Math.min(1, this.turn + dt / TURN);
+    }
   }
 
   _pose(t) {
-    const d = Intruder.walked(t);
-    const moving = 1 - ease((t - WALK_TIME) / BRAKE);
-    const turn = ease((t - WALK_TIME - BRAKE - PAUSE) / TURN);
-    const look = ease((t - WALK_TIME - BRAKE - PAUSE + 0.5) / (TURN * 0.8));   // 고개가 몸보다 먼저 돌아간다
-    const phase = Math.PI * d / STEP;
+    const { phase, moving } = this;
+    const turn = ease(this.turn), look = ease(this.turn * 1.6);   // 고개가 몸보다 먼저 돌아간다
     const sw = Math.sin(phase) * moving;
-    const breath = Math.sin(t * 1.7) * 0.004;
     const y = (Math.abs(Math.cos(phase)) - 1) * 0.028 * moving;
 
-    this.body.position.set(PATH_X + Math.sin(phase) * 0.018 * moving, y, FROM_Z + d);
-    this.body.rotation.y = -Math.PI / 2 * 0.92 * turn;      // 교실(-x) 쪽으로
-    this.torso.rotation.set(0.07, -sw * 0.07, Math.sin(phase) * 0.02 * moving);
-    this.torso.position.y = 0.9 + breath;
+    this.body.position.set(this.x + sw * 0.018, y, this.z);
+    this.body.rotation.y = -Math.PI / 2 * turn;             // 교실(-x) 쪽으로
+    this.torso.rotation.set(0.07, -sw * 0.07, sw * 0.02);
+    this.torso.position.y = 0.9 + Math.sin(t * 1.7) * 0.004;
     this.head.rotation.set(0.1 - 0.05 * turn, -Math.PI / 2 * 0.75 * (look - turn), 0.05 * turn);   // 돌아선 뒤 고개를 살짝 기울인다
     for (const l of this.legs) {
       l.hip.rotation.x = -l.s * sw * 0.4;
@@ -212,14 +248,16 @@ export class Intruder {
     }
     this.armL.rotation.x = sw * 0.35;
 
-    // 빛 방향: 걸을 때는 앞쪽 바닥을 이리저리 훑고, 멈춘 뒤에는 교실 안(카메라 쪽)을 비춘다
-    const yaw = 0.3 * Math.sin(t * 0.9 + 0.6) + 0.13 * Math.sin(t * 2.1) + 0.03 * sw;   // + = 교실 쪽
-    const pitch = -0.13 + 0.07 * Math.sin(t * 1.3) + 0.025 * Math.cos(phase * 2) * moving;
+    // 빛 방향: 걸을 때는 걸음에 맞춰 위아래로 흔들리며 앞과 교실 쪽을 훑고, 멈춘 뒤에는 앞문 창을 비춘다
+    const near = this.mode === 'walk' ? 0 : 0.22;
+    const yaw = near + 0.2 * Math.sin(t * 0.7 + 0.6) + 0.06 * Math.sin(t * 2.1) + 0.03 * sw;   // + = 교실 쪽
+    const pitch = -0.05 + 0.15 * Math.sin(phase) + 0.05 * Math.sin(t * 1.3);
     const dir = this._dir.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    this.torch.position.copy(HAND).applyAxisAngle(_Y, this.body.rotation.y).add(this.body.position);
+    // 멈춰 서면 손전등을 문짝 창 높이로 들어 올린다 (어깨를 축으로)
+    this.armR.rotation.x = -0.62 * turn;
+    this.torch.position.copy(HAND).sub(SHOULDER).applyAxisAngle(_X, -0.62 * turn).add(SHOULDER).applyAxisAngle(_Y, this.body.rotation.y).add(this.body.position);
     if (turn > 0) {
-      this._to.copy(this._cam).sub(this.torch.position).normalize();
-      this._to.x += Math.sin(t * 1.1) * 0.03; this._to.y += -0.03 + Math.sin(t * 1.7) * 0.015;
+      this._to.set(PANE.x, PANE.y - 0.03 + 0.05 * Math.sin(t * 0.9), PANE.z + 0.045 * Math.sin(t * 0.55)).sub(this.torch.position).normalize();
       dir.lerp(this._to, turn);
     }
     dir.normalize();
@@ -231,6 +269,9 @@ export class Intruder {
   update(dt, camera, exposure) {
     if (!this.active) return;
     this.t += dt;
+    if (this.t < 0) return;
+    this.glow.visible = this.beam.visible = true;
+    this._step(dt);
     this.root.worldToLocal(this._cam.copy(camera.position));
     const { turn, dir } = this._pose(this.t);
     const gain = 1 / Math.max(exposure, 0.2);
@@ -243,17 +284,18 @@ export class Intruder {
     this.glow.scale.setScalar(0.5 + 0.8 * facing + 2 * flare);
     this.glow.material.color.setScalar((0.5 + 3.5 * flare) * gain * on);
     // 눈부심 판이 사람 몸에 가려 잘리지 않게 카메라 쪽으로 조금 당겨 그린다 (칸막이 창살보다는 뒤)
-    this.glow.position.set(0, 0, 0.1).addScaledVector(this._to.clone().applyQuaternion(this._q.copy(this.torch.quaternion).invert()), 0.5);
+    this.glow.position.set(0, 0, 0.1).addScaledVector(this._to.clone().applyQuaternion(this._q.copy(this.torch.quaternion).invert()), 0.5 - 0.4 * turn);
     // 뿌연 공기는 몸을 사이에 두고 카메라 반대편에
     this._to.copy(this.body.position).setY(1.45);
     this._to.addScaledVector(this._dir.copy(this._to).sub(this._cam).setY(0).normalize(), 0.7);
     this.haze.position.copy(this._to);
-    this.haze.material.color.setRGB(1, 0.93, 0.8).multiplyScalar(0.05 * gain * on);
+    if (this.body.visible) this.reveal = Math.min(1, this.reveal + dt / 3);   // 윤곽은 서서히 드러난다
+    this.haze.material.color.setRGB(1, 0.93, 0.8).multiplyScalar(0.05 * gain * on * this.reveal);
     // 빛줄기가 카메라 쪽을 향하면 원뿔 안에 들어가 어색하므로 지운다
     this.beamMat.uniforms.uGain.value = 0.16 * gain * on * (1 - ease((facing - 0.7) / 0.25)) * (1 - turn);
     // 발소리: 발이 바닥에 닿을 때마다 (걸음 위상 π = 한 걸음)
-    const n = Math.floor(Intruder.walked(this.t) / STEP + 0.5);
+    const n = Math.floor(this.phase / Math.PI + 0.5);
     if (n !== this.stepCount) { this.stepCount = n; this.onStep(this.body.getWorldPosition(this._to)); }
   }
 }
-const _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
+const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);

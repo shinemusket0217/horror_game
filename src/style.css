@@ -155,6 +155,9 @@ html, body {
 #eyes .lid { position: absolute; left: 0; right: 0; height: 62vh; }
 #eyes .lid.top { top: 0; background: linear-gradient(to bottom, #000 0, #000 calc(100% - 12vh), rgba(0, 0, 0, 0) 100%); }
 #eyes .lid.bottom { bottom: 0; background: linear-gradient(to top, #000 0, #000 calc(100% - 12vh), rgba(0, 0, 0, 0) 100%); }
+/* 숨을 때 잠깐 까매지는 막 */
+#fade { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 3; }
+#fade.show { opacity: 1; }
 #skip {
   position: fixed; right: 18px; bottom: 16px;
   color: #777; font-size: 12px;
@@ -245,3 +248,7 @@ body.cinema #objective, body.cinema #quickbar, body.cinema #prompt { opacity: 0 
   0% { background: rgba(222, 186, 110, 0.55); }
   100% { background: rgba(0, 0, 0, 0.42); }
 }
+
+/* 숨어 있는 동안: 틈새를 가리지 않게 안내는 아래로, 퀵바는 감춘다 */
+body.hiding #prompt { top: auto; bottom: 8%; }
+body.hiding #quickbar { opacity: 0; }

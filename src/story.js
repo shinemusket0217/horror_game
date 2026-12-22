@@ -112,56 +112,79 @@ export class Letterbox {
   }
 }
 
-// ── 방 조사 뒤 컷신의 카메라: 시선을 한 점(앞문)에 고정한 채, 복도 창이 다 보이는 자리까지 뒷걸음질친다 ──
-// 복도에서 다가오는 사람은 intruder.js. (사람이 멈춘 뒤의 내용은 아직 없음 — Enter로 끝내고 조작을 돌려받는다)
+const pathLength = (path) => path.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - path[i].x, p.z - path[i].z), 0);
+// 꺾은선 길을 d미터 갔을 때의 자리
+function along(path, d) {
+  let { x, z } = path[0];
+  for (let i = 0; i + 1 < path.length && d > 0; i++) {
+    const a = path[i], b = path[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z), k = Math.min(1, d / len);
+    x = lerp(a.x, b.x, k);
+    z = lerp(a.z, b.z, k);
+    d -= len;
+  }
+  return { x, z };
+}
+
+// ── 방 조사 뒤 컷신의 카메라 ──
+// 나사 빠지는 소리에 돌아보며 TV가 잘 보이는 자리로 나왔다가(교탁에 가려 있을 때만), TV가 떨어지고 → 멀리서 발소리가 나자 앞문 쪽을 보며 → 천천히 뒷걸음질치고
+// → 다가오는 사람이 창으로 보이기 직전에 끝난다. (복도의 사람은 intruder.js, TV는 hideout.js)
 export class RoomCutscene {
-  static TURN = 1.8;       // 시선을 돌리는 데 걸리는 시간 (초)
-  static BACK_AT = 1.0;    // 뒷걸음질을 시작하는 때
-  static BACK_SPEED = 1.7; // 뒷걸음 평균 속도 (m/s)
-  static STRIDE = 0.55;    // 뒷걸음 보폭
+  static LOOK_TV = [0.15, 1.1];     // TV 쪽으로 고개를 돌리는 구간 (초)
+  static LOOK_DOOR = [3.9, 5.5];    // 앞문 쪽으로 돌리는 구간
+  static STEPS_AT = 5.9;            // 복도에서 발소리와 불빛이 시작되는 때
+  static BACK_AT = 5.2;             // 뒷걸음질을 시작하는 때
+  static END = 12.3;
+  static STRIDE = 0.36;             // 뒷걸음 보폭 (m)
   constructor({ onStep, onDone } = {}) { this.active = false; this.onStep = onStep; this.onDone = onDone; }
 
-  // path: 걸어갈 길 [{x, z}, …] (첫 점 = 지금 자리), target: 바라볼 곳
-  start(yaw, pitch, target, path) {
+  // path: 물러날 길 [{x, z}, …] (첫 점 = 지금 자리), speed: 뒷걸음 속도 (m/s)
+  // lead: 그 전에 TV가 보이는 자리로 나오는 길 (없으면 null). tv, door: 바라볼 곳
+  start({ yaw, pitch, tv, door, lead, path, speed }) {
     this.from = { yaw, pitch };
-    this.dYaw = null;
-    this.target = target;
+    this.seen = {};
+    this.tv = tv; this.door = door;
     this.path = path;
-    this.lens = path.slice(1).map((p, i) => Math.hypot(p.x - path[i].x, p.z - path[i].z));
-    this.length = this.lens.reduce((a, b) => a + b, 0);
+    this.speed = speed;
+    this.length = pathLength(path);
+    this.lead = lead;
+    this.leadLength = lead ? pathLength(lead) : 0;
     this.steps = 0;
     this.t = 0;
     this.active = true;
   }
 
-  // 반환: 이번 프레임의 { x, z, yaw, pitch, bob, zoom(0..1) }
-  update(dt, eyeY) {
-    this.t += dt;
-    let d = this.length * span(this.t, RoomCutscene.BACK_AT, RoomCutscene.BACK_AT + this.length / RoomCutscene.BACK_SPEED + 0.3);
-    const n = Math.floor(d / RoomCutscene.STRIDE);
-    if (n !== this.steps) { this.steps = n; this.onStep?.(); }
-    const bob = this.length ? -Math.abs(Math.sin(d / RoomCutscene.STRIDE * Math.PI)) * 0.02 : 0;
-    let { x, z } = this.path[0];
-    for (let i = 0; i < this.lens.length && d > 0; i++) {
-      const k = Math.min(1, d / this.lens[i]);
-      x = lerp(this.path[i].x, this.path[i + 1].x, k);
-      z = lerp(this.path[i].z, this.path[i + 1].z, k);
-      d -= this.lens[i];
-    }
-    const dx = this.target.x - x, dy = this.target.y - eyeY, dz = this.target.z - z;
-    // 짧은 쪽으로 돈다. 걸으면서 방향이 바뀌므로 지난 프레임과 이어지는 쪽 각도를 고른다
-    const raw = Math.atan2(-dx, -dz) - this.from.yaw, ref = this.dYaw ?? 0;
-    this.dYaw = ref + Math.atan2(Math.sin(raw - ref), Math.cos(raw - ref));
-    const k = span(this.t, 0, RoomCutscene.TURN);
-    return {
-      x, z, bob,
-      yaw: this.from.yaw + this.dYaw * k,
-      pitch: lerp(this.from.pitch, Math.atan2(dy, Math.hypot(dx, dz)), k),
-      zoom: span(this.t, 1, 7),
-    };
+  // 지금 자리에서 p를 보는 각도. 짧은 쪽으로 돌도록 지난 프레임(없으면 ref)과 이어지는 값을 고른다
+  _aim(key, p, x, eyeY, z, ref) {
+    const dx = p.x - x, dz = p.z - z, raw = Math.atan2(-dx, -dz), last = this.seen[key] ?? ref;
+    const yaw = this.seen[key] = last + Math.atan2(Math.sin(raw - last), Math.cos(raw - last));
+    return { yaw, pitch: Math.atan2(p.y - eyeY, Math.hypot(dx, dz)) };
   }
 
-  finish() { this.active = false; this.onDone?.(); }
+  // 반환: 이번 프레임의 { x, z, yaw, pitch, bob, zoomTv(0..1), zoom(0..1) }. 다 끝나면 finish()
+  update(dt, eyeY) {
+    this.t += dt;
+    const C = RoomCutscene, s = Math.max(0, this.t - C.BACK_AT);
+    const d = Math.min(this.length, this.speed * (s < 0.6 ? s * s / 1.2 : s - 0.3));   // 0.6초에 걸쳐 제 속도로
+    const n = Math.floor(d / C.STRIDE);
+    if (n !== this.steps) { this.steps = n; this.onStep?.(); }
+    const bob = -Math.abs(Math.sin(d / C.STRIDE * Math.PI)) * 0.012;
+    const { x, z } = this.lead && s === 0
+      ? along(this.lead, this.leadLength * span(this.t, 0.2, 0.5 + this.leadLength / 1.9))
+      : along(this.path, d);
+    const tv = this._aim('tv', this.tv, x, eyeY, z, this.from.yaw);
+    const door = this._aim('door', this.door, x, eyeY, z, tv.yaw);
+    const a = span(this.t, ...C.LOOK_TV), b = span(this.t, ...C.LOOK_DOOR);
+    const pose = {
+      x, z, bob,
+      yaw: lerp(lerp(this.from.yaw, tv.yaw, a), door.yaw, b),
+      pitch: lerp(lerp(this.from.pitch, tv.pitch, a), door.pitch, b),
+      zoomTv: a * (1 - b), zoom: b,
+    };
+    if (this.t >= C.END) this.finish();
+    return pose;
+  }
+
+  finish() { if (this.active) { this.active = false; this.onDone?.(); } }
 }
 
 // ── 목표: 화면 가운데에 크게 떴다가 왼쪽 위 구석으로 줄어들며 옮겨 가 반투명하게 남는다 ──

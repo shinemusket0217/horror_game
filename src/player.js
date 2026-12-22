@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // 1인칭 이동: WASD, Shift 달리기, 마우스 시점(포인터 잠금).
 // 눈높이와 몸 폭은 조절 패널에서 바꾼다 (eye, radius).
-const WALK = 1.9;   // m/s
+export const WALK = 1.9;   // m/s
 const RUN = 3.45;   // 처음 4.3에서 20% 늦춤
 const CROUCH = 1.0;     // 앉아서 걷기 (m/s)
 const CROUCH_DROP = 0.42; // 앉으면 눈높이가 이만큼(비율) 낮아진다
