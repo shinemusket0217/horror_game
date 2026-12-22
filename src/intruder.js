@@ -93,6 +93,8 @@ const HUNT = {
 };
 // 나갔다가 되돌아올 때 (lured): 발소리가 뚝 끊기고 불빛도 꺼진 채 stare초 동안 조용하다가, 문을 열어젖히며 뛰어든다
 HUNT.lured = { stare: 2, speed: 5.2, accel: 6, stride: 1.7, lean: 0.66, turn: 9, still: true, door: 0 };
+// 멀어지는 중에 플레이어가 앞문을 열었다 (opened): 돌아서자마자 뛰어온다
+HUNT.opened = { stare: 0.25, speed: 5.2, accel: 7, stride: 1.7, lean: 0.66, turn: 12, door: 1 };
 const ENTER = [{ x: 5.75, z: GATE }, { x: 3.7, z: GATE }];      // 문 앞 → 문 안. 닫힌 문은 길 찾기에서 막힌 벽이라 따로 정한다
 const SLAM = 0.2;                         // 문이 다 열리는 시간
 // ── 걸음 ── c: 발이 닿을 때부터 그 발이 다시 닿을 때까지 (0~1). plant까지 바닥을 딛고 버티다가 앞으로 내딛는다. 달릴 때는 쓰지 않는다
@@ -352,7 +354,18 @@ export class Intruder {
     if (['bend', 'crouch', 'bow', 'grip', 'reach'].some((k) => track(VISIT[k], v) > 0.02) || (v < 15.31 && this.x > 3.05)) return;
     this.mode = 'hunt';
     this.h = { ...HUNT[this.pending], t: 0, v: 0, yaw: track(VISIT.yaw, v), aim: new THREE.Vector3(...track(VISIT.aim, v, [])), path: null, goal: null, there: 0 };
-    if (this.h.still) { this.h.enter = ENTER.slice(); this.power = 0; this.onEvent('hush'); }
+    if ('door' in this.h) this.h.enter = ENTER.slice();
+    if (this.h.still) { this.power = 0; this.onEvent('hush'); }
+  }
+
+  // 나간 뒤 앞문이 닫혀 있고, 아직 가까이에 있는지 (플레이어가 문을 열면 들킨다)
+  get outside() {
+    return this.active && (this.mode === 'visit' ? this.v >= LURE[0] : this.mode === 'hunt' && !!this.h.enter && !this.h.door);
+  }
+  // 플레이어가 앞문을 열었다. 이미 숨죽이고 있거나 뛰어오던 중이면 기다리지 않고 온다
+  doorOpened() {
+    const { h } = this;
+    if (this.mode === 'hunt') { h.still = false; h.stare = 0; h.door = 1; this.power = 1; } else this.notice('opened');
   }
 
   // 지금 (x, y, z)가 눈에 띄는지: 손전등이 비추는 쪽에 있거나 바로 곁에 있을 때. 가려졌는지는 main.js가 본다
@@ -384,8 +397,9 @@ export class Intruder {
       this.onDoor(h.door);
     }
     let to = prey, want = 0;
+    if (h.enter && h.door === 1 && prey.x > 4.75) h.enter = null;       // 복도로 나와 있으면 곧장
     while (h.enter?.length && Math.hypot(h.enter[0].x - this.x, h.enter[0].z - this.z) < 0.12) h.enter.shift();
-    if (h.enter?.length && !(this.x < 5.2 && Math.hypot(prey.x - this.x, prey.z - this.z) < REACH_RUN)) {
+    if (h.t > h.stare && h.enter?.length && !(this.x < 5.2 && Math.hypot(prey.x - this.x, prey.z - this.z) < REACH_RUN)) {
       to = h.enter[0];
       want = h.speed;
     } else if (h.t > h.stare) {

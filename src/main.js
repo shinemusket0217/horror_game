@@ -174,7 +174,7 @@ const intruder = new Intruder(scene, flash, {
   onStep(p, run) {
     distantStep(p.setY(room.groundY + 0.1), run);
   },
-  onDoor(k) { frontDoor.slide(k); },
+  onDoor(k) { frontDoor.slide(k); frontDoor.enabled = k === 0; },      // 열려 있는 동안은 '문 열기'가 뜨지 않는다
   findPath(from, to) {                     // 교실 지역 좌표 ↔ 세계 좌표
     const { frame } = frontDoor, world = (p) => frame.localToWorld(new THREE.Vector3(p.x, 0, p.z));
     return player.findPath(world(from), world(to), 0.24)?.map((p) => frame.worldToLocal(new THREE.Vector3(p.x, 0, p.z)));
@@ -946,6 +946,11 @@ const SCENES = {
     placeAt(-2.2, -2.4, 4.5, 1.3, -3.4); intruder.skipTo(LURE_LATE);
     lureWait = 3.7;                                      // 발소리가 몇 번 들린 뒤에 걸리게
   },
+  opened() {
+    sceneHide(); setHidden(false);
+    if (lamps.anyOn) lamps.toggleSequence();
+    placeAt(3.6, -3.6, 4.5, 1.3, -3.6); intruder.skipTo(LURE_LATE);      // E로 문을 연다
+  },
   grab() { sceneIn(); placeAt(-1.6, -2.75, 3, 1.4, -2.75); updateDetection(0); intruder.charge('spotted', 2.8, -2.75); },
   grabHidden() { sceneHide(); sceneLight(); updateDetection(0); intruder.charge('light', hide.it.front.x + 0.9, hide.it.front.z); },
 };
@@ -1031,6 +1036,12 @@ function interact() {
     return;
   }
   if (aimed.kind === 'door' && aimed.unlocked) { aimed.open(1.4); doorSlideSound(1.4, doorSpot(aimed)); return; }
+  if (aimed === frontDoor && intruder.outside) {      // 잠그지 않고 나갔다. 하지만 아직 바로 밖에 있다
+    aimed.open(0.6);
+    doorSlideSound(0.6, doorSpot(aimed));
+    intruder.doorOpened();
+    return;
+  }
   if (aimed.kind === 'door') {          // 잠긴 문: 덜컹거리기만 한다
     aimed.rattle();
     doorRattleSound(doorSpot(aimed));
