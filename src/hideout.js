@@ -10,7 +10,7 @@ export const CHARGER = { x0: -3.3, x1: -2.3, h: 1.0, depth: 0.45 };   // 충전�
 
 const TILT = 0.38;              // 다 떨어진 뒤 기댄 각도 (바닥에서 세운 상태 기준)
 const SKEW = 0.07;              // 오른쪽 끝이 앞으로 나온 각도
-const LEFT = -4.0;              // 떨어진 TV의 왼쪽 끝 (창가 벽과의 사이로 고개를 내민다)
+const LEFT = -4.0;              // 떨어진 TV의 왼쪽 끝
 const TIP_END = Math.PI - TILT; // 화면 쪽으로 넘어간 각도: 0 = 걸려 있을 때, 바닥에 닿으면 TIP_END
 const G = 9.8;
 const CREAK_EVERY = 3.4;        // 바라보기 전까지 삐걱거리는 간격 (초)
@@ -143,8 +143,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
     position: rest.clone(),
     box: new THREE.Box3(new THREE.Vector3(-4.5, 0, fz), new THREE.Vector3(CHARGER.x1, 1.15, fz + 1.0)),
     frame: scene,
-    duck: new THREE.Vector3(-4.14, 0.66, fz + 0.36),       // TV 뒤에 웅크린 눈 자리
-    eye: new THREE.Vector3(-4.16, 0.86, fz + 0.8),         // 오른쪽으로 고개를 내민 눈 자리 (TV 왼쪽 끝 바로 옆)
+    eye: new THREE.Vector3(-3.7, 0.64, fz + 0.48),         // 웅크린 눈 자리: 충전함과 TV 사이 틈 바로 뒤 (TV에 더 붙으면 화면이 TV를 뚫는다)
     look: new THREE.Vector3(4.55, 1.4, -3.2),              // 바라보는 앞문
     exit: new THREE.Vector3(-3.1, 0, fz + 1.35),           // 나와서 서는 자리
     inside: (x, z) => Math.abs(x) < 4.5 && Math.abs(z) < 4.5,

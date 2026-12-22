@@ -126,14 +126,14 @@ function along(path, d) {
 }
 
 // ── 방 조사 뒤 컷신의 카메라 ──
-// 바라보던 TV가 떨어지는 것을 눈으로 좇다가 → 멀리서 발소리가 나자 앞문 쪽을 보며 → 천천히 뒷걸음질치고
+// 바라보던 TV가 떨어지고(1초쯤에 쾅) → 5초쯤 조용한 채로 TV를 보다가 → 멀리서 발소리가 나자 앞문 쪽을 보며 → 천천히 뒷걸음질치고
 // → 다가오는 사람이 창으로 보이기 직전에 끝난다. (복도의 사람은 intruder.js, TV는 hideout.js)
 export class RoomCutscene {
   static LOOK_TV = [0, 0.45];       // 떨어지는 TV를 화면 가운데로 잡는 구간 (초)
-  static LOOK_DOOR = [2.7, 4.2];    // 앞문 쪽으로 돌리는 구간
-  static STEPS_AT = 4.6;            // 복도에서 발소리와 불빛이 시작되는 때
-  static BACK_AT = 4.0;             // 뒷걸음질을 시작하는 때
-  static END = 11.0;
+  static LOOK_DOOR = [6.8, 8.2];    // 앞문 쪽으로 돌리는 구간
+  static STEPS_AT = 6.0;            // 복도에서 발소리와 불빛이 시작되는 때
+  static BACK_AT = 8.0;             // 뒷걸음질을 시작하는 때
+  static END = 12.4;
   static STRIDE = 0.36;             // 뒷걸음 보폭 (m)
   constructor({ onStep, onDone } = {}) { this.active = false; this.onStep = onStep; this.onDone = onDone; }
 
@@ -177,7 +177,7 @@ export class RoomCutscene {
     const pose = {
       x, z, bob,
       yaw: lerp(lerp(this.from.yaw, tv.yaw, a), door.yaw, b),
-      pitch: lerp(lerp(this.from.pitch, tv.pitch, a), door.pitch, b),
+      pitch: lerp(lerp(this.from.pitch, tv.pitch, a), door.pitch, b) + Math.sin(this.t * 1.6) * 0.004 * a,   // 가만히 볼 때도 숨 쉬는 만큼 흔들린다
       zoomTv: span(this.t, 0, 1.3) * (1 - b), zoom: b,
     };
     if (this.t >= C.END) this.finish();
