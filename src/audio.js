@@ -57,8 +57,8 @@ const FALL = 1.4;                          // 클수록 거리에 따라 빨리 
 let ear = null, isBlocked = () => false;
 const spots = new Set();
 export function setEar(camera, blocked) { ear = camera; isBlocked = blocked; }
-// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기, fall = 이 소리만 다르게 줄어들 때
-function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL }) {
+// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기, fall = 이 소리만 다르게 줄어들 때, boom = 바닥과 벽이 낮게 울린다
+function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL, boom = false }) {
   const input = a.createGain();
   if (!ear || !pos) { input.connect(stepBus(a)); return input; }
   const air = a.createBiquadFilter(), pan = a.createStereoPanner(), dry = a.createGain(), send = a.createGain();
@@ -67,6 +67,7 @@ function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL }) {
   pan.connect(dry).connect(speaker(a));
   stepBus(a);
   pan.connect(send).connect(echo);
+  if (boom) send.connect(rumble(a));
   const s = { a, pos: pos.clone(), ref, max, wall, fall, air, pan, dry, send };
   hear(s, true);
   spots.add(s);
@@ -191,6 +192,29 @@ function stepBus(a) {
   return bus;
 }
 
+// 낮은 울림: 무거운 것이 내리찍을 때 바닥과 벽이 '우웅' 우는 잔향 (높은 소리는 빼고 1.9초)
+let low = null;
+function rumble(a) {
+  if (low) return low;
+  const n = Math.floor(a.sampleRate * 1.9), ir = a.createBuffer(2, n, a.sampleRate), k = 1 - Math.exp(-2 * Math.PI * 420 / a.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    let y = 0, z = 0, sum = 0;
+    for (let i = 0; i < n; i++) {
+      y += k * ((Math.random() * 2 - 1) * (1 - i / n) ** 2.6 - y); z += k * (y - z);
+      d[i] = z; sum += z * z;
+    }
+    for (let i = 0; i < n; i++) d[i] /= Math.sqrt(sum);
+  }
+  low = a.createConvolver();
+  low.normalize = false;
+  low.buffer = ir;
+  const g = a.createGain();
+  g.gain.value = 0.17;
+  low.connect(g).connect(speaker(a));
+  return low;
+}
+
 function burst(a, at, dest, { dur, type, freq, q = 1, gain, attack = 0.002 }) {
   const src = noise(a);
   const f = a.createBiquadFilter();
@@ -248,8 +272,9 @@ export function footstep({ run = false, crunch = false } = {}) {
 }
 
 // 그 사람의 발소리: 복도에 있으면 벽 너머라 둔하고, 가까워질수록 크고 또렷하다
-// run: 쫓아 뛰어올 때. 바닥을 내리찍어 훨씬 크고, 다른 소리보다 가파르게 커진다
-const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8 };
+// run: 쫓아 뛰어올 때. '쿵쿵' 바닥이 울리는 녹음. 훨씬 크고, 다른 소리보다 가파르게 커진다
+const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8, boom: true };
+let stomps = 0;
 export function distantStep(pos, run = false) {
   if (stepVolume <= 0) return;
   const a = ac();
@@ -258,20 +283,7 @@ export function distantStep(pos, run = false) {
   out.gain.value = stepVolume * 2.6 * (0.85 + Math.random() * 0.3);
   out.connect(place(a, pos, { ...(run ? RUN : { ref: 3.5, max: 1.8, wall: 0.7 }), life: 0.4 }));
   const t = a.currentTime + 0.005, r = Math.random;
-  if (run) {                               // 발 전체로 '쾅'
-    const o = a.createOscillator(), g = a.createGain();
-    o.frequency.setValueAtTime(135 + r() * 20, t);
-    o.frequency.exponentialRampToValueAtTime(52, t + 0.12);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.5, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-    o.connect(g).connect(out);
-    o.start(t); o.stop(t + 0.22);
-    burst(a, t, out, { dur: 0.13, type: 'lowpass', freq: 520 + r() * 120, gain: 1.3 });
-    burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 1100 + r() * 300, q: 1, gain: 0.6 });
-    burst(a, t + 0.05 + r() * 0.02, out, { dur: 0.05, type: 'bandpass', freq: 700 + r() * 200, q: 0.9, gain: 0.35 });
-    return;
-  }
+  if (run && sample(a, t, out, `stomp${1 + stomps++ % 3}`, { gain: 0.45, rate: 0.95 + r() * 0.1 })) return;
   // 구두 뒤축 '뚜벅' + 뒤이어 닿는 앞축
   burst(a, t, out, { dur: 0.11, type: 'lowpass', freq: 380 + r() * 80, gain: 0.9 });
   burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 900 + r() * 200, q: 1.2, gain: 0.4 });
