@@ -21,7 +21,7 @@ const DOOR = { x: 5.15, z: -3.38 }; // 숨은 뒤 멈춰 서는 앞문 앞 (손�
 const PANE = { x: 4.62, y: 1.5, z: -3.62 };   // 안을 비추는 문짝 창
 const SHOULDER = new THREE.Vector3(-0.196, 1.39, -0.01);
 const SPEED = 0.8;                  // 걷는 속도 (m/s)
-const STEP = 0.95;                  // 한 걸음 (m). 다리가 길어서 성큼성큼
+const STEP = 0.7;                   // 한 걸음 (m). 한쪽 다리를 끌어서 키에 비해 짧다
 const CADENCE = SPEED / STEP;       // 1초에 몇 걸음
 const TURN = 1.3;                   // 문 쪽으로 돌아서는 시간
 const HAND = new THREE.Vector3(-0.2, 1.17, 0.36);   // 손전등 쥔 오른손 (+z를 보고 선 사람 기준)
@@ -77,8 +77,22 @@ const STARE = DWELL[1] - DWELL[0];
 const HUNT = {
   spotted: { stare: 0.35, speed: 5.2, accel: 5, stride: 1.7, lean: 0.66, turn: 9 },    // 훑다가 눈에 띄었다 → 바로 달려든다
   cameOut: { stare: STARE, speed: 5.2, accel: 5, stride: 1.7, lean: 0.66, turn: 6 },   // 숨어 있다 나왔다 → 비추다가 달려든다
-  light: { stare: STARE, speed: 0.62, accel: 1.5, stride: 0.8, lean: 0, turn: 3 },    // 숨은 채 손전등을 켰다 → 비추다가 선 채로 천천히 온다
+  light: { stare: STARE, speed: 0.62, accel: 1.5, stride: STEP, lean: 0, turn: 3 },    // 숨은 채 손전등을 켰다 → 비추다가 선 채로 천천히 온다
 };
+// ── 다리를 끄는 걸음 ── c: 왼발이 닿을 때부터 다음에 닿을 때까지 (0~1). 달릴 때는 쓰지 않는다
+//   왼발  0 '쿵' 딛고 → 0.70까지 버티다가 → 앞으로 내딛는다
+//   오른발 0.25부터 0.73까지 바닥에 끌려와 몸 옆까지만 온다 → 그 다리로 잠깐 버틴다 (몸이 오른쪽으로 푹 꺼진다)
+const LIMP = { lift: 0.70, front: 0.44, drag: 0.25, rest: 0.73, side: 0.07, toe: 0.38, high: 0.09 };
+const BONE = 0.44 * 1.42;                 // 허벅지, 정강이 길이 (m)
+const frac = (x) => x - Math.floor(x);
+// 발이 엉덩이보다 앞에 있는 거리(m)
+function limpFoot(left, c) {
+  const L = LIMP, D = STEP * 2;
+  if (left) return c < L.lift ? L.front - D * c : L.front - D * L.lift * (1 - ease((c - L.lift) / (1 - L.lift)));
+  const back = L.side - D * (1 - L.rest + L.drag);
+  if (c >= L.drag && c < L.rest) return back + (L.side - back) * ease((c - L.drag) / (L.rest - L.drag));
+  return L.side - D * frac(c - L.rest);
+}
 // 미친 듯이 달리는 걸음: 한 걸음마다 보폭과 휘청임이 다르다. 7걸음이 한 바퀴라 왼발·오른발이 매번 바뀐다
 //   보폭(m), 옆으로 쏠림, 앞으로 고꾸라짐, 어깨 비틀림, 고개 꺾임, 고개 돌아감, 주저앉음
 const WILD = [
@@ -251,7 +265,7 @@ export class Intruder {
     this.t = -delay;
     this.mode = 'walk';
     this.z = FROM_Z; this.x = PATH_X;
-    this.phase = 0; this.stepCount = 0; this.moving = 1; this.turn = 0; this.reveal = 0; this.from = 0; this.pending = null;
+    this.phase = 0; this.stepCount = 0; this.dragCount = -1; this.moving = 1; this.turn = 0; this.reveal = 0; this.from = 0; this.pending = null;
     this.veil = 0;                     // 덮친 손이 눈앞의 눈부심을 가리는 정도 0..1
     this.power = 1;                    // 손전등이 켜져 있는지 (잡기 직전에 꺼진다)
     for (const m of this.leftArm) m.visible = true;
@@ -436,21 +450,35 @@ export class Intruder {
 
     // 다리. 달릴 때는 크게 벌리고 뒷다리를 접어 올린다
     let long = 0;
+    // 걸을 때 두 발의 자리와 엉덩이 높이(다리뼈 단위, 2 = 다 폈을 때). 발이 멀리 있을수록, 끄는 다리에 몸을 실을수록 낮아진다
+    const c = frac((phase - Math.PI / 2) / (2 * Math.PI)), gone = clamp01((c - LIMP.lift) / (1 - LIMP.lift));
+    const xl = limpFoot(true, c) * moving, xr = limpFoot(false, c) * moving, up = LIMP.high * Math.sin(Math.PI * gone) * moving;
+    const drop = (x, toe) => 1.99 - Math.sqrt(3.96 - (Math.max(0, Math.abs(x) - toe) / BONE) ** 2);
+    const dl = drop(xl, 0.1) * (1 - ease(gone / 0.35) + ease((gone - 0.65) / 0.35)), dr = drop(xr, 0.2);
+    const tall = (1.985 - (dl ** 4 + dr ** 4) ** 0.25 - 0.05 * moving * (0.5 + 0.5 * Math.cos(2 * Math.PI * (c - 0.9))) ** 2) * Math.cos(crouch);
+    const limp = moving * (1 - run) * (1 - bow), lurch = 0.085 * limp * Math.cos(2 * Math.PI * c), dip = 0.05 * limp * (1 + Math.cos(2 * Math.PI * (c - 0.88)));   // 끌 때는 왼쪽으로, 끌던 다리로 설 때는 오른쪽으로 쏠린다
     for (const l of this.legs) {
       const swing = Math.max(0, Math.cos(phase) * l.s) * moving;
       // 달릴 때: 보폭만큼 벌리고, 몸을 받치는 다리는 굽힌 채라 몸이 통통 튀지 않고 낮게 깔린다
       const wide = 0.4 + (Math.asin(Math.min(0.85, this._wild(0) / 2.5)) + 0.06 - 0.4) * run;
       const low = crouch + run * (0.12 + 0.42 * Math.max(0, -Math.cos(phase) * l.s) * moving) + sink * 1.7;
-      const hip = -l.s * sw * wide - 0.12 * run - low, knee = swing * (0.65 + 1.0 * run) + 0.1 * run + low * 2;
+      let hip = -l.s * sw * wide - 0.12 * run - low, knee = swing * (0.65 + 1.0 * run) + 0.1 * run + low * 2;
+      if (run < 1) {                       // 걸을 때: 발이 놓일 자리에 맞춰 무릎을 접는다
+        const left = l.s > 0, x = (left ? xl : xr) / BONE, h = tall - (left ? up : 0) / BONE;
+        const r = Math.min(1.999, Math.hypot(x, h)), fold = Math.acos(r / 2);
+        hip += (-Math.atan2(x, h) - fold - hip) * (1 - run); knee += (fold * 2 - knee) * (1 - run);
+      }
       l.pose(hip, knee);
+      if (l.s < 0) l.mesh.rotation.y = -LIMP.toe * (1 - run);      // 끄는 발은 바깥으로 틀어져 있다
       long = Math.max(long, Math.cos(hip) + Math.cos(hip + knee));
     }
+    if (run < 1) long += (tall - long) * (1 - run);
     // 딛는 발이 바닥에 닿는 높이로 
-    const y = (long / 2 - 1) * 0.88 * SIZE.y * (1 - 0.35 * moving * (1 - run));
+    const y = (long / 2 - 1) * 0.88 * SIZE.y;
     body.position.set(this.x + sw * 0.018, y, this.z);
     body.rotation.z = -roll * 0.35;                    // 발을 디딘 채 몸 전체가 옆으로 쏠린다
     body.rotation.y = h ? h.yaw : visit ? at('yaw') : -Math.PI / 2 * turn;             // 교실(-x) 쪽으로
-    torso.rotation.set(0.07 + bend + pitchy, -sw * (0.07 + 0.1 * run) + twist, sw * 0.02 - roll);
+    torso.rotation.set(0.07 + bend + pitchy + dip, -sw * (0.07 + 0.1 * run) + twist, sw * 0.02 - roll + lurch);
     torso.position.y = 0.9 + Math.sin(t * 1.7) * 0.004;
 
     // 빛 방향: 걸을 때는 걸음에 맞춰 위아래로 흔들리며 앞과 교실 쪽을 훑고, 멈춘 뒤에는 앞문 창을 비춘다
@@ -472,6 +500,7 @@ export class Intruder {
       head.rotation.set((down - 0.07 - bend - pitchy * 0.6) * (1 - bow) + (BOW - Math.max(0, bend - 0.3)) * bow + jerk, Math.max(-1.2, Math.min(1.2, side)) * (1 - bow) - torso.rotation.y + headYaw, 0.05 * (1 - bow) + headRoll + roll + jerk * 1.5);
       if (!h) torso.rotation.y += 0.1 * side * (1 - bow);          // 어깨는 아주 조금만 딸려 간다
     }
+    head.rotation.x -= dip * 0.6; head.rotation.z -= lurch * 0.6;
     body.updateMatrixWorld(true);
     this._arms(t, { bend, turn, sw, run, dir, visit, h, grip: at('grip'), press: at('reach'), twist });
 
@@ -598,7 +627,13 @@ export class Intruder {
     this.beamMat.uniforms.uGain.value = 0.16 * gain * on * (1 - this.veil) * (1 - ease((facing - 0.7) / 0.25)) * (1 - pane);
     // 발소리: 발이 바닥에 닿을 때마다 (걸음 위상 π = 한 걸음)
     const n = Math.floor(this.phase / Math.PI + 0.5);
-    if (n !== this.stepCount) { this.stepCount = n; this.onStep(this.body.getWorldPosition(this._to)); }
+    const fast = hunt && this.h.speed > 2, at = () => this.body.getWorldPosition(this._to);
+    if (n !== this.stepCount) {
+      this.stepCount = n;
+      if (fast) this.onStep(at(), 'run'); else if (n & 1) this.onStep(at(), 'step');      // 걸을 때는 왼발만 '쿵' 딛고
+    }
+    const drag = Math.floor(this.phase / (2 * Math.PI) - 0.25 - LIMP.drag + 0.03);       // 오른발은 끌린다
+    if (drag !== this.dragCount) { this.dragCount = drag; if (!fast && this.moving > 0.2) this.onStep(at(), 'drag'); }
   }
 }
 const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3();

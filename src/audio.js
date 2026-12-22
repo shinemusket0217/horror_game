@@ -271,23 +271,20 @@ export function footstep({ run = false, crunch = false } = {}) {
   }
 }
 
-// 그 사람의 발소리: 복도에 있으면 벽 너머라 둔하고, 가까워질수록 크고 또렷하다
+// 그 사람의 발소리 (녹음): 복도에 있으면 벽 너머라 둔하고, 가까워질수록 크고 또렷하다
 // run: 쫓아 뛰어올 때. '쿵쿵' 바닥이 울리는 녹음. 훨씬 크고, 다른 소리보다 가파르게 커진다
 const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8, boom: true };
 let stomps = 0;
-export function distantStep(pos, run = false) {
+// 걸을 때(step)는 한 발만 '쿵' 딛고, 다른 발은 바닥에 끌린다(drag)
+export function distantStep(pos, kind) {
   if (stepVolume <= 0) return;
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const out = a.createGain();
-  out.gain.value = stepVolume * 2.6 * (0.85 + Math.random() * 0.3);
-  out.connect(place(a, pos, { ...(run ? RUN : { ref: 3.5, max: 1.8, wall: 0.7 }), life: 0.4 }));
-  const t = a.currentTime + 0.005, r = Math.random;
-  if (run && sample(a, t, out, `stomp${1 + stomps++ % 3}`, { gain: 0.45, rate: 0.95 + r() * 0.1 })) return;
-  // 구두 뒤축 '뚜벅' + 뒤이어 닿는 앞축
-  burst(a, t, out, { dur: 0.11, type: 'lowpass', freq: 380 + r() * 80, gain: 0.9 });
-  burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 900 + r() * 200, q: 1.2, gain: 0.4 });
-  burst(a, t + 0.11 + r() * 0.02, out, { dur: 0.06, type: 'bandpass', freq: 600 + r() * 150, q: 0.9, gain: 0.3 });
+  const r = Math.random, out = a.createGain();
+  out.gain.value = stepVolume * 2.6 * (0.85 + r() * 0.3);
+  out.connect(place(a, pos, { ...(kind === 'run' ? RUN : { ref: 3.5, max: 1.8, wall: 0.7 }), life: 1.2 }));
+  const [name, gain] = { run: ['stomp', 0.45], step: ['step', 0.6], drag: ['drag', 0.6] }[kind], n = kind === 'run' ? 3 : 2;
+  sample(a, a.currentTime + 0.005, out, name + (1 + stomps++ % n), { gain, rate: 0.95 + r() * 0.1 });
 }
 
 // 벽에 걸린 TV: 나사가 빠지며 '끼이익 드득'
