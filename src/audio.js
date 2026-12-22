@@ -57,8 +57,8 @@ const FALL = 1.4;                          // 클수록 거리에 따라 빨리 
 let ear = null, isBlocked = () => false;
 const spots = new Set();
 export function setEar(camera, blocked) { ear = camera; isBlocked = blocked; }
-// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기, fall = 이 소리만 다르게 줄어들 때, boom = 바닥과 벽이 낮게 울린다
-function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL, boom = false }) {
+// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기, fall = 이 소리만 다르게 줄어들 때, boom = 바닥과 벽이 낮게 울리는 정도 (0~1)
+function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL, boom = 0 }) {
   const input = a.createGain();
   if (!ear || !pos) { input.connect(stepBus(a)); return input; }
   const air = a.createBiquadFilter(), pan = a.createStereoPanner(), dry = a.createGain(), send = a.createGain();
@@ -67,7 +67,7 @@ function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL, boom = 
   pan.connect(dry).connect(speaker(a));
   stepBus(a);
   pan.connect(send).connect(echo);
-  if (boom) send.connect(rumble(a));
+  if (boom) { const g = a.createGain(); g.gain.value = boom; send.connect(g).connect(rumble(a)); }
   const s = { a, pos: pos.clone(), ref, max, wall, fall, air, pan, dry, send };
   hear(s, true);
   spots.add(s);
@@ -272,19 +272,19 @@ export function footstep({ run = false, crunch = false } = {}) {
 }
 
 // 그 사람의 발소리 (녹음): 복도에 있으면 벽 너머라 둔하고, 가까워질수록 크고 또렷하다
-// run: 쫓아 뛰어올 때. '쿵쿵' 바닥이 울리는 녹음. 훨씬 크고, 다른 소리보다 가파르게 커진다
-const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8, boom: true };
+// 걸을 때는 먹먹하고 묵직한 '쿵'. 뛰어올 때(run)는 바닥이 울리는 '쿵쿵': 훨씬 크고, 다른 소리보다 가파르게 커진다
+const WALK = { ref: 3.5, max: 1.8, wall: 0.7, boom: 0.5 };
+const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8, boom: 1 };
+const WALK_GAIN = 0.45, RUN_GAIN = 0.45;
 let stomps = 0;
-// 걸을 때(step)는 한 발만 '쿵' 딛고, 다른 발은 바닥에 끌린다(drag)
-export function distantStep(pos, kind) {
+export function distantStep(pos, run = false) {
   if (stepVolume <= 0) return;
   const a = ac();
   if (!a || a.state !== 'running') return;
   const r = Math.random, out = a.createGain();
   out.gain.value = stepVolume * 2.6 * (0.85 + r() * 0.3);
-  out.connect(place(a, pos, { ...(kind === 'run' ? RUN : { ref: 3.5, max: 1.8, wall: 0.7 }), life: 1.2 }));
-  const [name, gain] = { run: ['stomp', 0.45], step: ['step', 0.6], drag: ['drag', 0.6] }[kind], n = kind === 'run' ? 3 : 2;
-  sample(a, a.currentTime + 0.005, out, name + (1 + stomps++ % n), { gain, rate: 0.95 + r() * 0.1 });
+  out.connect(place(a, pos, { ...(run ? RUN : WALK), life: 1.2 }));
+  sample(a, a.currentTime + 0.005, out, (run ? 'stomp' : 'walk') + (1 + stomps++ % 3), { gain: run ? RUN_GAIN : WALK_GAIN, rate: 0.95 + r() * 0.1 });
 }
 
 // 벽에 걸린 TV: 나사가 빠지며 '끼이익 드득'

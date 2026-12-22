@@ -171,8 +171,8 @@ const frontDoor = (room.interactables || []).find((it) => it.kind === 'door' && 
 const wallSwitch = (room.interactables || []).find((it) => it.kind === 'lightSwitch' && it.lit);
 let leaving = false;        // 목표 '교실에서 나가기'가 떠 있는 동안
 const intruder = new Intruder(scene, flash, {
-  onStep(p, kind) {
-    distantStep(p.setY(room.groundY + 0.1), kind);
+  onStep(p, run) {
+    distantStep(p.setY(room.groundY + 0.1), run);
   },
   onDoor(k) { frontDoor.slide(k); },
   findPath(from, to) {                     // 교실 지역 좌표 ↔ 세계 좌표
@@ -921,8 +921,8 @@ const SCENES = {
   tv() { resetStory('tv'); objective.el.className = ''; startRoomCutscene(); },
   visit() { sceneHide(); intruder.skipTo(1.2); },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
-  cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(23.5); },
-  light() { sceneHide(); sceneLight(); intruder.skipTo(23.5); },
+  cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
+  light() { sceneHide(); sceneLight(); intruder.skipTo(25.1); },
   grab() { sceneIn(); placeAt(-1.6, -2.75, 3, 1.4, -2.75); updateDetection(0); intruder.charge('spotted', 2.8, -2.75); },
   grabHidden() { sceneHide(); sceneLight(); updateDetection(0); intruder.charge('light', hide.it.front.x + 0.9, hide.it.front.z); },
 };
