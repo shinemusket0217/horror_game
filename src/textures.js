@@ -308,7 +308,7 @@ export function fireDoorTexture() {
   return tex(c, { repeat: false });
 }
 
-// 내려와 닫힌 방화셔터 한 면 (약 4.2 m × 2.35 m). 살의 굴곡은 도형으로 만들고(school.js), 여기서는 틈의 때와 녹, 글씨만 그린다
+// 내려와 닫힌 방화셔터 한 면 (약 4.2 m × 2.35 m). 살의 굴곡은 도형으로 만들고(school.js), 여기서는 틈의 때와 녹만 그린다
 export const SHUTTER_SLATS = 27;
 export function shutterTexture() {
   const w = 1536, h = 860, rand = rng(207), step = h / SHUTTER_SLATS;
@@ -322,16 +322,6 @@ export function shutterTexture() {
     ctx.fillStyle = rand() < 0.5 ? `rgba(40,44,46,${rand() * 0.13})` : `rgba(210,212,205,${rand() * 0.08})`;
     ctx.fillRect(0, i * step, w, step);
   }
-  // 글씨 (살 위에 스텐실로 찍었다)
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(150,34,26,0.88)';
-  ctx.font = `bold 118px ${KO_FONT}`;
-  ctx.fillText('방 화 셔 터', w / 2, h * 0.4);
-  ctx.fillStyle = 'rgba(38,42,44,0.85)';
-  ctx.font = `bold 44px ${KO_FONT}`;
-  ctx.fillText('셔터 밑에 물건을 두지 마시오', w / 2, h * 0.53);
-  speckle(ctx, w, h, rand, 9000, '139,143,142', 0.7, 2.2);              // 글씨가 군데군데 벗겨졌다
   speckle(ctx, w, h, rand, 5000, '40,42,44', 0.14, 1.6);
   // 살 사이 틈: 까만 때와, 거기서 흘러내린 녹물
   for (let i = 1; i < SHUTTER_SLATS; i++) {
