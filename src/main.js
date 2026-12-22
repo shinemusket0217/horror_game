@@ -201,6 +201,11 @@ grabMat.userData.unique = true;
 const grabHand = new GrabHand(grabMat);
 grabHand.root.userData.dynamic = true;
 scene.add(grabHand.root);
+// 코앞의 물건(충전함, TV)에 팔이 파묻히거나 눈부심에 덮이지 않게, 손에 든 물건처럼 맨 마지막에 깊이를 비우고 그린다
+grabMat.transparent = true;
+grabHand.root.children.forEach((m, i) => { m.renderOrder = 1100 + (i ? 1 : 0); });
+grabHand.root.children[0].frustumCulled = false;
+grabHand.root.children[0].onBeforeRender = (renderer) => renderer.clearDepth();
 
 // ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
 const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 2400);
@@ -699,9 +704,9 @@ function lendMoon(on) {
   if (!moonLent) return;
   moonTick++;
   if (grab) {                                // 덮치는 손을 옆에서 비스듬히 비춘다 (뼈마디가 드러나게)
-    moon.intensity = grab.k > 0 ? 1.7 : 0;
+    moon.intensity = grab.k > 0 ? 3 : 0;
     moon.angle = 1.1; moon.penumbra = 1;
-    moon.position.copy(_lens.set(-0.4, 0.26, 0.16).applyQuaternion(camera.quaternion)).add(camera.position);
+    moon.position.copy(_lens.set(0.4, 0.26, 0.16).applyQuaternion(camera.quaternion)).add(camera.position);
     moon.target.position.copy(_ahead.set(0, 0, -0.3).applyQuaternion(camera.quaternion)).add(camera.position);
     moon.shadow.needsUpdate = true;
     return;
@@ -759,11 +764,11 @@ function updateGrab(dt) {
   camera.position.y += 0.08 * pull;
   grabHand.close(grip);
   intruder.veil = 0.96 * clamp01(g.k / 0.1);
-  // 손: 그 사람의 왼손이 화면 오른쪽 바깥에서 휘둘러 와 얼굴을 옆으로 덮는다 (손가락은 왼쪽, 엄지는 아래)
-  _off.set(0.82 * (1 - near) + 0.07 - 0.05 * pull, 0.16 * (1 - near) + 0.012, -0.95 + 0.76 * near - 0.03 * (1 - grip) + 0.07 * pull);
+  // 손: 화면 왼쪽 바깥에서 휘둘러 와 얼굴을 옆으로 덮는다 (손가락은 오른쪽, 엄지는 위)
+  _off.set(-0.82 * (1 - near) - 0.07 + 0.05 * pull, 0.16 * (1 - near) + 0.012, -0.95 + 0.76 * near - 0.03 * (1 - grip) + 0.07 * pull);
   grabHand.root.position.copy(_off.applyQuaternion(camera.quaternion)).add(camera.position);
   grabHand.root.quaternion.copy(camera.quaternion);
-  grabHand.root.rotateZ(Math.PI / 2 + 0.12 + 0.3 * (1 - near) + Math.sin(g.k * 83) * 0.015 * shake);
+  grabHand.root.rotateZ(-Math.PI / 2 - 0.12 - 0.3 * (1 - near) + Math.sin(g.k * 83) * 0.015 * shake);
   grabHand.root.rotateX(-0.5 * (1 - near));
 }
 
