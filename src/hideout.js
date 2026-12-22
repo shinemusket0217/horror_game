@@ -146,6 +146,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
     eye: new THREE.Vector3(-3.46, 0.5, fz + 0.5),          // 웅크린 눈 자리: 충전함과 TV 사이 틈 바로 뒤 (TV에 더 붙으면 화면이 TV를 뚫는다)
     look: new THREE.Vector3(4.55, 1.35, -3.4),             // 바라보는 앞문
     exit: new THREE.Vector3(-3.1, 0, fz + 1.35),           // 나와서 서는 자리
+    front: { x: -1.75, z: -3.7 },                          // 들켰을 때 사람이 와서 서는 자리 (틈새로 보이는 곳)
     inside: (x, z) => Math.abs(x) < 4.5 && Math.abs(z) < 4.5,
   };
   return hideout;

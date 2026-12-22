@@ -233,6 +233,22 @@ export function tvCrashSound() {
   for (let i = 0; i < 26; i++) burst(a, t + 0.02 + r() * r() * 0.8, out, { dur: 0.02 + r() * 0.05, type: 'bandpass', freq: 3000 + r() * 5000, q: 4, gain: 0.12 + r() * 0.25, attack: 0.001 });
 }
 
+// 잡혔을 때: 가까이서 낮게 '쿵' 하고 끊긴다 (임시)
+export function caughtSound() {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = stepBus(a), o = a.createOscillator(), og = a.createGain();
+  o.frequency.setValueAtTime(90, t);
+  o.frequency.exponentialRampToValueAtTime(32, t + 0.5);
+  og.gain.setValueAtTime(1, t);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+  o.connect(og).connect(out);
+  o.start(t);
+  o.stop(t + 0.95);
+  burst(a, t, out, { dur: 0.25, type: 'lowpass', freq: 500, gain: 1.3 });
+  burst(a, t, out, { dur: 0.1, type: 'bandpass', freq: 1200, q: 0.7, gain: 0.8 });
+}
+
 // 앞문 자물쇠 (복도에서 여는 소리, 교실 안에서 듣는다)
 const metal = (a, t, out, freq, gain, dur = 0.05) => {
   burst(a, t, out, { dur, type: 'bandpass', freq, q: 18, gain: gain * 2.2, attack: 0.001 });

@@ -4,13 +4,13 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, caughtSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
 import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
-import { Intruder } from './intruder.js';
+import { Intruder, DWELL } from './intruder.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -173,12 +173,17 @@ const intruder = new Intruder(scene, flash, {
     distantStep(dist, p.dot(_side.setFromMatrixColumn(camera.matrixWorld, 0)) / dist);
   },
   onDoor(k) { frontDoor.slide(k); },
+  findPath(from, to) {                     // 교실 지역 좌표 ↔ 세계 좌표
+    const { frame } = frontDoor, world = (p) => frame.localToWorld(new THREE.Vector3(p.x, 0, p.z));
+    return player.findPath(world(from), world(to), 0.24)?.map((p) => frame.worldToLocal(new THREE.Vector3(p.x, 0, p.z)));
+  },
   // 플레이어가 숨은 뒤 들어왔다 나가는 동안 일어나는 일
   onEvent(name) {
     if (name === 'unlock') unlockSound();
     else if (name === 'open') doorSlideSound(1.7);
     else if (name === 'close') doorSlideSound(1.4);
     else if (name === 'switch') { clickSound(); if (lamps.anyOn) lamps.toggleSequence(); }
+    else if (name === 'catch') die();
     else if (name === 'gone') {        // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다. 앞문은 잠그지 않고 갔다
       intruder.stop();
       frontDoor.unlocked = true;
@@ -291,7 +296,7 @@ function apply(s) {
     post.setSize();
   }
   renderer.toneMappingExposure = s.exposure;
-  moon.intensity = s.moon;
+  if (!moonLent) moon.intensity = s.moon;
   lamps.brightness = s.lampBrightness;
   lamps.sparkGain = 1 / Math.max(s.exposure, 0.2);   // 화면을 어둡게 맞춰도 스파크는 눈에 띄게
   player.eye = s.height - 0.11;   // 정수리에서 눈까지 약 11 cm
@@ -409,8 +414,9 @@ document.addEventListener('pointerlockchange', () => {
 // 좌클릭: 손전등을 들고 있으면 켜고 끈다
 document.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || document.pointerLockElement !== renderer.domElement || intro.active || roomCut.active) return;
+  if (dead) return;
   if (quickbar.held === 'flashlight') {
-    if (intruder.active) { toast('(지금 켜면 들킨다)', 1500); return; }   // 이 빛은 복도의 사람이 쓰고 있다
+    if (intruder.active && !hide.on) { toast('(지금 켜면 들킨다)', 1500); return; }   // 이 빛은 복도의 사람이 쓰고 있다 (숨어 있을 때는 lendMoon)
     flashOn = !flashOn;
     clickSound();
   }
@@ -489,10 +495,19 @@ const roomCut = new RoomCutscene({
     player.keys.clear();
     hide.it.hideout.settle();              // 건너뛰었어도 TV는 떨어진 상태로
     hide.it.enabled = true;
-    intruder.linger();
-    objective.set('숨기');
+    checkpoint = { pos: player.pos.clone(), yaw: player.yaw, pitch: player.pitch };
+    beginHiding();
   },
 });
+// 목표 '숨기'가 뜬 때부터. 죽고 다시 할 때도 여기서 시작한다
+const HIDE_LIMIT = 10;                    // 이 시간(초) 안에 숨지 않으면 들어온다
+let checkpoint = null, hideClock = 0, seenFor = 0, cameOut = false;
+function beginHiding() {
+  hideClock = 0; seenFor = 0; cameOut = false;
+  hide.it.enabled = true;
+  intruder.linger();
+  objective.set('숨기');
+}
 const tvAim = new THREE.Vector3();         // 떨어지는 TV를 눈으로 좇는 점
 function startRoomCutscene() {
   const door = interactables.find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
@@ -531,13 +546,15 @@ function startRoomCutscene() {
 const fadeEl = document.getElementById('fade');
 const hide = { it: null, on: false, busy: false, yaw: 0, pitch: 0, eye: new THREE.Vector3() };
 function toggleHide() {
-  if (hide.busy) return;
+  if (hide.busy || dead) return;
   hide.busy = true;
   fadeEl.classList.add('show');
   equipSound();
   setTimeout(() => {                       // 까매진 사이에 자리를 옮긴다
+    if (dead) { hide.busy = false; return; }
     const { it } = hide, f = it.frame;
     hide.on = !hide.on;
+    flashOn = false;
     player.keys.clear();
     player.vel.set(0, 0);
     if (hide.on) {
@@ -551,7 +568,10 @@ function toggleHide() {
       setFov(HIDE_FOV);
       objective.complete();
       intruder.arrive();
+      cameOut = false;
     } else {
+      quickbar.putAway();
+      cameOut = intruder.active;
       const e = f.localToWorld(it.exit.clone());
       player.pos.set(e.x, 0, e.z);
       camera.near = 0.05;
@@ -566,14 +586,112 @@ function updateHidden(dt) {
   const clamp = THREE.MathUtils.clamp;
   player.keys.clear();
   player.yaw = clamp(player.yaw, hide.yaw - 0.16, hide.yaw + 0.16);
-  player.pitch = clamp(player.pitch, hide.pitch - 0.12, hide.pitch + 0.12);
+  const hunted = intruder.active && intruder.mode === 'hunt';
+  player.pitch = clamp(player.pitch, hide.pitch - 0.12, hide.pitch + (hunted ? 0.5 : 0.12));   // 다가오면 올려다볼 수 있다
   // 앞문이 열리면 숨죽이고 들여다보듯 서서히 당겨 본다
   const near = intruder.active && intruder.mode === 'visit' && intruder.v > 5 && intruder.v < 38.6;
-  setFov(camera.fov + ((near ? HIDE_ZOOM : HIDE_FOV) - camera.fov) * (1 - Math.exp(-dt * 0.7)));
+  setFov(camera.fov + ((near || (hunted && intruder.h.t < intruder.h.stare) ? HIDE_ZOOM : HIDE_FOV) - camera.fov) * (1 - Math.exp(-dt * 0.7)));
   camera.position.copy(hide.eye);
   camera.position.y += Math.sin(elapsed * 1.5) * 0.004;
   camera.rotation.set(player.pitch, player.yaw, -HIDE_ROLL + Math.sin(elapsed * 0.75) * 0.006, 'YXZ');
 }
+
+// ── 들키기: 사람이 교실에 들어온 뒤 무엇을 알아채는지 (움직임은 intruder.js의 HUNT) ──
+//   숨지 않았다            훑는 빛에 보이면 바로 달려든다 (책상 뒤에 앉으면 안 보일 수 있다)
+//   숨어 있다 나왔다        숨은 자리를 비출 때(그 뒤에 나왔으면 곧바로) 멈춰서 비추다가 달려든다
+//   숨은 채 손전등을 켰다   숨은 자리를 비출 때 멈춰서 비추다가 천천히 다가온다. 그 전에 끄면 모른다
+const _prey = new THREE.Vector3();
+function updateDetection(dt) {
+  const { it } = hide, { prey } = intruder;
+  it.frame.worldToLocal(_prey.copy(player.pos));
+  prey.x = _prey.x; prey.z = _prey.z; prey.y = camera.position.y - room.groundY;
+  prey.hidden = hide.on ? it.front : null;
+  if (intruder.mode === 'linger') {
+    if (!hide.on && !hide.busy) hideClock += dt;
+    if (hideClock >= HIDE_LIMIT) intruder.arrive({ rush: true });
+    return;
+  }
+  if (intruder.mode === 'hunt') { it.enabled = false; return; }     // 이제 숨어도 소용없다
+  if (intruder.mode !== 'visit' || hide.busy) return;
+  const { v } = intruder, inRoom = it.inside(prey.x, prey.z);
+  if (v < 6.9 || (v > 36.4 && inRoom)) return;                      // 문이 닫혀 있다
+  if (hide.on) {
+    if (lightOn && v >= DWELL[0]) intruder.notice('light');
+    return;
+  }
+  // 숨은 자리 앞에 나와 있으면 그쪽을 비출 때 알아챈다
+  const nearHide = cameOut && Math.hypot(prey.x - it.front.x, prey.z - it.front.z) < 2;
+  if (nearHide && v > DWELL[1]) { intruder.notice('cameOut'); return; }
+  const seen = !(nearHide && v < DWELL[0]) && intruder.notices(prey.x, prey.z)
+    && !player.blocked(it.frame.localToWorld(_eye.copy(intruder.eye)).setY(intruder.eye.y), _seenAt.copy(player.pos).setY(prey.y * 0.8));
+  seenFor = seen ? seenFor + dt : 0;
+  if (seenFor > 0.2) intruder.notice(cameOut ? 'cameOut' : 'spotted');
+}
+const _eye = new THREE.Vector3(), _seenAt = new THREE.Vector3();
+
+// ── 숨은 채 켠 손전등 ── 손전등 빛은 복도의 사람이 쓰고 있어서, 그동안만 달빛을 빌려 손전등으로 쓴다
+// (빛을 하나 더 두면 셰이더 종류가 늘어난다. 달빛은 판자 틈으로 새는 정도라 잠깐 없어도 티가 안 난다)
+let moonLent = null, moonTick = 0;
+function lendMoon(on) {
+  if (on && !moonLent) {
+    const { angle, penumbra, decay, distance } = moon;
+    moonLent = { angle, penumbra, decay, distance, pos: moon.position.clone(), target: moon.target.position.clone(), color: moon.color.clone(), near: moon.shadow.camera.near };
+    Object.assign(moon, { angle: flash.angle, penumbra: flash.penumbra, decay: 2, distance: 28 });
+    moon.color.copy(flash.color);
+    moon.shadow.camera.near = 0.03;
+    moonTick = 0;
+  } else if (!on && moonLent) {
+    const { angle, penumbra, decay, distance } = moonLent;
+    Object.assign(moon, { angle, penumbra, decay, distance });
+    moon.position.copy(moonLent.pos); moon.target.position.copy(moonLent.target);
+    moon.color.copy(moonLent.color);
+    moon.shadow.camera.near = moonLent.near;
+    moon.intensity = settings.moon;
+    moon.shadow.needsUpdate = true;
+    moonLent = null;
+  }
+  if (!moonLent) return;
+  moon.intensity = settings.flashIntensity * HIDE_FLASH;
+  moon.position.copy(_lens.set(0.05, -0.06, 0).applyQuaternion(camera.quaternion)).add(camera.position);
+  moon.target.position.copy(_ahead.set(0, 0, -4).applyQuaternion(camera.quaternion)).add(camera.position);
+  if (moonTick++ % 2 === 0) moon.shadow.needsUpdate = true;          // 그림자가 커서 두 프레임에 한 번만 그린다
+}
+const HIDE_FLASH = 0.1;                  // 코앞의 TV가 하얗게 타지 않게 줄인 비율
+
+// ── 죽음 ── 잡히면 화면이 끊기고, 목표 '숨기'가 뜬 때로 돌아가 다시 한다 (잡히는 순간의 연출은 아직 없다)
+const deathEl = document.getElementById('death');
+let dead = false, deadFor = 0;
+function die() {
+  dead = true; deadFor = 0;
+  intruder.stop();
+  flashOn = false;
+  lendMoon(false);
+  player.keys.clear();
+  caughtSound();
+  promptEl.classList.remove('show');
+  toastEl.classList.remove('show');
+  deathEl.classList.add('show');
+}
+function retry() {
+  if (!dead || deadFor < 1.2) return;
+  dead = false;
+  deathEl.classList.remove('show');
+  hide.on = hide.busy = false;
+  fadeEl.classList.remove('show');
+  camera.near = 0.05;
+  setFov(CUT_FOV);
+  frontDoor.shut();
+  if (!lamps.anyOn) lamps.toggleSequence();
+  quickbar.putAway();
+  player.pos.copy(checkpoint.pos);
+  player.vel.set(0, 0);
+  player.yaw = checkpoint.yaw; player.pitch = checkpoint.pitch;
+  player.crouch = false;
+  player.update(0);
+  intruder.start(frontDoor.frame);
+  beginHiding();
+}
+document.addEventListener('mousedown', retry);
 
 // 주소 뒤 ?cut=1 이면 방 조사를 마친 것으로 치고 TV가 삐걱거리는 데부터 (컷신 만들 때 확인용)
 if (params.get('cut') === '1') {
@@ -627,7 +745,7 @@ function updateAim() {
 }
 function interact() {
   if (hide.on) {
-    if (intruder.active) toast('(지금 나가면 들킨다)', 1500); else toggleHide();
+    if (!(intruder.active && intruder.mode === 'hunt')) toggleHide();     // 들킨 뒤에는 이미 늦었다
     return;
   }
   if (!aimed) return;
@@ -678,6 +796,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   player.keyDown(e.code);
   if (e.repeat) return;
+  if (dead) { if (['Enter', 'NumpadEnter', 'KeyE', 'Space'].includes(e.code)) retry(); if (e.code !== 'KeyF') return; }
   if (e.code === 'KeyF') { toggleFullscreen(); return; }   // 전체화면은 컷신 중에도
   if (intro.active || roomCut.active) {   // 컷신 중에는 건너뛰기와 패널 키만
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (intro.active) intro.skip(); else roomCut.finish(); }
@@ -782,6 +901,8 @@ function frame(timestamp) {
     player.pitch = g.pitch;
     player.update(dt);
     setFov(baseFov + (TV_FOV - baseFov) * g.zoomTv + (CUT_FOV - baseFov) * g.zoom);
+  } else if (dead) {
+    deadFor += dt;
   } else if (hide.on) {
     updateHidden(dt);
   } else {
@@ -790,6 +911,7 @@ function frame(timestamp) {
   }
   if (intruder.active) {                   // 복도의 사람: 컷신 때부터 숨은 뒤까지 (마우스를 풀면 멈춤)
     camera.updateMatrixWorld();
+    if (hide.it && !roomCut.active && player.locked) updateDetection(dt);
     intruder.update(player.locked ? dt : 0, camera, settings.exposure);
   }
   letterbox.set(intro.active || roomCut.active);
@@ -802,14 +924,16 @@ function frame(timestamp) {
   updateZone();
   updateVisibility();
   document.body.classList.toggle('hiding', hide.on);
-  if (hide.on) {
+  if (dead) aimed = null;
+  else if (hide.on) {
     aimed = null;
     promptEl.innerHTML = '<b>E</b> 나오기';
-    promptEl.classList.toggle('show', !hide.busy && !intruder.active);   // 사람이 떠나야 나올 수 있다
+    promptEl.classList.toggle('show', !hide.busy && !(intruder.active && intruder.mode === 'hunt'));   // 언제든 나올 수 있지만, 사람이 있을 때 나오면 들킨다
   } else if (pose || roomCut.active || hide.busy) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); }   // 복도로 나왔다
+  lendMoon(hide.on && intruder.active && lightOn);
   if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim : 0;
   // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
@@ -822,7 +946,7 @@ function frame(timestamp) {
   ambient.intensity = settings.ambient + lamps.bounce * bounceK;
   workAmbient.intensity = workLight ? 3 : 0;
   floorLight.intensity = settings.minLight;
-  dust.update(elapsed, flash, lightOn, lamps.bounce, pxScale, settings.exposure);
+  dust.update(elapsed, flash, lightOn && !intruder.active, lamps.bounce, pxScale, settings.exposure);
   post.render(scene, camera, elapsed);
   updateFps(dt);
   statusTimer += dt;
@@ -841,4 +965,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get hideClock() { return hideClock; }, get tvWaiting() { return tvWaiting; }, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

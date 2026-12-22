@@ -8,6 +8,7 @@ const CROUCH = 1.0;     // 앉아서 걷기 (m/s)
 const CROUCH_DROP = 0.42; // 앉으면 눈높이가 이만큼(비율) 낮아진다
 const ACCEL = 10;
 const SENS = 0.0022;
+const LOW_TOP = 0.75;     // 낮은 가구(책상)의 높이: 이보다 높은 시선은 넘어간다
 
 export class Player {
   constructor(camera, dom, colliders) {
@@ -105,6 +106,75 @@ export class Player {
       if (t0 <= t1) best = Math.min(best, t0);
     }
     return best;
+  }
+
+  // a에서 b를 볼 때 벽·가구에 가려지는지 ({x, y, z}, y = 바닥에서 높이). 책상처럼 낮은 것은 위로 넘겨다볼 수 있다
+  blocked(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    return this.colliders.some((c) => {
+      if (c.hx < 0) return false;
+      const cs = Math.cos(c.rot), sn = Math.sin(c.rot), ox = a.x - c.x, oz = a.z - c.z;
+      let t0 = 0, t1 = 1;
+      for (const [o, d, h] of [[ox * cs - oz * sn, dx * cs - dz * sn, c.hx], [ox * sn + oz * cs, dx * sn + dz * cs, c.hz]]) {
+        if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) return false; continue; }
+        const p = (-h - o) / d, q = (h - o) / d;
+        t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
+      }
+      return t0 <= t1 && (!c.low || Math.min(a.y + dy * t0, a.y + dy * t1) < LOW_TOP);
+    });
+  }
+
+  // from에서 to까지 책상·벽을 피해 가는 길 [{x, z}, …] (쫓아오는 사람용, R = 몸 반지름). 길이 없으면 null
+  findPath(from, to, R) {
+    const C = 0.12, M = 2.5;
+    const x0 = Math.min(from.x, to.x) - M, z0 = Math.min(from.z, to.z) - M;
+    const w = Math.ceil((Math.abs(from.x - to.x) + M * 2) / C), h = Math.ceil((Math.abs(from.z - to.z) + M * 2) / C);
+    const near = this.colliders.filter((b) => {
+      const r = Math.hypot(b.hx, b.hz) + R;
+      return b.hx > 0 && b.x > x0 - r && b.x < x0 + w * C + r && b.z > z0 - r && b.z < z0 + h * C + r;
+    });
+    // 가장 가까운 벽·가구까지의 거리가 R 이상인지. 양 끝 근처는 가구에 붙어 서 있을 수 있어 봐준다 (속으로 지나가지만 않게)
+    const free = (x, z) => {
+      const need = Math.min(Math.hypot(x - from.x, z - from.z), Math.hypot(x - to.x, z - to.z)) < 0.4 ? 0.02 : R;
+      return near.every((b) => {
+        const dx = x - b.x, dz = z - b.z, cs = Math.cos(b.rot), sn = Math.sin(b.rot);
+        return Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - b.hx), Math.max(0, Math.abs(dx * sn + dz * cs) - b.hz)) >= need;
+      });
+    };
+    const clear = (a, b) => {
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.06);
+      for (let k = 1; k < n; k++) if (!free(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n)) return false;
+      return true;
+    };
+    if (clear(from, to)) return [from, to];
+    const at = (i) => ({ x: x0 + (i % w + 0.5) * C, z: z0 + (Math.floor(i / w) + 0.5) * C });
+    const cell = (p) => Math.floor((p.x - x0) / C) + Math.floor((p.z - z0) / C) * w;
+    // 목적지에서부터 물결처럼 퍼져 나가며 다음 칸을 적어 둔다 (너비 우선 탐색)
+    const next = new Int32Array(w * h).fill(-1);
+    const goal = cell(to), start = cell(from), queue = [goal];
+    next[goal] = goal;
+    for (let q = 0; q < queue.length && next[start] < 0; q++) {
+      const i = queue[q], cx = i % w;
+      for (const [k, ok] of [[i - 1, cx > 0], [i + 1, cx < w - 1], [i - w, i >= w], [i + w, i < w * (h - 1)]]) {
+        if (!ok || next[k] !== -1) continue;      // -1 = 아직 안 가 봄, -2 = 막힘
+        const p = at(k);
+        if (k !== start && !free(p.x, p.z)) { next[k] = -2; continue; }
+        next[k] = i;
+        queue.push(k);
+      }
+    }
+    if (next[start] < 0) return null;
+    const cells = [from];
+    for (let i = start; i !== goal; i = next[i]) cells.push(at(next[i]));
+    cells[cells.length - 1] = to;            // 마지막은 칸 가운데가 아니라 정확한 자리로
+    // 곧장 갈 수 있는 구간은 한 번에 (계단처럼 꺾인 길을 펴 준다)
+    const path = [from];
+    for (let i = 0; i < cells.length - 1;) {
+      let j = cells.length - 1;
+      while (j > i + 1 && !clear(cells[i], cells[j])) j--;
+      path.push(cells[i = j]);
+    }
+    return path;
   }
 
   // 원(플레이어)과 회전된 직사각형(벽, 상자)의 충돌을 밀어내기로 해결

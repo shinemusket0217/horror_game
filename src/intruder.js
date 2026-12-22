@@ -6,6 +6,7 @@ import * as THREE from 'three';
 //   linger 앞문 바로 앞에서 아주 조금씩만 다가온다. 플레이어가 숨기 전까지 발소리와 흔들리는 빛이 계속된다
 //   arrive 플레이어가 숨으면 앞문 앞까지 와서 → stand 멈춰 서서 문 창으로 안을 비춘다
 //   visit  자물쇠를 열고, 허리를 숙여 들어와 손전등으로 교실을 훑고, 불을 끄고, 나가서 문을 닫고 떠난다 (잠그지는 않는다) (아래 VISIT)
+//   hunt   플레이어를 알아챘다: 멈춰서 비추다가 다가온다 (아래 HUNT). 닿으면 'catch'
 // 앞문 쪽에서 오는 이유: 4층 1-11은 뒷문 쪽 복도가 막다른 벽이다.
 //
 // 빛은 새로 만들지 않고 플레이어 손전등의 SpotLight를 컷신 동안 빌려 쓴다 (그동안 플레이어는 손전등을 끄고 넣는다).
@@ -60,6 +61,17 @@ const VISIT = {
   door: [[5.2, 0], [6.9, 1], [36.4, 1], [37.8, 0]],          // 문이 열린 정도
   fade: [[45.1, 1], [47.4, 0]],                              // 멀어지며 사라지는 빛
 };
+// 숨은 자리를 비추며 멈춰 있는 구간. 들켰을 때도 같은 시간만큼 비춘 뒤 움직인다
+export const DWELL = [21.4, 23.8];
+const STARE = DWELL[1] - DWELL[0];
+// ── 알아챘을 때 ── stare: 멈춰서 비추는 시간(초), speed: 다가오는 속도(m/s), stride: 한 걸음(m), lean: 앞으로 기운 각도, turn: 몸을 돌리는 빠르기
+const HUNT = {
+  spotted: { stare: 0.35, speed: 5.2, accel: 5, stride: 1.7, lean: 0.2, turn: 9 },    // 훑다가 눈에 띄었다 → 바로 달려든다
+  cameOut: { stare: STARE, speed: 5.2, accel: 5, stride: 1.7, lean: 0.2, turn: 6 },   // 숨어 있다 나왔다 → 비추다가 달려든다
+  light: { stare: STARE, speed: 0.62, accel: 1.5, stride: 0.8, lean: 0, turn: 3 },    // 숨은 채 손전등을 켰다 → 비추다가 선 채로 천천히 온다
+};
+const REACH = 0.85;                       // 이만큼 가까워지면 잡힌다 (m)
+const LOOM = 1.1;                         // 숨은 자리 앞에 다 와서 내려다보는 시간 (천천히 왔을 때)
 // 표에서 시각 t의 값 (out이 있으면 벡터로)
 function track(keys, t, out) {
   let i = 0;
@@ -114,7 +126,10 @@ function glowTexture(profile) {
 
 export class Intruder {
   // light: 빌려 쓸 플레이어 손전등 (THREE.SpotLight)
-  constructor(scene, light, { onStep, onEvent, onDoor } = {}) {
+  // findPath(from, to): 가구를 피해 가는 길 (교실 지역 좌표 [{x, z}, …], 없으면 null)
+  constructor(scene, light, { onStep, onEvent, onDoor, findPath } = {}) {
+    this.findPath = findPath || (() => null);
+    this.prey = { x: 0, y: 1, z: 0, hidden: null };   // 플레이어의 눈 자리 (교실 지역 좌표, main.js가 매 프레임 갱신). hidden: 숨어 있으면 그 앞에 와서 설 자리
     this.onStep = onStep || (() => {});
     this.onEvent = onEvent || (() => {});     // 들어왔다 나가는 동안 일어나는 일 (VISIT.events)
     this.onDoor = onDoor || (() => {});       // 앞문이 열린 정도 0..1
@@ -224,7 +239,7 @@ export class Intruder {
     this.t = -delay;
     this.mode = 'walk';
     this.z = FROM_Z; this.x = PATH_X;
-    this.phase = 0; this.stepCount = 0; this.moving = 1; this.turn = 0; this.reveal = 0;
+    this.phase = 0; this.stepCount = 0; this.moving = 1; this.turn = 0; this.reveal = 0; this.from = 0; this.pending = null;
     this.active = true;
     // 빛이 장면에서 빠졌다 들어오면 셰이더를 전부 다시 만드느라 끊긴다 → root는 늘 보이게 두고 부품만 숨긴다
     this.body.visible = this.haze.visible = this.glow.visible = this.beam.visible = false;
@@ -257,11 +272,77 @@ export class Intruder {
     this.body.visible = this.haze.visible = true;
   }
 
-  // 플레이어가 숨은 뒤: 앞문 앞까지 와서 멈춘다
-  arrive() { if (this.mode === 'linger') this.mode = 'arrive'; }
+  // 플레이어가 숨은 뒤, 또는 오래 숨지 않으면: 앞문 앞까지 와서 멈춘다
+  // rush: 창으로 들여다보지 않고 바로 자물쇠를 연다
+  arrive({ rush = false } = {}) {
+    if (this.mode !== 'linger') return;
+    this.mode = 'arrive';
+    this.from = rush ? 1.7 : 0;
+  }
+
+  // 알아챘다 (kind: HUNT의 이름). 문틀을 지나거나 스위치를 누르던 중이면 그 동작을 마치고 돌아본다
+  notice(kind) {
+    if (this.mode !== 'visit' || this.pending) return;
+    this.pending = kind;
+    this._turnOn();
+  }
+  _turnOn() {
+    const v = this.v;
+    if (track(VISIT.bend, v) > 0.02 || track(VISIT.reach, v) > 0.02 || (v < 13.8 && this.x > 3.05)) return;
+    this.mode = 'hunt';
+    this.h = { ...HUNT[this.pending], t: 0, v: 0, yaw: track(VISIT.yaw, v), aim: new THREE.Vector3(...track(VISIT.aim, v, [])), path: null, goal: null, there: 0 };
+  }
+
+  // 지금 (x, y, z)가 눈에 띄는지: 손전등이 비추는 쪽에 있거나 바로 곁에 있을 때. 가려졌는지는 main.js가 본다
+  notices(x, z) {
+    const dx = x - this.x, dz = z - this.z, d = Math.hypot(dx, dz);
+    if (d < 1.25) return true;
+    const a = track(VISIT.aim, this.v, []), ax = a[0] - this.torch.position.x, az = a[2] - this.torch.position.z;
+    return (dx * ax + dz * az) / (d * Math.hypot(ax, az)) > Math.cos(0.4);
+  }
+  get eye() { return { x: this.x, y: 2.3, z: this.z }; }
+
+  _hunt(dt) {
+    const h = this.h, { prey } = this;
+    h.t += dt;
+    h.aim.lerp(_v.set(prey.x, prey.y - 0.1, prey.z), 1 - Math.exp(-dt * 7));
+    let to = prey, want = 0;
+    if (h.t > h.stare) {
+      const goal = prey.hidden || prey;
+      if (!h.path || Math.hypot(goal.x - h.goal.x, goal.z - h.goal.z) > 0.25) {
+        h.goal = { x: goal.x, z: goal.z };
+        h.path = (this.findPath({ x: this.x, z: this.z }, h.goal) || [0, h.goal]).slice(1);    // 길이 막혔으면 곧장
+      }
+      while (h.path.length > 1 && Math.hypot(h.path[0].x - this.x, h.path[0].z - this.z) < 0.12) h.path.shift();
+      const left = Math.hypot(goal.x - this.x, goal.z - this.z);
+      if (left < (prey.hidden ? 0.05 : REACH)) {
+        h.there += dt;
+        if (h.there >= (prey.hidden && h.speed < 1 ? LOOM : 0)) { this.onEvent('catch'); return; }
+      } else {
+        to = h.path[0];
+        want = h.speed;
+      }
+    }
+    h.v += (want - h.v) * (1 - Math.exp(-dt * h.accel * (want ? 1 : 3)));
+    // 몸은 가는 쪽(멈춰 있으면 플레이어 쪽)으로 짧은 방향으로 돈다
+    const turn = Math.atan2(to.x - this.x, to.z - this.z) - h.yaw;
+    const spin = Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * h.turn));
+    h.yaw += spin;
+    let d = 0;
+    if (want) {
+      const dx = to.x - this.x, dz = to.z - this.z, far = Math.hypot(dx, dz);
+      d = Math.min(far, h.v * dt);
+      if (far > 1e-6) { this.x += dx / far * d; this.z += dz / far * d; }
+    }
+    if (dt > 0) this.moving += (clamp01((d + Math.abs(spin) * 0.3) / dt / 0.5) - this.moving) * (1 - Math.exp(-dt * 8));
+    this.phase += Math.PI * (d + Math.abs(spin) * 0.3) / h.stride;
+    // 복도로 나가거나 들어올 때는 문틀 아래로 숙인다
+    h.duck = 1 - ease((Math.abs(this.x - 4.55) - 0.45) / 0.6);
+  }
 
   _step(dt) {
-    if (this.mode === 'visit') this._visit(dt);
+    if (this.mode === 'hunt') this._hunt(dt);
+    else if (this.mode === 'visit') this._visit(dt);
     else if (this.mode === 'walk') {
       this.z = Math.min(NEAR_Z, this.z + SPEED * dt);
       this.phase += Math.PI * CADENCE * dt;
@@ -276,7 +357,7 @@ export class Intruder {
     } else {
       this.moving = Math.max(0, this.moving - dt / 0.4);
       this.turn = Math.min(1, this.turn + dt / TURN);
-      if (this.turn === 1) { this.mode = 'visit'; this.v = 0; }
+      if (this.turn === 1) { this.mode = 'visit'; this.v = this.from; }
     }
   }
 
@@ -291,24 +372,30 @@ export class Intruder {
     this.x = x; this.z = z;
     this.onDoor(track(VISIT.door, this.v));
     for (const [at, name] of VISIT.events) if (before < at && this.v >= at) this.onEvent(name);
+    if (this.pending) this._turnOn();
   }
 
   _pose(t) {
     const { phase, moving } = this;
     const turn = ease(this.turn), look = ease(this.turn * 1.6);   // 고개가 몸보다 먼저 돌아간다
     const sw = Math.sin(phase) * moving;
-    const visit = this.mode === 'visit', v = this.v;
-    const bend = visit ? track(VISIT.bend, v) : 0, crouch = visit ? track(VISIT.crouch, v) : 0;
+    const visit = this.mode === 'visit', v = this.v, h = this.mode === 'hunt' ? this.h : null;
+    const duck = h ? h.duck || 0 : 0, lean = h ? h.lean * clamp01(h.v / 3) : 0;
+    const bend = visit ? track(VISIT.bend, v) : Math.max(lean, 0.57 * duck), crouch = visit ? track(VISIT.crouch, v) : 0.48 * duck;
     const y = (Math.abs(Math.cos(phase)) - 1) * 0.04 * moving - 0.9 * SIZE.y * (1 - Math.cos(crouch));
 
     this.body.position.set(this.x + sw * 0.018, y, this.z);
-    this.body.rotation.y = visit ? track(VISIT.yaw, v) : -Math.PI / 2 * turn;             // 교실(-x) 쪽으로
+    this.body.rotation.y = h ? h.yaw : visit ? track(VISIT.yaw, v) : -Math.PI / 2 * turn;             // 교실(-x) 쪽으로
     this.torso.rotation.set(0.07 + bend, -sw * 0.07, sw * 0.02);
     this.torso.position.y = 0.9 + Math.sin(t * 1.7) * 0.004;
     this.head.rotation.set(0.1 - 0.05 * turn, -Math.PI / 2 * 0.75 * (look - turn), 0.05 * turn);   // 돌아선 뒤 고개를 살짝 기울인다
     if (visit) this.head.rotation.x = 0.05 - bend * track(VISIT.chin, v);
+    if (h) {                                   // 플레이어를 내려다본다 (문틀을 지날 때는 고개도 숙인다)
+      const down = Math.atan2(2.3 - this.prey.y, Math.hypot(this.prey.x - this.x, this.prey.z - this.z));
+      this.head.rotation.x = (Math.min(0.75, down) - bend) * (1 - duck) + 0.25 * duck;
+    }
     for (const l of this.legs) {
-      l.hip.rotation.x = -l.s * sw * 0.4 - crouch;
+      l.hip.rotation.x = -l.s * sw * (h && h.speed > 2 ? 0.62 : 0.4) - crouch;
       l.knee.rotation.x = Math.max(0, Math.cos(phase) * l.s) * 0.65 * moving + crouch * 2;
     }
     // 숙여도 팔은 아래로 늘어진다
@@ -323,9 +410,9 @@ export class Intruder {
     this.armR.rotation.x = ARM_WALK + (ARM_STAND - ARM_WALK) * turn - bend;
     this.body.updateMatrixWorld(true);
     this.root.worldToLocal(this.armR.localToWorld(this.torch.position.copy(HAND).sub(SHOULDER)));
-    if (visit) {
-      const a = track(VISIT.aim, v, this._aim ||= []);
-      dir.set(a[0], a[1], a[2]).sub(this.torch.position);
+    if (visit || h) {
+      if (h) dir.copy(h.aim); else dir.fromArray(track(VISIT.aim, v, this._aim ||= []));
+      dir.sub(this.torch.position);
       const far = Math.min(6, dir.length()) * 0.03;           // 손이 조금씩 흔들린다
       dir.x += Math.sin(t * 1.1) * far; dir.z += Math.sin(t * 0.8 + 1) * far;
       dir.y += (Math.sin(t * 1.7) * 0.6 + Math.sin(phase) * 2.2 * moving) * far;
@@ -349,9 +436,9 @@ export class Intruder {
     this.root.worldToLocal(this._cam.copy(camera.position));
     const { turn, dir } = this._pose(this.t);
     const gain = 1 / Math.max(exposure, 0.2);
-    const visit = this.mode === 'visit', inside = this.torch.position.x < 4.62;
-    const on = clamp01(this.t / 0.6) * (visit ? track(VISIT.fade, this.v) : 1);
-    const pane = visit ? (inside ? 0 : 1 - ease((this.v - 38.6) / 1.5)) : turn;    // 1 = 손전등이 문짝 바로 앞에 있다
+    const hunt = this.mode === 'hunt', visit = hunt || this.mode === 'visit', inside = this.torch.position.x < 4.62;
+    const on = clamp01(this.t / 0.6) * (visit && !hunt ? track(VISIT.fade, this.v) : 1);
+    const pane = visit ? (inside || hunt ? 0 : 1 - ease((this.v - 38.6) / 1.5)) : turn;    // 1 = 손전등이 문짝 바로 앞에 있다
     this.beamMat.uniforms.uWall.value.w = visit && inside ? -1e9 : this.wall;
     this.light.intensity = 130 * on;
     // 렌즈가 카메라를 볼수록 눈부시다
@@ -375,4 +462,5 @@ export class Intruder {
     if (n !== this.stepCount) { this.stepCount = n; this.onStep(this.body.getWorldPosition(this._to)); }
   }
 }
+const _v = new THREE.Vector3();
 const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
