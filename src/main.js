@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, caughtSound, grabSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, caughtSound, grabSound, stopDeathSound, previewDeathSound, setDeathKind, getDeathKind } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -763,7 +763,7 @@ function updateGrab(dt) {
     g.from = hide.on ? _off.set(-0.1, 0.3, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(1.3).add(camera.position).clone() : null;
     g.size = 0;
   }
-  if (before <= 0) { intruder.power = 1; grabRig.visible = true; grabSound(GRAB.end); }
+  if (before <= 0) { intruder.power = 1; grabRig.visible = true; grabSound(GRAB.end, hide.on); }
   if (g.k >= GRAB.end) { die(); return; }
   const near = clamp01(g.k / GRAB.reach) ** 1.6, grip = clamp01((g.k - GRAB.reach * 0.6) / 0.16), pull = clamp01((g.k - 0.26) / (GRAB.end - 0.26)) ** 2;
   const shake = grip * (0.35 + 0.65 * (1 - clamp01((g.k - 0.2) / 0.3)));
@@ -852,6 +852,7 @@ function resetStory(stage) {
   roomCut.active = false;
   skipEl.classList.remove('show');
   grab = null; regret = null; grabRig.visible = false;
+  stopDeathSound();
   dead = false; deathEl.classList.remove('show');
   intruder.stop();
   flashOn = lightOn = false;
@@ -900,7 +901,19 @@ function sceneHide() { sceneIn(); setHidden(true); updateHidden(0); }
 function sceneLight() { quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
 const sceneBox = document.getElementById('scenes');
 sceneBox.hidden = !(room.interactables || []).some((it) => it.kind === 'hide' && it.lit);    // 1-11이 없는 층에서는 뺀다
+// 사망 소리: 누르면 들려주고, 그 소리를 게임에서 쓴다 (이 브라우저에 기억)
+try { setDeathKind(localStorage.getItem('deathSound')); } catch { /* 저장소를 못 쓰면 기본 소리 */ }
+const markSound = () => { for (const b of sceneBox.querySelectorAll('[data-sound]')) b.classList.toggle('on', b.dataset.sound === getDeathKind()); };
+markSound();
 sceneBox.addEventListener('click', (e) => {
+  const { sound } = e.target.dataset;
+  if (sound) {
+    e.target.blur();
+    setDeathKind(sound); markSound();
+    try { localStorage.setItem('deathSound', sound); } catch { /* 이번에만 쓴다 */ }
+    previewDeathSound(GRAB.end);
+    return;
+  }
   const run = SCENES[e.target.dataset?.scene];
   if (!run) return;
   e.target.blur();                         // 컷신을 건너뛰는 Enter가 버튼을 다시 누르지 않게

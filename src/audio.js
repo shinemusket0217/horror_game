@@ -1,4 +1,6 @@
 // 소리 파일 없이 만드는 짧은 효과음 (손전등 딸깍, 형광등 켜지는 소리).
+import { deathBus, playGrab, playEnd, isKind } from './deathsound.js';
+
 let ctx = null;
 
 function ac() {
@@ -233,48 +235,41 @@ export function tvCrashSound() {
   for (let i = 0; i < 26; i++) burst(a, t + 0.02 + r() * r() * 0.8, out, { dur: 0.02 + r() * 0.05, type: 'bandpass', freq: 3000 + r() * 5000, q: 4, gain: 0.12 + r() * 0.25, attack: 0.001 });
 }
 
-// 손이 덮치는 순간: 살이 '쩍' 부딪히는 소리 + 귀를 긁는 불협화음 (dur초 동안 커지다 뚝 끊긴다)
-export function grabSound(dur) {
+// ── 잡혀서 죽을 때 ── 소리는 deathsound.js. 어떤 것을 쓸지는 H 패널 '사망 소리'에서 고른다
+let deathKind = 'choke', deathOut = null, previewTimer = 0;
+export const getDeathKind = () => deathKind;
+export function setDeathKind(kind) { if (isKind(kind)) deathKind = kind; }
+// 나던 소리를 얼른 줄여 끈다 (다시 시작할 때)
+export function stopDeathSound() {
+  clearTimeout(previewTimer);
+  if (!deathOut) return;
+  const out = deathOut, a = out.context;
+  deathOut = null;
+  out.gain.setTargetAtTime(0, a.currentTime, 0.04);
+  setTimeout(() => out.disconnect(), 400);
+}
+// 손이 덮치는 dur초 동안. hidden = 숨어 있다 잡힘
+export function grabSound(dur, hidden = false) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.005, end = t + dur, out = a.createGain(), r = Math.random;
-  out.gain.setValueAtTime(0.5, t);
-  out.gain.linearRampToValueAtTime(1, end - 0.03);
-  out.gain.linearRampToValueAtTime(0, end);
-  out.connect(a.destination);
-  const f = a.createBiquadFilter();
-  f.type = 'bandpass'; f.Q.value = 0.6;
-  f.frequency.setValueAtTime(900, t);
-  f.frequency.exponentialRampToValueAtTime(2600, end);
-  f.connect(out);
-  for (const hz of [207, 293, 311, 622, 659, 932]) {
-    const o = a.createOscillator(), g = a.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(hz * 0.8, t);
-    o.frequency.exponentialRampToValueAtTime(hz * (1.25 + r() * 0.15), end);
-    g.gain.value = 0.11;
-    o.connect(g).connect(f);
-    o.start(t); o.stop(end + 0.02);
-  }
-  burst(a, t, out, { dur: dur, type: 'highpass', freq: 1800, gain: 0.35, attack: 0.03 });
-  burst(a, t + 0.12, out, { dur: 0.09, type: 'bandpass', freq: 950, q: 0.8, gain: 1.6, attack: 0.001 });
-  burst(a, t + 0.12, out, { dur: 0.2, type: 'lowpass', freq: 260, gain: 1.6, attack: 0.001 });
+  stopDeathSound();
+  deathOut = deathBus(a);
+  playGrab(deathKind, a, a.currentTime + 0.005, deathOut, dur, hidden);
 }
-
-// 화면이 끊길 때: 낮게 '쿵'
+// 화면이 끊길 때부터
 export function caughtSound() {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.005, out = stepBus(a), o = a.createOscillator(), og = a.createGain();
-  o.frequency.setValueAtTime(90, t);
-  o.frequency.exponentialRampToValueAtTime(32, t + 0.5);
-  og.gain.setValueAtTime(1, t);
-  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
-  o.connect(og).connect(out);
-  o.start(t);
-  o.stop(t + 0.95);
-  burst(a, t, out, { dur: 0.25, type: 'lowpass', freq: 500, gain: 1.3 });
-  burst(a, t, out, { dur: 0.1, type: 'bandpass', freq: 1200, q: 0.7, gain: 0.8 });
+  deathOut ||= deathBus(a);
+  playEnd(deathKind, a, a.currentTime + 0.005, deathOut);
+}
+// 패널에서 들어 보기
+export async function previewDeathSound(dur) {
+  const a = ac();
+  if (!a) return;
+  await a.resume();
+  grabSound(dur);
+  previewTimer = setTimeout(caughtSound, dur * 1000);
 }
 
 // 앞문 자물쇠 (복도에서 여는 소리, 교실 안에서 듣는다)
