@@ -172,7 +172,7 @@ const wallSwitch = (room.interactables || []).find((it) => it.kind === 'lightSwi
 let leaving = false;        // 목표 '교실에서 나가기'가 떠 있는 동안
 const intruder = new Intruder(scene, flash, {
   onStep(p) {
-    distantStep(p.setY(room.groundY + 0.1));
+    distantStep(p.setY(room.groundY + 0.1), intruder.mode === 'hunt' && intruder.h.speed > 2);
   },
   onDoor(k) { frontDoor.slide(k); },
   findPath(from, to) {                     // 교실 지역 좌표 ↔ 세계 좌표

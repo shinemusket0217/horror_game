@@ -15,6 +15,23 @@ function ac() {
   return ctx;
 }
 
+// 모든 소리가 나가는 곳. 0.7까지는 그대로 두고, 여러 소리가 겹쳐 그보다 커지면 부드럽게 눌러 찢어지지 않게 한다
+let master = null;
+function speaker(a) {
+  if (master) return master;
+  const RANGE = 8, N = 8193, curve = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const x = (i / (N - 1) * 2 - 1) * RANGE, m = Math.abs(x);
+    curve[i] = m < 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((m - 0.7) / 0.28));
+  }
+  const shape = a.createWaveShaper();
+  shape.curve = curve;
+  master = a.createGain();
+  master.gain.value = 1 / RANGE;
+  master.connect(shape).connect(a.destination);
+  return master;
+}
+
 function noiseBurst(dur, freq, q, gain, out = null) {
   const a = ac();
   if (!a) return;
@@ -30,7 +47,7 @@ function noiseBurst(dur, freq, q, gain, out = null) {
   f.Q.value = q;
   const g = a.createGain();
   g.gain.value = gain;
-  src.connect(f).connect(g).connect(out || a.destination);
+  src.connect(f).connect(g).connect(out || speaker(a));
   src.start();
 }
 
@@ -40,17 +57,17 @@ const FALL = 1.4;                          // 클수록 거리에 따라 빨리 
 let ear = null, isBlocked = () => false;
 const spots = new Set();
 export function setEar(camera, blocked) { ear = camera; isBlocked = blocked; }
-// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기
-function place(a, pos, { ref, life, max = 1.25, wall = 0.6 }) {
+// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기, fall = 이 소리만 다르게 줄어들 때
+function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL }) {
   const input = a.createGain();
   if (!ear || !pos) { input.connect(stepBus(a)); return input; }
   const air = a.createBiquadFilter(), pan = a.createStereoPanner(), dry = a.createGain(), send = a.createGain();
   air.type = 'lowpass'; air.Q.value = 0.5;
   input.connect(air).connect(pan);
-  pan.connect(dry).connect(a.destination);
+  pan.connect(dry).connect(speaker(a));
   stepBus(a);
   pan.connect(send).connect(echo);
-  const s = { a, pos: pos.clone(), ref, max, wall, air, pan, dry, send };
+  const s = { a, pos: pos.clone(), ref, max, wall, fall, air, pan, dry, send };
   hear(s, true);
   spots.add(s);
   setTimeout(() => { spots.delete(s); input.disconnect(); dry.disconnect(); send.disconnect(); }, (life + 0.5) * 1000);
@@ -59,7 +76,7 @@ function place(a, pos, { ref, life, max = 1.25, wall = 0.6 }) {
 function hear(s, now = false) {
   const { pos } = s, e = ear.matrixWorld.elements, dx = pos.x - e[12], dy = pos.y - e[13], dz = pos.z - e[14];
   const d = Math.hypot(dx, dy, dz), far = Math.max(d, 0.3), walled = isBlocked(pos);
-  const g = Math.min(s.max, (s.ref / far) ** FALL) * (walled ? s.wall : 1);
+  const g = Math.min(s.max, (s.ref / far) ** s.fall) * (walled ? s.wall : 1);
   const set = (param, v) => { if (now) param.value = v; else param.setTargetAtTime(v, s.a.currentTime, 0.06); };
   set(s.dry.gain, g);
   set(s.send.gain, g ** 0.75);
@@ -168,8 +185,8 @@ function stepBus(a) {
   const dry = a.createGain();
   dry.gain.value = 1;
   const input = a.createGain();
-  input.connect(dry).connect(a.destination);
-  input.connect(conv).connect(wet).connect(a.destination);
+  input.connect(dry).connect(speaker(a));
+  input.connect(conv).connect(wet).connect(speaker(a));
   bus = input; echo = conv;
   return bus;
 }
@@ -231,14 +248,30 @@ export function footstep({ run = false, crunch = false } = {}) {
 }
 
 // 그 사람의 발소리: 복도에 있으면 벽 너머라 둔하고, 가까워질수록 크고 또렷하다
-export function distantStep(pos) {
+// run: 쫓아 뛰어올 때. 바닥을 내리찍어 훨씬 크고, 다른 소리보다 가파르게 커진다
+const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8 };
+export function distantStep(pos, run = false) {
   if (stepVolume <= 0) return;
   const a = ac();
   if (!a || a.state !== 'running') return;
   const out = a.createGain();
   out.gain.value = stepVolume * 2.6 * (0.85 + Math.random() * 0.3);
-  out.connect(place(a, pos, { ref: 3.5, max: 1.8, wall: 0.7, life: 0.3 }));
+  out.connect(place(a, pos, { ...(run ? RUN : { ref: 3.5, max: 1.8, wall: 0.7 }), life: 0.4 }));
   const t = a.currentTime + 0.005, r = Math.random;
+  if (run) {                               // 발 전체로 '쾅'
+    const o = a.createOscillator(), g = a.createGain();
+    o.frequency.setValueAtTime(135 + r() * 20, t);
+    o.frequency.exponentialRampToValueAtTime(52, t + 0.12);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.5, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.connect(g).connect(out);
+    o.start(t); o.stop(t + 0.22);
+    burst(a, t, out, { dur: 0.13, type: 'lowpass', freq: 520 + r() * 120, gain: 1.3 });
+    burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 1100 + r() * 300, q: 1, gain: 0.6 });
+    burst(a, t + 0.05 + r() * 0.02, out, { dur: 0.05, type: 'bandpass', freq: 700 + r() * 200, q: 0.9, gain: 0.35 });
+    return;
+  }
   // 구두 뒤축 '뚜벅' + 뒤이어 닿는 앞축
   burst(a, t, out, { dur: 0.11, type: 'lowpass', freq: 380 + r() * 80, gain: 0.9 });
   burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 900 + r() * 200, q: 1.2, gain: 0.4 });
@@ -289,7 +322,7 @@ export function grabSound() {
   stopDeathSound();
   deathOut = a.createGain();
   deathOut.gain.value = 0.9;
-  deathOut.connect(a.destination);
+  deathOut.connect(speaker(a));
   sample(a, a.currentTime, deathOut, 'throat');
 }
 const fadeOut = (out, time) => {
@@ -312,7 +345,7 @@ export function heartbeat(fear) {
   const a = ctx, now = a.currentTime;
   if (!heartOut) {
     heartOut = a.createGain();
-    heartOut.connect(a.destination);
+    heartOut.connect(speaker(a));
     nextBeat = now + 0.35;
   }
   heartOut.gain.value = heartVolume;
