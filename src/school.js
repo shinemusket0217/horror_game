@@ -563,7 +563,22 @@ export function buildFloor(scene, map, floorNo) {
       for (let u = len / 3; u < len - 0.1; u += len / 3) part(u - 0.006, u + 0.006, top + 0.035, CH, ...lip, M.skirting);
     }
   };
-  for (const b of F.barriers || []) {
+  // 도면의 폭이 양옆 벽보다 좁으면 그 사이로 안쪽이 보인다: 가까운 벽(0.8 m 안)에 닿을 때까지 넓힌다
+  const fitWalls = (b) => {
+    const [u, w, v, d] = b.w >= b.d ? ['x', 'w', 'z', 'd'] : ['z', 'd', 'x', 'w'], hu = u === 'x' ? 'hx' : 'hz', hv = v === 'x' ? 'hx' : 'hz';
+    let lo = 0.8, hi = 0.8;
+    for (const c of colliders) {
+      if (c.rot || c[hu] <= 0 || c[v] + c[hv] < b[v] + 0.05 || c[v] - c[hv] > b[v] + b[d] - 0.05) continue;
+      const c0 = c[u] - c[hu], c1 = c[u] + c[hu], mid = b[u] + b[w] / 2;
+      if (c1 < mid) lo = Math.min(lo, Math.max(0, b[u] - c1));
+      else if (c0 > mid) hi = Math.min(hi, Math.max(0, c0 - b[u] - b[w]));
+    }
+    if (lo >= 0.8) lo = 0;
+    if (hi >= 0.8) hi = 0;
+    return { ...b, [u]: b[u] - lo, [w]: b[w] + lo + hi };
+  };
+  for (const plan of F.barriers || []) {
+    const b = fitWalls(plan);
     if (b.type === 'shutter') shutter(b);
     else {
       fireDoor(b);
