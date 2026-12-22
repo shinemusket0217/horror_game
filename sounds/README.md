@@ -5,4 +5,4 @@
 | 파일 | 내용 | 출처 |
 | --- | --- | --- |
 | `throat.mp3` | 잡혀서 죽을 때 (원본 그대로) | Rotten Zombie Death (scorpion67890) https://freesound.org/s/151710/ |
-| `heart1.mp3` `heart2.mp3` | 심장 '쿵-쿵'의 첫 박과 둘째 박 | heartbeats.wav (fuzzpapi) https://freesound.org/s/147338/ |
+| `lub.mp3` `dub.mp3` | 심장 '쿵-쿵'의 첫 박과 둘째 박 | SHORT HEART BEATS CLEAN (metrostock99) https://freesound.org/s/141624/ |

@@ -259,7 +259,7 @@ export function stopDeathSound() {
   deathOut = null;
 }
 
-// ── 심장 소리 ── 숨어 있는 동안 매 프레임 부른다. fear 0~1: 클수록 빠르고 크게 뛴다
+// ── 심장 소리 ── 숨어 있는 동안 매 프레임 부른다. fear 0~1: 원본(분당 60번)보다 느리고 작게 시작해, 빨라지는 만큼 커진다
 // 박자는 소리 시계로 조금 앞서 예약한다 (화면이 느려도 박자가 흔들리지 않게)
 let heartVolume = 0.8, heartOut = null, nextBeat = 0;
 export function setHeartVolume(v) { heartVolume = v; }
@@ -273,10 +273,10 @@ export function heartbeat(fear) {
   }
   heartOut.gain.value = heartVolume;
   if (nextBeat > now + 0.12) return;
-  const t = Math.max(now, nextBeat), k = (0.3 + 0.7 * fear) * (0.92 + Math.random() * 0.16), rate = 0.94 + 0.1 * fear;
-  sample(a, t, heartOut, 'heart1', { gain: k, rate });
-  sample(a, t + 0.31 - 0.11 * fear, heartOut, 'heart2', { gain: k * 0.85, rate });     // 쿵-쿵
-  nextBeat = t + 60 / (66 + 84 * fear) * (0.98 + Math.random() * 0.04);
+  const t = Math.max(now, nextBeat), k = (0.1 + 0.9 * fear ** 1.3) * (0.94 + Math.random() * 0.12);
+  sample(a, t, heartOut, 'lub', { gain: k });
+  sample(a, t + 0.35 - 0.15 * fear, heartOut, 'dub', { gain: k });     // 쿵-쿵
+  nextBeat = t + 60 / (44 + 106 * fear) * (0.98 + Math.random() * 0.04);
 }
 export function stopHeartbeat() {
   if (heartOut) fadeOut(heartOut, 0.05);
