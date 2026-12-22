@@ -196,7 +196,7 @@ export class Intruder {
     this.armR = new Arm(-1, mat);
     this.armL.mesh.position.set(-SHOULDER.x, SHOULDER.y - 0.9, SHOULDER.z);
     this.armR.mesh.position.set(SHOULDER.x, SHOULDER.y - 0.9, SHOULDER.z);
-    this.handL = new GrabHand(mat, { forearm: false });
+    this.handL = new GrabHand(mat, { fine: false });
     this.handL.root.scale.setScalar(PALM);
     this.fistR = mesh(fistGeometry(), torso, 0, 0, 0);
     torso.add(this.armL.mesh, this.armR.mesh, this.handL.root);
@@ -341,8 +341,9 @@ export class Intruder {
 
   _hunt(dt) {
     const h = this.h, { prey } = this;
-    if (h.caught) {                            // 잡았다: 그 자리에 멈춰 몸을 세운다 (덮치는 손은 main.js가 화면에 그린다)
-      h.v *= Math.exp(-dt * 10); this.moving *= Math.exp(-dt * 8);
+    if (h.caught) {                            // 잡았다: 그 자리에 멈춰, 앞으로 조금 기울인 채 손을 뻗는다 (뻗는 팔은 main.js의 updateGrab)
+      if (h.speed > 2) h.v = 1.5 + (h.v - 1.5) * Math.exp(-dt * 10);
+      this.moving *= Math.exp(-dt * 8);
       return;
     }
     h.t += dt;

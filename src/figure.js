@@ -270,18 +270,15 @@ export class Leg {
 }
 
 // ── 긴 손가락의 왼손 ── 원점 = 손바닥 가운데. 손바닥은 +z, 손가락은 +y, 손목은 (0, WRIST, 0)
-// forearm: 화면을 덮칠 때 쓰는 큰 손 (아래 뒤로 빠지는 팔까지, 촘촘하게). 없으면 몸에 붙는 손
+// fine: 화면을 덮칠 때 쓰는 촘촘한 손. 아니면 몸에 붙는 가벼운 손. 팔은 Arm으로 따로 잇는다
 export const WRIST = -0.07;
 export class GrabHand {
-  constructor(material, { forearm = true } = {}) {
-    const root = this.root = new THREE.Group(), wrist = 0.42, reach = new THREE.Vector3(0, -0.92, 0.38);
-    let arm = loft(forearm ? [
-      [0.02, 0, 0, 0.02, 0.02], [0, 0, 0, 0.034, 0.03], [-0.12, 0, 0, 0.038, 0.032], [-0.26, 0, 0, 0.026, 0.021], [-0.37, 0, 0, 0.022, 0.016], [-0.41, 0, 0, 0.026, 0.017],
-      [-0.44, 0, 0, 0.036, 0.017], [-0.48, 0, 0, 0.045, 0.016], [-0.52, 0, 0, 0.047, 0.0135], [-0.545, 0, -0.001, 0.044, 0.011], [-0.556, 0, -0.002, 0.036, 0.007],
-    ] : [
+  constructor(material, { fine = true } = {}) {
+    const root = this.root = new THREE.Group(), wrist = 0.42;
+    const arm = loft([
       [-0.395, 0, 0, 0.01, 0.008], [-0.402, 0, 0, 0.02, 0.018], [-0.415, 0, 0, 0.024, 0.02], [-0.44, 0, 0, 0.034, 0.018], [-0.48, 0, 0, 0.045, 0.016], [-0.52, 0, 0, 0.047, 0.0135], [-0.545, 0, -0.001, 0.044, 0.011], [-0.556, 0, -0.002, 0.036, 0.007],
     ], {
-      n: forearm ? 150 : 30, sides: forearm ? 44 : 18, seed: 7,
+      n: fine ? 70 : 30, sides: fine ? 44 : 18, seed: 7,
       // 손금과 쭈글쭈글한 주름 (손바닥 쪽만)
       shape(y, a) {
         const palm = smooth((-0.4 - y) / 0.03) * smooth((1.35 - Math.abs(a)) / 0.4);
@@ -296,14 +293,7 @@ export class GrabHand {
         [-0.4, Math.PI / 2, 0.006, 0.014, 0.4], [-0.4, -Math.PI / 2, 0.007, 0.014, 0.4],
       ],
     });
-    const at = new THREE.Vector3(0, -wrist, 0);
-    if (forearm) {
-      // 팔꿈치 위로도 이어 붙인다 (화면 밖까지 나가서 팔 끝이 보이지 않게)
-      arm = join(arm, loft([[0.56, 0, 0, 0.02, 0.02], [0.54, 0, 0, 0.044, 0.04], [0.25, 0, 0, 0.038, 0.034], [0.07, 0, 0, 0.034, 0.031], [0.02, 0, 0, 0.042, 0.038], [-0.03, 0, 0, 0.04, 0.034], [-0.1, 0, 0, 0.034, 0.028]], { n: 40, sides: 24 }));
-      bendAt(arm, wrist, reach, DOWN, 0.045);
-      at.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(DOWN, reach.clone().normalize()));
-    }
-    arm.translate(-at.x, -at.y + 0.07, -at.z).rotateZ(Math.PI);
+    arm.translate(0, wrist + 0.07, 0).rotateZ(Math.PI);
     const m = new THREE.Mesh(arm, material);
     m.castShadow = true;
     root.add(m);
@@ -313,7 +303,7 @@ export class GrabHand {
         [0.012, 0, 0, r * 0.7, r * 0.7], [0, 0, 0, r * 1.15, r * 1.1], [-len * 0.2, 0, 0, r * 0.88, r * 0.9], [-len * 0.38, 0, 0, r * 1.12, r * 1.08], [-len * 0.55, 0, 0, r * 0.78, r * 0.82],
         [-len * 0.68, 0, 0, r * 0.98, r * 0.95], [-len * 0.82, 0, 0, r * 0.72, r * 0.7], [-len * 0.9, 0, -r * 0.1, r * 0.6, r * 0.45], [-len, 0, r * 0.1, r * 0.1, r * 0.08],
       ], {
-        n: forearm ? 60 : 20, sides: forearm ? 12 : 7, seed: x * 90,
+        n: fine ? 60 : 20, sides: fine ? 12 : 7, seed: x * 90,
         bumps: [0.01, 0.36, 0.4, 0.66, 0.7].map((k) => [-len * k, 0, -r * 0.16, len * 0.012, 1.1]),   // 마디 주름
       });
       const flesh = new Flesh(geo, material, [{ y: 0, top: 0.004, len: 0.02 }, { y: -len * 0.38, top: -len * 0.29, len: len * 0.18 }, { y: -len * 0.68, top: -len * 0.61, len: len * 0.14 }]);

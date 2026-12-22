@@ -11,7 +11,7 @@ import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
 import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
 import { Intruder, DWELL } from './intruder.js';
-import { GrabHand } from './figure.js';
+import { GrabHand, Arm, WRIST } from './figure.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -200,12 +200,18 @@ const grabMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.5
 grabMat.userData.unique = true;
 const grabHand = new GrabHand(grabMat);
 grabHand.root.userData.dynamic = true;
-scene.add(grabHand.root);
+// 그 사람의 왼쪽 어깨에서 손목까지 이어지는 팔. 팔꿈치를 펴면서 뻗고, 끌어당길 때 다시 굽는다
+const grabArm = new Arm(1, grabMat);
+const grabRig = new THREE.Group();
+grabRig.add(grabArm.mesh, grabHand.root);
+grabRig.userData.dynamic = true;
+scene.add(grabRig);
 // 코앞의 물건(충전함, TV)에 팔이 파묻히거나 눈부심에 덮이지 않게, 손에 든 물건처럼 맨 마지막에 깊이를 비우고 그린다
 grabMat.transparent = true;
-grabHand.root.children.forEach((m, i) => { m.renderOrder = 1100 + (i ? 1 : 0); });
-grabHand.root.children[0].frustumCulled = false;
-grabHand.root.children[0].onBeforeRender = (renderer) => renderer.clearDepth();
+for (const m of grabHand.root.children) m.renderOrder = 1101;
+grabArm.mesh.renderOrder = 1100;
+grabArm.mesh.frustumCulled = false;
+grabArm.mesh.onBeforeRender = (renderer) => renderer.clearDepth();
 
 // ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
 const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 2400);
@@ -288,7 +294,7 @@ const culled = [];
 scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
 for (const m of Object.values(held)) m.visible = true;    // 손에 드는 물건도 미리 컴파일
 intruder.setVisible(true);                                 // 컷신에 나오는 사람도
-grabHand.root.visible = true;
+grabRig.visible = true;
 for (const v of [true, false]) {
   lamps.setLightsVisible(v);
   moon.shadow.needsUpdate = true;
@@ -298,7 +304,7 @@ for (const v of [true, false]) {
 for (const o of culled) o.frustumCulled = true;
 for (const m of Object.values(held)) m.visible = false;
 intruder.setVisible(false);
-grabHand.root.visible = false;
+grabRig.visible = false;
 // 달빛 그림자 맵은 위에서 (모든 교실이 보이는 상태로) 그린 것을 계속 쓴다
 
 // ── 설정값 적용 ──
@@ -745,13 +751,19 @@ function startGrab() {
     if (lamps.anyOn) lamps.toggleSequence();
   }
 }
+const _wrist = new THREE.Vector3(), _pole = new THREE.Vector3();
 function updateGrab(dt) {
   const g = grab, clamp01 = (t) => Math.min(1, Math.max(0, t));
   g.t += dt;
   const before = g.k;
   g.k = g.t - g.wait;
   if (g.k <= 0) return;
-  if (before <= 0) { intruder.power = 1; grabHand.root.visible = true; grabSound(GRAB.end); }
+  if (before <= 0) {
+    // 팔이 나오는 곳: 그 사람의 어깨. 숨어 있을 때는 어깨가 TV에 가리므로 틈새 저편
+    g.from = hide.on ? _off.set(-0.1, 0.3, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(1.3).add(camera.position).clone() : null;
+    g.size = 0;
+  }
+  if (before <= 0) { intruder.power = 1; grabRig.visible = true; grabSound(GRAB.end); }
   if (g.k >= GRAB.end) { die(); return; }
   const near = clamp01(g.k / GRAB.reach) ** 1.6, grip = clamp01((g.k - GRAB.reach * 0.6) / 0.16), pull = clamp01((g.k - 0.26) / (GRAB.end - 0.26)) ** 2;
   const shake = grip * (0.35 + 0.65 * (1 - clamp01((g.k - 0.2) / 0.3)));
@@ -764,12 +776,21 @@ function updateGrab(dt) {
   camera.position.y += 0.08 * pull;
   grabHand.close(grip);
   intruder.veil = 0.96 * clamp01(g.k / 0.1);
-  // 손: 화면 왼쪽 바깥에서 휘둘러 와 얼굴을 옆으로 덮는다 (손가락은 오른쪽, 엄지는 위)
-  _off.set(-0.82 * (1 - near) - 0.07 + 0.05 * pull, 0.16 * (1 - near) + 0.012, -0.95 + 0.76 * near - 0.03 * (1 - grip) + 0.07 * pull);
-  grabHand.root.position.copy(_off.applyQuaternion(camera.quaternion)).add(camera.position);
+  // 손: 어깨 앞에서 정면으로 곧장 뻗어 와 얼굴을 움켜쥔다. 처음엔 손가락이 이쪽을 향하고, 닿으면서 손바닥이 얼굴을 덮는다
+  const shoulder = g.from || intruder.armL.mesh.getWorldPosition(g.at ||= new THREE.Vector3());
+  _off.set(0.01, -0.055 + 0.04 * pull, -0.21 - 0.03 * (1 - grip) + 0.07 * pull).applyQuaternion(camera.quaternion).add(camera.position);
+  grabHand.root.position.lerpVectors(shoulder, _off, 0.42 + 0.58 * near);
+  grabHand.root.position.y -= 0.12 * Math.sin(Math.PI * near);
   grabHand.root.quaternion.copy(camera.quaternion);
-  grabHand.root.rotateZ(-Math.PI / 2 - 0.12 - 0.3 * (1 - near) + Math.sin(g.k * 83) * 0.015 * shake);
-  grabHand.root.rotateX(-0.5 * (1 - near));
+  grabHand.root.rotateZ(0.28 + Math.sin(g.k * 83) * 0.015 * shake);
+  grabHand.root.rotateX(1.05 - 0.6 * near);
+  grabRig.updateMatrixWorld(true);
+  // 팔: 어깨에서 손목까지. 다 뻗었을 때 팔꿈치가 거의 펴지는 크기로
+  const { mesh } = grabArm, wrist = grabHand.root.localToWorld(_wrist.set(0, WRIST, 0)).sub(shoulder);
+  g.size = Math.max(g.size, _off.distanceTo(shoulder) / 0.485, wrist.length() / 0.4795);
+  mesh.position.copy(shoulder);
+  mesh.scale.setScalar(g.size);
+  grabArm.reach(wrist.divideScalar(g.size), _pole.set(0.35, -0.95, 0).applyQuaternion(camera.quaternion));
 }
 
 // ── 죽음 ── 잡히면 화면이 끊기고, 목표 '숨기'가 뜬 때로 돌아가 다시 한다
@@ -779,7 +800,7 @@ function die() {
   dead = true; deadFor = 0;
   regret = null;
   grab = null;
-  grabHand.root.visible = false;
+  grabRig.visible = false;
   intruder.stop();
   flashOn = false;
   lendMoon(false);
@@ -830,7 +851,7 @@ function resetStory(stage) {
   if (intro.active) { intro.start(); intro.finish(); }
   roomCut.active = false;
   skipEl.classList.remove('show');
-  grab = null; regret = null; grabHand.root.visible = false;
+  grab = null; regret = null; grabRig.visible = false;
   dead = false; deathEl.classList.remove('show');
   intruder.stop();
   flashOn = lightOn = false;
