@@ -81,7 +81,7 @@ function bendAt(geo, at, from, to, soft) {
 export const torsoGeometry = () => loft([
   [-0.085, 0, -0.002, 0.012, 0.02], [-0.072, 0, -0.002, 0.045, 0.045], [-0.045, 0, -0.002, 0.092, 0.064], [0, 0, -0.002, 0.122, 0.074], [0.05, 0, -0.002, 0.124, 0.07], [0.1, 0, 0, 0.104, 0.058],
   [0.16, 0, 0.002, 0.09, 0.052], [0.22, 0, 0.004, 0.096, 0.062], [0.3, 0, 0.002, 0.12, 0.08], [0.38, 0, -0.004, 0.136, 0.084], [0.44, 0, -0.01, 0.158, 0.073],
-  [0.485, 0, -0.012, 0.188, 0.046], [0.512, 0, -0.012, 0.178, 0.036], [0.535, 0, -0.012, 0.118, 0.04], [0.56, 0, -0.008, 0.062, 0.041], [0.6, 0, 0, 0.041, 0.039], [0.66, 0, 0.012, 0.037, 0.038], [0.7, 0, 0.018, 0.033, 0.034],
+  [0.485, 0, -0.012, 0.188, 0.046], [0.512, 0, -0.012, 0.178, 0.036], [0.535, 0, -0.012, 0.118, 0.04], [0.56, 0, -0.008, 0.062, 0.041], [0.59, 0, 0.002, 0.043, 0.04], [0.612, 0, 0.008, 0.038, 0.034], [0.628, 0, 0.012, 0.018, 0.016],
 ], {
   n: 84, sides: 30, seed: 1,
   bumps: [
@@ -118,7 +118,7 @@ export const headGeometry = () => join(
       [0.155, 1.68, 0.014, 0.022, 0.09], [0.155, -1.68, 0.014, 0.022, 0.09],        // 귀
     ],
   }),
-  loft([[-0.07, 0, -0.022, 0.016, 0.016], [-0.02, 0, -0.012, 0.033, 0.034], [0.03, 0, -0.008, 0.035, 0.038], [0.09, 0, 0, 0.04, 0.05], [0.14, 0, 0, 0.03, 0.04]], { n: 10, sides: 14 }),
+  loft([[-0.06, 0, -0.018, 0.016, 0.016], [-0.035, 0, -0.016, 0.036, 0.034], [0, 0, -0.013, 0.0395, 0.039], [0.03, 0, -0.009, 0.037, 0.039], [0.09, 0, 0, 0.04, 0.05], [0.14, 0, 0, 0.03, 0.04]], { n: 10, sides: 14 }),
 );
 
 // ── 팔: 어깨 끝이 뾰족하고, 팔꿈치 뼈가 튀어나온다 ──
@@ -131,30 +131,65 @@ const armBumps = (upper, fore, out) => [
   [-upper, Math.PI, 0.013, 0.016, 0.38], [-upper, Math.PI / 2, 0.006, 0.016, 0.4], [-upper, -Math.PI / 2, 0.006, 0.016, 0.4],   // 팔꿈치
   [-upper - fore * 0.93, out, 0.006, 0.01, 0.4],                                    // 손목뼈
 ];
-const finger = (len, r, curl, axis) => bendAt(loft([
-  [0.008, 0, 0, r * 0.8, r * 0.8], [0, 0, 0, r * 1.15, r * 1.15], [-len * 0.25, 0, 0, r * 0.85, r * 0.85], [-len * 0.45, 0, 0, r * 1.1, r * 1.1], [-len * 0.72, 0, 0, r * 0.8, r * 0.8], [-len * 0.95, 0, 0, r * 0.5, r * 0.5], [-len, 0, 0, r * 0.15, r * 0.15],
-], { n: 12, sides: 7 }), len * 0.45, DOWN, DOWN.clone().applyAxisAngle(axis, curl), len * 0.08);
-const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+// 어깨에서 손목까지 한 장. reach(손목이 갈 곳)로 어깨와 팔꿈치를 알아서 굽힌다 (원점 = 어깨)
+const UPPER = 0.285, FORE = 0.2, RINGS = 60, SIDES = 16;
+const _w = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _k = new THREE.Vector3();
+const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _qs = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qr = new THREE.Quaternion(), ONE = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
+export class Arm {
+  constructor(side, material) {
+    const geo = loft(ARM(UPPER, FORE, side), { n: RINGS, sides: SIDES, bumps: armBumps(UPPER, FORE, side * Math.PI / 2), seed: side });
+    const { position, normal } = geo.attributes;
+    position.usage = normal.usage = THREE.DynamicDrawUsage;
+    this.rest = position.array.slice();
+    this.restN = normal.array.slice();
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.7);
+    this.mesh = new THREE.Mesh(geo, material);
+    this.mesh.castShadow = true;
+    this.wrist = new THREE.Vector3();      // 실제로 닿은 손목 자리
+    this.fore = new THREE.Vector3();       // 팔꿈치 → 손목 방향
+    this.at = new THREE.Vector3(9, 9, 9);
+    this.pole = new THREE.Vector3();
+  }
 
-// 늘어뜨린 왼팔과 긴 손가락. 손끝까지 0.635 (스위치를 누르는 자세가 이 길이에 맞춰져 있다)
-export function leftArmGeometry() {
-  const upper = 0.285, fore = 0.185;
-  const arm = loft(ARM(upper, fore, 1), { n: 56, sides: 16, bumps: armBumps(upper, fore, Math.PI / 2), seed: 2 });
-  const palm = loft([[-0.46, 0, 0, 0.012, 0.016], [-0.485, 0, 0.002, 0.012, 0.025], [-0.52, 0, 0.002, 0.01, 0.03], [-0.538, 0, 0.002, 0.007, 0.028]], { n: 10, sides: 14 });
-  const fingers = [[-0.022, 0.078, -0.1], [-0.0065, 0.095, -0.04], [0.0095, 0.1, 0.03], [0.0245, 0.09, 0.1]].map(([z, len, fan], i) =>
-    finger(len, 0.0062, -0.28 - i * 0.03, Z).rotateX(-fan).translate(0, -0.533, z));
-  const thumb = finger(0.075, 0.0072, -0.25, Z).rotateX(-0.55).translate(-0.004, -0.487, 0.022);
-  return bendAt(join(arm, palm, ...fingers, thumb), upper, DOWN, new THREE.Vector3(0, -Math.cos(0.18), Math.sin(0.18)), 0.035);
+  // to: 손목이 갈 곳, pole: 팔꿈치가 향하는 쪽 (둘 다 어깨 기준). 멀면 팔을 뻗는 데까지만
+  reach(to, pole) {
+    if (this.at.distanceToSquared(to) < 1e-10 && this.pole.distanceToSquared(pole) < 1e-8) return;
+    this.at.copy(to); this.pole.copy(pole);
+    const d = Math.min(UPPER + FORE - 0.004, Math.max(0.12, to.length()));
+    const e = Math.PI - Math.acos(Math.max(-1, (UPPER ** 2 + FORE ** 2 - d * d) / (2 * UPPER * FORE)));     // 팔꿈치를 굽힌 각도
+    // 굽힌 팔(어깨는 안 돌린 상태)의 손목·팔꿈치 방향을 목표 쪽으로 돌리는 회전
+    const basis = (m, dir, side) => {
+      _a.copy(dir).normalize();
+      _b.copy(side).addScaledVector(_a, -side.dot(_a)).normalize();
+      return m.makeBasis(_a, _b, _c.crossVectors(_a, _b));
+    };
+    basis(_m1, _w.set(0, -UPPER - FORE * Math.cos(e), FORE * Math.sin(e)), _k.set(0, -UPPER, 0));
+    basis(_m2, to, pole);
+    _qs.setFromRotationMatrix(_m2.multiply(_m1.transpose()));
+    this.wrist.copy(_w).applyQuaternion(_qs);
+    this.fore.set(0, -Math.cos(e), Math.sin(e)).applyQuaternion(_qs);
+    const { rest, restN } = this, { position, normal } = this.mesh.geometry.attributes, P = position.array, N = normal.array;
+    for (let i = 0; i <= RINGS; i++) {
+      const y = rest[i * SIDES * 3 + 1];
+      _qr.copy(ONE).slerp(_qs, smooth((0.03 - y) / 0.09));                    // 어깨 위쪽은 몸에 붙어 있다
+      _qe.setFromAxisAngle(X, -e * smooth((-UPPER + 0.035 - y) / 0.07));
+      for (let j = i * SIDES * 3, end = j + SIDES * 3; j < end; j += 3) {
+        _p.set(rest[j], rest[j + 1] + UPPER, rest[j + 2]).applyQuaternion(_qe);
+        _p.y -= UPPER;
+        _p.applyQuaternion(_qr);
+        P[j] = _p.x; P[j + 1] = _p.y; P[j + 2] = _p.z;
+        _p.set(restN[j], restN[j + 1], restN[j + 2]).applyQuaternion(_qe).applyQuaternion(_qr);
+        N[j] = _p.x; N[j + 1] = _p.y; N[j + 2] = _p.z;
+      }
+    }
+    position.needsUpdate = normal.needsUpdate = true;
+  }
 }
-// 손전등을 든 오른팔: elbow, grip = 팔꿈치와 손의 자리 (어깨 기준)
-export function rightArmGeometry(elbow, grip) {
-  const upper = elbow.length(), low = grip.clone().sub(elbow), fore = low.length(), end = -upper - fore;
-  const arm = loft(ARM(upper, fore, -1), { n: 56, sides: 16, bumps: armBumps(upper, fore, -Math.PI / 2), seed: 3 });
-  // 손전등을 감아쥔 손: 손바닥과 둥글게 말린 손가락
-  const palm = loft([[end + 0.012, 0, 0, 0.014, 0.017], [end - 0.015, 0, -0.004, 0.026, 0.026], [end - 0.05, 0, -0.004, 0.028, 0.026], [end - 0.074, 0, -0.004, 0.02, 0.02]], { n: 10, sides: 14 });
-  const fingers = [0, 1, 2, 3].map((i) => new THREE.TorusGeometry(0.031 - i * 0.001, 0.0075, 6, 14, 4.4).rotateZ(2.2).rotateX(Math.PI / 2).translate(0, end - 0.012 - i * 0.0165, 0));
-  return bendAt(join(arm, palm, ...fingers), upper, elbow, low, 0.035);
-}
+// 손전등을 감아쥔 손: 원점 = 손목, -y = 손전등이 향하는 쪽
+export const fistGeometry = () => join(
+  loft([[0.016, 0, 0, 0.008, 0.01], [0.008, 0, 0, 0.015, 0.018], [-0.015, 0, -0.004, 0.026, 0.026], [-0.05, 0, -0.004, 0.028, 0.026], [-0.074, 0, -0.004, 0.02, 0.02]], { n: 12, sides: 14 }),
+  ...[0, 1, 2, 3].map((i) => new THREE.TorusGeometry(0.031 - i * 0.001, 0.0075, 6, 14, 4.4).rotateZ(2.2).rotateX(Math.PI / 2).translate(0, -0.012 - i * 0.0165, 0)),
+);
 
 // 관절에서 굽는 살 한 장. joints: 위에서 아래 순서 { y: 관절 높이, top: 굽기 시작하는 높이, len: 굽는 구간 길이 }
 // x축 둘레로만 굽는다 (정점의 y, z만 바뀐다)
@@ -234,15 +269,19 @@ export class Leg {
   pose(hip, knee) { this.flesh.pose([hip, knee]); }
 }
 
-// ── 화면을 덮치는 손 ── 원점 = 손바닥 가운데. 손바닥은 +z(카메라), 손가락은 +y, 팔은 아래 뒤로 빠진다
+// ── 긴 손가락의 왼손 ── 원점 = 손바닥 가운데. 손바닥은 +z, 손가락은 +y, 손목은 (0, WRIST, 0)
+// forearm: 화면을 덮칠 때 쓰는 큰 손 (아래 뒤로 빠지는 팔까지, 촘촘하게). 없으면 몸에 붙는 손
+export const WRIST = -0.07;
 export class GrabHand {
-  constructor(material) {
+  constructor(material, { forearm = true } = {}) {
     const root = this.root = new THREE.Group(), wrist = 0.42, reach = new THREE.Vector3(0, -0.72, 0.7);
-    const arm = loft([
+    const arm = loft(forearm ? [
       [0.02, 0, 0, 0.02, 0.02], [0, 0, 0, 0.034, 0.03], [-0.12, 0, 0, 0.038, 0.032], [-0.26, 0, 0, 0.026, 0.021], [-0.37, 0, 0, 0.022, 0.016], [-0.41, 0, 0, 0.026, 0.017],
       [-0.44, 0, 0, 0.036, 0.017], [-0.48, 0, 0, 0.045, 0.016], [-0.52, 0, 0, 0.047, 0.0135], [-0.545, 0, -0.001, 0.044, 0.011], [-0.556, 0, -0.002, 0.036, 0.007],
+    ] : [
+      [-0.395, 0, 0, 0.01, 0.008], [-0.402, 0, 0, 0.02, 0.018], [-0.415, 0, 0, 0.024, 0.02], [-0.44, 0, 0, 0.034, 0.018], [-0.48, 0, 0, 0.045, 0.016], [-0.52, 0, 0, 0.047, 0.0135], [-0.545, 0, -0.001, 0.044, 0.011], [-0.556, 0, -0.002, 0.036, 0.007],
     ], {
-      n: 150, sides: 44, seed: 7,
+      n: forearm ? 150 : 30, sides: forearm ? 44 : 18, seed: 7,
       // 손금과 쭈글쭈글한 주름 (손바닥 쪽만)
       shape(y, a) {
         const palm = smooth((-0.4 - y) / 0.03) * smooth((1.35 - Math.abs(a)) / 0.4);
@@ -257,8 +296,11 @@ export class GrabHand {
         [-0.4, Math.PI / 2, 0.006, 0.014, 0.4], [-0.4, -Math.PI / 2, 0.007, 0.014, 0.4],
       ],
     });
-    bendAt(arm, wrist, reach, DOWN, 0.045);
-    const at = new THREE.Vector3(0, -wrist, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(DOWN, reach.clone().normalize()));
+    const at = new THREE.Vector3(0, -wrist, 0);
+    if (forearm) {
+      bendAt(arm, wrist, reach, DOWN, 0.045);
+      at.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(DOWN, reach.clone().normalize()));
+    }
     arm.translate(-at.x, -at.y + 0.07, -at.z).rotateZ(Math.PI);
     const m = new THREE.Mesh(arm, material);
     m.castShadow = true;
@@ -269,7 +311,7 @@ export class GrabHand {
         [0.012, 0, 0, r * 0.7, r * 0.7], [0, 0, 0, r * 1.15, r * 1.1], [-len * 0.2, 0, 0, r * 0.88, r * 0.9], [-len * 0.38, 0, 0, r * 1.12, r * 1.08], [-len * 0.55, 0, 0, r * 0.78, r * 0.82],
         [-len * 0.68, 0, 0, r * 0.98, r * 0.95], [-len * 0.82, 0, 0, r * 0.72, r * 0.7], [-len * 0.9, 0, -r * 0.1, r * 0.6, r * 0.45], [-len, 0, r * 0.1, r * 0.1, r * 0.08],
       ], {
-        n: 60, sides: 12, seed: x * 90,
+        n: forearm ? 60 : 20, sides: forearm ? 12 : 7, seed: x * 90,
         bumps: [0.01, 0.36, 0.4, 0.66, 0.7].map((k) => [-len * k, 0, -r * 0.16, len * 0.012, 1.1]),   // 마디 주름
       });
       const flesh = new Flesh(geo, material, [{ y: 0, top: 0.004, len: 0.02 }, { y: -len * 0.38, top: -len * 0.29, len: len * 0.18 }, { y: -len * 0.68, top: -len * 0.61, len: len * 0.14 }]);

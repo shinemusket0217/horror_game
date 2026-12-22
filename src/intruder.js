@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Leg, torsoGeometry, headGeometry, leftArmGeometry, rightArmGeometry } from './figure.js';
+import { Leg, Arm, GrabHand, WRIST, torsoGeometry, headGeometry, fistGeometry } from './figure.js';
 
 // 방 조사 뒤 컷신부터: 누군가 손전등을 들고 어두운 복도를 걸어온다.
 // 좌표는 모두 교실 지역 좌표(classroom.js 머리말 참고)이고, place()로 어느 교실 앞에 둘지 정한다.
@@ -31,6 +31,7 @@ const HAND = new THREE.Vector3(-0.2, 1.17, 0.36);   // 손전등 쥔 오른손 (
 const SIZE = new THREE.Vector3(1.1, 1.42, 1.2);
 // 손전등 든 팔을 내린 각도 (걸을 때, 문 앞에 섰을 때): 손전등이 문짝 창 높이에 오게
 const ARM_WALK = 0.25, ARM_STAND = 0.3;
+const PALM = 0.72;                       // 왼손 크기 (화면을 덮치는 손에 대한 비율)
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
@@ -38,19 +39,26 @@ const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
 // ── 교실에 들어왔다 나가는 장면 ── 시각(초) = 문 창으로 안을 비추기 시작한 때부터. 값 사이는 부드럽게 잇는다
 // 앞문은 앞벽 쪽 문짝(z -4.06 ~ -3.24)이 열린다. 몸 방향(yaw): 0 = +z(교실 뒤), -π/2 = -x(교실 안), -π = -z(앞벽), -3π/2 = +x(복도)
 const Q = Math.PI / 2, GATE = -3.62;
+const FACE = 0.95;                        // 둘러볼 때 몸이 향한 쪽 (교실 가운데)
+const HEAD_LAG = 0.4;                     // 얼굴은 손전등보다 이만큼(초) 늦게 따라간다
+const SWITCH = new THREE.Vector3(4.15, 1.24, -4.475);   // 왼손 끝으로 누르는 전등 스위치
+const LINTEL = { x: 4.55, y: 2.1 };       // 왼손으로 잡는 문틀 위 (가로대 밑면)
+const BOW = 1.0;                          // 문틀을 지날 때 고개를 숙이는 각도
 const VISIT = {
   at: [   // 몸의 자리 [시각, x, z]
-    [0, DOOR.x, DOOR.z], [4.4, DOOR.x, DOOR.z], [6.8, 5.9, GATE], [9.8, 5.9, GATE], [14.0, 3.0, -3.76],   // 문 앞 → 들어옴
-    [24.4, 3.0, -3.76], [26.6, 4.07, -3.7], [28.9, 4.07, -3.7], [30.4, 3.3, GATE + 0.1], [30.8, 3.3, GATE], [34.0, 5.7, GATE],   // 스위치 → 나감
+    [0, DOOR.x, DOOR.z], [4.4, DOOR.x, DOOR.z], [6.8, 5.9, GATE], [7.4, 5.9, GATE], [8.9, 5.3, GATE], [10.4, 5.3, GATE], [14.0, 3.0, -3.76],   // 문 앞 → 문틀을 잡고 → 들어옴
+    [24.4, 3.0, -3.76], [26.6, 4.07, -3.78], [28.9, 4.07, -3.78], [30.5, 3.72, GATE], [31.6, 3.72, GATE], [34.8, 5.8, GATE],   // 스위치 → 문틀을 잡고 → 나감
     [38.2, 5.7, GATE], [39.2, 5.9, -4.0], [47.6, 6.0, -11.5],
   ],
-  yaw: [[0, -Q], [14.2, -Q], [15.4, -0.3], [17.0, -0.7], [18.8, -1.1], [20.4, -1.5], [21.4, -1.6], [24.4, -1.6], [26.4, -2 * Q - 0.4],
-    [28.9, -2 * Q - 0.4], [30.4, -3 * Q], [34.4, -3 * Q], [35.8, -Q], [38.0, -Q], [39.0, -2 * Q]],
-  // 허리를 숙인 각도: 문틀(2.1 m)을 지나는 동안만 고개와 함께 숙이고, 교실 안에서는 펴고 선다 (불을 끌 때만 살짝)
-  bend: [[0, 0], [8.6, 0], [10.2, 0.57], [12.4, 0.57], [13.8, 0], [26.0, 0], [27.4, 0.35], [28.4, 0.35], [29.8, 0], [30.3, 0], [31.4, 0.57], [33.0, 0.57], [34.2, 0]],
-  crouch: [[0, 0], [8.6, 0], [10.2, 0.54], [12.4, 0.54], [13.8, 0], [30.3, 0], [31.4, 0.54], [33.0, 0.54], [34.2, 0]],
-  chin: [[0, -0.45], [13.8, -0.45], [14.8, 0], [29.8, 0], [30.3, -0.45]],   // 고개를 드는 정도 (숙인 각도에 대한 비율, 음수 = 더 숙임)
-  reach: [[26.6, 0], [27.5, 1], [28.0, 1], [28.8, 0]],       // 스위치로 뻗는 왼팔
+  // 둘러보는 동안 몸은 돌지 않는다 (손전등 든 팔과 얼굴만 돈다)
+  yaw: [[0, -Q], [12.4, -Q], [14.3, -FACE], [24.4, -FACE], [26.4, -2 * Q - 0.4],
+    [28.9, -2 * Q - 0.4], [30.4, -3 * Q], [34.8, -3 * Q], [36.0, -Q], [38.0, -Q], [39.0, -2 * Q]],
+  // 문틀(2.1 m)을 지날 때: 허리는 살짝만, 고개를 푹 숙이고(bow) 무릎을 굽힌다(crouch). 왼손은 문틀 위를 잡는다(grip)
+  bend: [[0, 0], [9.2, 0], [10.4, 0.3], [12.4, 0.3], [13.8, 0], [26.0, 0], [27.3, 0.3], [28.4, 0.3], [29.8, 0], [30.6, 0], [31.6, 0.3], [33.6, 0.3], [34.7, 0]],
+  crouch: [[0, 0], [9.4, 0], [10.6, 0.65], [12.4, 0.65], [13.8, 0], [30.7, 0], [31.7, 0.65], [33.6, 0.65], [34.7, 0]],
+  bow: [[0, 0], [9.0, 0], [10.3, 1], [12.6, 1], [14.0, 0], [30.4, 0], [31.5, 1], [33.7, 1], [34.9, 0]],
+  grip: [[8.3, 0], [9.5, 1], [11.8, 1], [12.6, 0], [30.0, 0], [31.2, 1], [33.1, 1], [34.0, 0]],
+  reach: [[26.4, 0], [27.5, 1], [28.0, 1], [29.0, 0]],       // 스위치로 뻗는 왼팔
   aim: [   // 손전등이 비추는 곳
     [0, PANE.x, PANE.y, PANE.z], [5.2, PANE.x, PANE.y, PANE.z], [6.8, 2.6, 0.1, GATE], [9.6, 1.5, 0.3, -3.2], [13.4, 0.5, 0.4, -2.4],
     [15.2, 3.2, 0.9, 3.6], [17.0, 0, 0.9, 4.2], [18.8, -4.2, 1.1, 3], [20.4, -4.2, 0.9, -1.4], [21.4, -3.6, 0.75, -3.95],   // 뒤쪽 → 창가 → 숨은 자리
@@ -67,8 +75,8 @@ export const DWELL = [21.4, 23.8];
 const STARE = DWELL[1] - DWELL[0];
 // ── 알아챘을 때 ── stare: 멈춰서 비추는 시간(초), speed: 다가오는 속도(m/s), stride: 한 걸음(m), lean: 앞으로 기운 각도, turn: 몸을 돌리는 빠르기
 const HUNT = {
-  spotted: { stare: 0.35, speed: 5.2, accel: 5, stride: 1.7, lean: 0.2, turn: 9 },    // 훑다가 눈에 띄었다 → 바로 달려든다
-  cameOut: { stare: STARE, speed: 5.2, accel: 5, stride: 1.7, lean: 0.2, turn: 6 },   // 숨어 있다 나왔다 → 비추다가 달려든다
+  spotted: { stare: 0.35, speed: 5.2, accel: 5, stride: 1.7, lean: 0.36, turn: 9 },    // 훑다가 눈에 띄었다 → 바로 달려든다
+  cameOut: { stare: STARE, speed: 5.2, accel: 5, stride: 1.7, lean: 0.36, turn: 6 },   // 숨어 있다 나왔다 → 비추다가 달려든다
   light: { stare: STARE, speed: 0.62, accel: 1.5, stride: 0.8, lean: 0, turn: 3 },    // 숨은 채 손전등을 켰다 → 비추다가 선 채로 천천히 온다
 };
 const REACH = 0.85;                       // 이만큼 가까워지면 잡힌다 (m)
@@ -168,11 +176,16 @@ export class Intruder {
       body.add(leg.mesh);
       return leg;
     });
-    // 왼팔은 늘어뜨리고, 오른팔은 팔꿈치를 굽혀 손전등을 앞으로 든다
-    this.armL = joint(torso, 0.196, 0.49, -0.01);
-    mesh(leftArmGeometry(), this.armL, 0, 0, 0);
-    const armR = this.armR = joint(torso, SHOULDER.x, SHOULDER.y - 0.9, 0);
-    mesh(rightArmGeometry(new THREE.Vector3(-0.03, -0.27, 0.05), HAND.clone().sub(SHOULDER).add(new THREE.Vector3(0, 0, -0.07))), armR, 0, 0, 0);
+    // 팔은 손목이 갈 곳을 정해 주면 알아서 굽는다 (_arms). 왼손은 비어 있고, 오른손은 손전등을 쥔다
+    this.armL = new Arm(1, mat);
+    this.armR = new Arm(-1, mat);
+    this.armL.mesh.position.set(-SHOULDER.x, SHOULDER.y - 0.9, SHOULDER.z);
+    this.armR.mesh.position.set(SHOULDER.x, SHOULDER.y - 0.9, SHOULDER.z);
+    this.handL = new GrabHand(mat, { forearm: false });
+    this.handL.root.scale.setScalar(PALM);
+    this.fistR = mesh(fistGeometry(), torso, 0, 0, 0);
+    torso.add(this.armL.mesh, this.armR.mesh, this.handL.root);
+    this.leftArm = [this.armL.mesh, this.handL.root];
 
     // ── 손전등: 빛, 먼지 속 빛줄기, 렌즈 눈부심 ──
     const torch = this.torch = joint(root, 0, 0, 0);     // +z = 빛 방향
@@ -200,6 +213,8 @@ export class Intruder {
     root.add(this.haze);
 
     this._dir = new THREE.Vector3(); this._to = new THREE.Vector3(); this._cam = new THREE.Vector3(); this._q = new THREE.Quaternion();
+    for (const k of ['_v1', '_v2', '_v3', '_v4', '_f', '_p', '_aim', '_seen', '_target']) this[k] = new THREE.Vector3();
+    this._q2 = new THREE.Quaternion(); this._q3 = new THREE.Quaternion(); this._tmp = [];
     this.z = FROM_Z; this.x = PATH_X; this.phase = 0; this.moving = 1; this.turn = 0; this.mode = 'walk';
     this._pose(0);
   }
@@ -223,7 +238,7 @@ export class Intruder {
     this.z = FROM_Z; this.x = PATH_X;
     this.phase = 0; this.stepCount = 0; this.moving = 1; this.turn = 0; this.reveal = 0; this.from = 0; this.pending = null;
     this.power = 1;                    // 손전등이 켜져 있는지 (잡기 직전에 꺼진다)
-    this.armL.visible = true;
+    for (const m of this.leftArm) m.visible = true;
     this.active = true;
     // 빛이 장면에서 빠졌다 들어오면 셰이더를 전부 다시 만드느라 끊긴다 → root는 늘 보이게 두고 부품만 숨긴다
     this.body.visible = this.haze.visible = this.glow.visible = this.beam.visible = false;
@@ -294,7 +309,7 @@ export class Intruder {
   }
   _turnOn() {
     const v = this.v;
-    if (track(VISIT.bend, v) > 0.02 || track(VISIT.reach, v) > 0.02 || (v < 13.8 && this.x > 3.05)) return;
+    if (['bend', 'crouch', 'bow', 'grip', 'reach'].some((k) => track(VISIT[k], v) > 0.02) || (v < 13.8 && this.x > 3.05)) return;
     this.mode = 'hunt';
     this.h = { ...HUNT[this.pending], t: 0, v: 0, yaw: track(VISIT.yaw, v), aim: new THREE.Vector3(...track(VISIT.aim, v, [])), path: null, goal: null, there: 0 };
   }
@@ -324,7 +339,7 @@ export class Intruder {
       const left = Math.hypot(goal.x - this.x, goal.z - this.z);
       if (left < (prey.hidden ? 0.05 : REACH)) {
         h.there += dt;
-        if (h.there >= (prey.hidden && h.speed < 1 ? LOOM : 0)) { h.caught = true; this.armL.visible = false; this.onEvent('catch'); return; }
+        if (h.there >= (prey.hidden && h.speed < 1 ? LOOM : 0)) { h.caught = true; for (const m of this.leftArm) m.visible = false; this.onEvent('catch'); return; }
       } else {
         to = h.path[0];
         want = h.speed;
@@ -383,42 +398,52 @@ export class Intruder {
   }
 
   _pose(t) {
-    const { phase, moving } = this;
+    const { phase, moving, body, torso, head } = this;
     const turn = ease(this.turn), look = ease(this.turn * 1.6);   // 고개가 몸보다 먼저 돌아간다
     const sw = Math.sin(phase) * moving;
     const visit = this.mode === 'visit', v = this.v, h = this.mode === 'hunt' ? this.h : null;
-    const duck = h ? h.duck || 0 : 0, lean = h ? h.lean * clamp01(h.v / 3) : 0;
-    const bend = visit ? track(VISIT.bend, v) : Math.max(lean, 0.57 * duck), crouch = visit ? track(VISIT.crouch, v) : 0.54 * duck;
-    const y = (Math.abs(Math.cos(phase)) - 1) * 0.04 * moving - 0.9 * SIZE.y * (1 - Math.cos(crouch));
+    const at = (k) => (visit ? track(VISIT[k], v) : 0);
+    const run = h && h.speed > 2 ? ease(h.v / 3) : 0, duck = h ? h.duck || 0 : 0;       // run: 달리는 정도 0..1
+    const bow = Math.max(at('bow'), duck), crouch = visit ? at('crouch') : 0.65 * duck;
+    const bend = visit ? at('bend') : Math.max(run * h?.lean || 0, 0.3 * duck);
 
-    this.body.position.set(this.x + sw * 0.018, y, this.z);
-    this.body.rotation.y = h ? h.yaw : visit ? track(VISIT.yaw, v) : -Math.PI / 2 * turn;             // 교실(-x) 쪽으로
-    this.torso.rotation.set(0.07 + bend, -sw * 0.07, sw * 0.02);
-    this.torso.position.y = 0.9 + Math.sin(t * 1.7) * 0.004;
-    this.head.rotation.set(0.1 - 0.05 * turn, -Math.PI / 2 * 0.75 * (look - turn), 0.05 * turn);   // 돌아선 뒤 고개를 살짝 기울인다
-    if (visit) this.head.rotation.x = 0.05 - bend * track(VISIT.chin, v);
-    if (h) {                                   // 플레이어를 내려다본다 (문틀을 지날 때는 고개도 숙인다)
-      const down = Math.atan2(2.3 - this.prey.y, Math.hypot(this.prey.x - this.x, this.prey.z - this.z));
-      this.head.rotation.x = (Math.min(0.75, down) - bend) * (1 - duck) + 0.25 * duck;
-    }
+    // 다리. 달릴 때는 크게 벌리고 뒷다리를 접어 올린다
+    let long = 0;
     for (const l of this.legs) {
-      l.pose(-l.s * sw * (h && h.speed > 2 ? 0.62 : 0.4) - crouch, Math.max(0, Math.cos(phase) * l.s) * 0.65 * moving + crouch * 2);
+      const swing = Math.max(0, Math.cos(phase) * l.s) * moving;
+      const hip = -l.s * sw * (0.4 + 0.42 * run) - 0.2 * run - crouch, knee = swing * (0.65 + 0.95 * run) + 0.32 * run + crouch * 2;
+      l.pose(hip, knee);
+      long = Math.max(long, Math.cos(hip) + Math.cos(hip + knee));
     }
-    // 숙여도 팔은 아래로 늘어진다
-    this.armL.rotation.x = sw * 0.35 - bend - (visit ? 0.68 * track(VISIT.reach, v) : 0);
+    // 딛는 발이 바닥에 닿는 높이로 (달릴 때는 두 발이 벌어진 순간 살짝 뜬다)
+    const y = (long / 2 - 1) * 0.88 * SIZE.y * (1 - 0.35 * moving * (1 - run)) + 0.06 * run * sw * sw;
+    body.position.set(this.x + sw * 0.018, y, this.z);
+    body.rotation.y = h ? h.yaw : visit ? at('yaw') : -Math.PI / 2 * turn;             // 교실(-x) 쪽으로
+    torso.rotation.set(0.07 + bend, -sw * (0.07 + 0.16 * run), sw * 0.02);
+    torso.position.y = 0.9 + Math.sin(t * 1.7) * 0.004;
 
     // 빛 방향: 걸을 때는 걸음에 맞춰 위아래로 흔들리며 앞과 교실 쪽을 훑고, 멈춘 뒤에는 앞문 창을 비춘다
     const near = this.mode === 'walk' ? 0 : 0.22;
     const yaw = near + 0.2 * Math.sin(t * 0.7 + 0.6) + 0.06 * Math.sin(t * 2.1) + 0.03 * sw;   // + = 교실 쪽
     const pitch = -0.05 + 0.15 * Math.sin(phase) + 0.05 * Math.sin(t * 1.3);
     const dir = this._dir.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    // 손전등은 몸과 따로 있으므로 (몸은 늘려 놓았다) 손 자리를 구해 옮긴다
-    this.armR.rotation.x = ARM_WALK + (ARM_STAND - ARM_WALK) * turn - bend;
-    this.body.updateMatrixWorld(true);
-    this.root.worldToLocal(this.armR.localToWorld(this.torch.position.copy(HAND).sub(SHOULDER)));
+    if (h) this._aim.copy(h.aim); else if (visit) this._aim.fromArray(track(VISIT.aim, v, this._tmp));
+
+    // 얼굴: 손전등이 비추는 곳을 조금 늦게 따라 본다. 문틀을 지날 때는 푹 숙인다
+    head.rotation.set(0.1 - 0.05 * turn, -Math.PI / 2 * 0.75 * (look - turn), 0.05 * turn);   // 돌아선 뒤 고개를 살짝 기울인다
     if (visit || h) {
-      if (h) dir.copy(h.aim); else dir.fromArray(track(VISIT.aim, v, this._aim ||= []));
-      dir.sub(this.torch.position);
+      if (h) { this._seen.set(this.prey.x, this.prey.y, this.prey.z); } else this._seen.fromArray(track(VISIT.aim, Math.max(0, v - HEAD_LAG), this._tmp));
+      this._seen.sub(body.position);
+      const flat = Math.hypot(this._seen.x, this._seen.z), side = wrap(Math.atan2(this._seen.x, this._seen.z) - body.rotation.y);
+      const down = Math.min(0.75, Math.atan2(2.25 - this._seen.y, Math.max(0.6, flat)));
+      head.rotation.set((down - 0.07 - bend) * (1 - bow) + BOW * bow, Math.max(-1.2, Math.min(1.2, side)) * (1 - bow) - torso.rotation.y, 0.05 * (1 - bow));
+      if (!h) torso.rotation.y += 0.1 * side * (1 - bow);          // 어깨는 아주 조금만 딸려 간다
+    }
+    body.updateMatrixWorld(true);
+    this._arms(t, { bend, turn, sw, run, dir, visit, h, grip: at('grip'), press: at('reach') });
+
+    if (visit || h) {
+      dir.copy(this._aim).sub(this.torch.position);
       const far = Math.min(6, dir.length()) * 0.03;           // 손이 조금씩 흔들린다
       dir.x += Math.sin(t * 1.1) * far; dir.z += Math.sin(t * 0.8 + 1) * far;
       dir.y += (Math.sin(t * 1.7) * 0.6 + Math.sin(phase) * 2.2 * moving) * far;
@@ -428,7 +453,75 @@ export class Intruder {
     }
     dir.normalize();
     this.torch.quaternion.setFromUnitVectors(_Z, dir);
+    this._fist(dir);
     return { turn, dir };
+  }
+
+  // 교실 지역 좌표의 점(방향) → 몸통 좌표
+  _toTorso(p) { return this.torso.worldToLocal(this.root.localToWorld(p)); }
+
+  _arms(t, { bend, turn, sw, run, dir, visit, h, grip, press }) {
+    const { torso, body, armL, armR } = this;
+    // ── 오른손: 어깨를 중심으로 손전등이 비추는 쪽으로 팔째 돌린다 ──
+    const to = visit || h ? this._v1.copy(this._aim).sub(body.position) : this._v1.copy(dir);
+    const side = Math.max(-1.1, Math.min(1.1, wrap(Math.atan2(to.x, to.z) - body.rotation.y - torso.rotation.y)));
+    const low = ARM_WALK + (ARM_STAND - ARM_WALK) * turn - bend - 0.12 * run + sw * 0.1 * run;
+    const hand = this._v2.copy(HAND).sub(SHOULDER).applyAxisAngle(_X, low).applyAxisAngle(_Y, side * 0.75);
+    this.handAt = (this.handAt || new THREE.Vector3()).copy(hand).add(armR.mesh.position);
+    this.root.worldToLocal(torso.localToWorld(this.torch.position.copy(this.handAt)));
+
+    // ── 왼손 ── 평소에는 늘어뜨린다 (숙여도 아래로). 달려들 때는 플레이어 쪽으로 뻗고, 문틀을 잡고, 스위치를 누른다
+    const swing = sw * 0.35 - bend, S = armL.mesh.position;
+    const wrist = this._v1.set(0.012, -0.478, 0.045).applyAxisAngle(_X, swing), pole = this._v3.set(0.35, 0, -1);
+    let w = 0;
+    const f = this._f, p = this._p;                    // 손가락이 향하는 쪽, 손바닥이 향하는 쪽 (교실 지역 좌표)
+    let curl = 0.22;
+    if (grip > 0) {
+      const way = Math.sin(body.rotation.y) < 0 ? -1 : 1;                   // 나아가는 쪽 (-1 = 교실 안으로)
+      f.set(way, 0.1, 0).normalize(); p.set(-way * 0.1, 1, 0).normalize();
+      w = grip; curl = 0.1 + 0.62 * ease((grip - 0.8) / 0.2);
+      this._target.set(LINTEL.x + way * 0.015, LINTEL.y - 0.028, GATE + (way < 0 ? 0.2 : -0.2)).addScaledVector(f, WRIST * PALM * 1.2);
+      pole.lerp(_v.set(0.9, -0.5, 0.1), grip);
+    } else if (press > 0) {
+      f.set(0.1, -0.55, -0.83).normalize(); p.set(0, -0.83, 0.55);
+      w = press; curl = 0.12;
+      this._target.copy(SWITCH).addScaledVector(f, -0.232);
+      pole.lerp(_v.set(0.8, -0.3, -0.6), press);
+    } else if (run > 0) {
+      const from = this.root.worldToLocal(torso.localToWorld(_v.copy(S)));
+      const way = this._v4.set(this.prey.x, this.prey.y + 0.25, this.prey.z).sub(from).normalize();
+      this._target.copy(from).addScaledVector(way, 0.63 + 0.03 * Math.sin(t * 9));
+      this._target.y += 0.03 * Math.sin(t * 13);
+      const up = _v.set(0, 1, 0).addScaledVector(way, -way.y).normalize();
+      f.copy(way).multiplyScalar(0.8).addScaledVector(up, 0.6);
+      p.copy(way).multiplyScalar(0.6).addScaledVector(up, -0.8);
+      w = run; curl = 0.24 + 0.14 * Math.sin(t * 11);                        // 움켜쥐려는 듯 손가락이 꿈틀거린다
+      pole.lerp(_v.set(0.7, -0.8, 0), run);
+    }
+    if (w > 0) {
+      wrist.lerp(this._toTorso(this._target).sub(S), w);
+      const out = Math.sin(Math.PI * w);                 // 오르내리는 손이 가슴을 뚫지 않게 바깥·앞으로 돌아간다
+      wrist.x += 0.16 * out; wrist.z += 0.1 * out;
+    }
+    armL.reach(wrist, pole);
+    // 손의 방향: 늘어뜨렸을 때는 팔을 따라 아래로, 손바닥은 몸 쪽으로
+    handTurn(this._q, armL.fore, _v.set(-1, 0, 0));
+    if (w > 0) {
+      const inv = this._q3.copy(body.quaternion).multiply(torso.quaternion).invert();
+      this._q.slerp(handTurn(this._q2, f.applyQuaternion(inv), p.applyQuaternion(inv)), w);
+    }
+    this.handL.root.quaternion.copy(this._q);
+    this.handL.root.position.copy(_v.set(0, -WRIST * PALM, 0).applyQuaternion(this._q)).add(armL.wrist).add(S);
+    this.handL.close(curl);
+  }
+
+  // 손전등을 쥔 손과 오른팔: 손전등이 향하는 쪽으로 손목을 돌린다
+  _fist(dir) {
+    const { torso, body, armR, fistR } = this;
+    const d = this._v1.copy(dir).applyQuaternion(this._q3.copy(body.quaternion).multiply(torso.quaternion).invert());
+    fistR.quaternion.setFromUnitVectors(_v.set(0, -1, 0), d);
+    fistR.position.copy(this.handAt).addScaledVector(d, -0.07);
+    armR.reach(this._v2.copy(fistR.position).sub(armR.mesh.position), this._v3.set(-0.45, -0.7, -0.75));
   }
 
   // exposure: 화면 전체 밝기 (어둡게 맞춰도 눈부심은 그대로 보이게)
@@ -468,5 +561,12 @@ export class Intruder {
     if (n !== this.stepCount) { this.stepCount = n; this.onStep(this.body.getWorldPosition(this._to)); }
   }
 }
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3();
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// 손가락이 f, 손바닥이 p를 향하는 회전 (GrabHand: 손가락 +y, 손바닥 +z)
+function handTurn(q, f, p) {
+  _h2.copy(f).normalize();
+  _h3.copy(p).addScaledVector(_h2, -p.dot(_h2)).normalize();
+  return q.setFromRotationMatrix(_m.makeBasis(_h1.crossVectors(_h2, _h3), _h2, _h3));
+}
 const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);

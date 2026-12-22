@@ -623,7 +623,7 @@ function updateHidden(dt) {
 }
 
 // ── 들키기: 사람이 교실에 들어온 뒤 무엇을 알아채는지 (움직임은 intruder.js의 HUNT) ──
-//   숨지 않았다            훑는 빛에 보이면 바로 달려든다 (책상 뒤에 앉으면 안 보일 수 있다)
+//   숨지 않았다            훑는 빛이 닿으면 바로 달려든다 (책상 뒤에 앉아도 들킨다. 숨을 곳은 TV 뒤뿐이다)
 //   숨어 있다 나왔다        숨은 자리를 비출 때(그 뒤에 나왔으면 곧바로) 멈춰서 비추다가 달려든다
 //   숨은 채 손전등을 켰다   숨은 자리를 비출 때 멈춰서 비추다가 천천히 다가온다. 그 전에 끄면 모른다
 const _prey = new THREE.Vector3();
@@ -639,7 +639,7 @@ function updateDetection(dt) {
   }
   if (intruder.mode === 'hunt') { it.enabled = false; return; }     // 이제 숨어도 소용없다
   if (intruder.mode !== 'visit' || hide.busy) return;
-  const { v } = intruder, inRoom = it.inside(prey.x, prey.z);
+  const { v } = intruder, inRoom = it.inside(player.pos.x, player.pos.z);
   if (v < 6.9 || (v > 36.4 && inRoom)) return;                      // 문이 닫혀 있다
   if (hide.on) {
     if (lightOn && v >= DWELL[0]) intruder.notice('light');
@@ -648,8 +648,9 @@ function updateDetection(dt) {
   // 숨은 자리 앞에 나와 있으면 그쪽을 비출 때 알아챈다
   const nearHide = cameOut && Math.hypot(prey.x - it.front.x, prey.z - it.front.z) < 2;
   if (nearHide && v > DWELL[1]) { intruder.notice('cameOut'); return; }
-  const seen = !(nearHide && v < DWELL[0]) && intruder.notices(prey.x, prey.z)
-    && !player.blocked(it.frame.localToWorld(_eye.copy(intruder.eye)).setY(intruder.eye.y), _seenAt.copy(player.pos).setY(prey.y * 0.8));
+  // 빛이 안 닿는 구석에 있었어도, 다 훑고 나면 숨지 않은 사람은 반드시 들킨다
+  const seen = (inRoom && v >= DWELL[0]) || !(nearHide && v < DWELL[0]) && intruder.notices(prey.x, prey.z)
+    && (inRoom || !player.blocked(it.frame.localToWorld(_eye.copy(intruder.eye)).setY(intruder.eye.y), _seenAt.copy(player.pos).setY(prey.y * 0.8)));      // 교실 밖이면 벽에 가린다
   seenFor = seen ? seenFor + dt : 0;
   if (seenFor > 0.2) intruder.notice(cameOut ? 'cameOut' : 'spotted');
 }
