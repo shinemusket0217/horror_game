@@ -89,55 +89,6 @@ export class Player {
     this.running = running && v > WALK + 0.2;
   }
 
-  // 지금 자리에서 to까지 책상·벽을 피해 가는 길 [{x, z}, …] (컷신용). 길이 없으면 null
-  findPath(to) {
-    const C = 0.1, M = 5, R = this.radius * 0.95;
-    const x0 = Math.min(this.pos.x, to.x) - M, z0 = Math.min(this.pos.z, to.z) - M;
-    const w = Math.ceil((Math.abs(this.pos.x - to.x) + M * 2) / C), h = Math.ceil((Math.abs(this.pos.z - to.z) + M * 2) / C);
-    const near = this.colliders.filter((b) => {
-      const r = Math.hypot(b.hx, b.hz) + R;
-      return b.x > x0 - r && b.x < x0 + w * C + r && b.z > z0 - r && b.z < z0 + h * C + r;
-    });
-    const free = (x, z) => near.every((b) => {
-      const dx = x - b.x, dz = z - b.z, cs = Math.cos(b.rot), sn = Math.sin(b.rot);
-      return Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - b.hx), Math.max(0, Math.abs(dx * sn + dz * cs) - b.hz)) >= R;
-    });
-    const at = (i) => ({ x: x0 + (i % w + 0.5) * C, z: z0 + (Math.floor(i / w) + 0.5) * C });
-    const cell = (p) => Math.floor((p.x - x0) / C) + Math.floor((p.z - z0) / C) * w;
-    // 목적지에서부터 물결처럼 퍼져 나가며 다음 칸을 적어 둔다 (너비 우선 탐색)
-    const next = new Int32Array(w * h).fill(-1);
-    const goal = cell(to), start = cell(this.pos), queue = [goal];
-    next[goal] = goal;
-    for (let q = 0; q < queue.length && next[start] < 0; q++) {
-      const i = queue[q], cx = i % w;
-      for (const [k, ok] of [[i - 1, cx > 0], [i + 1, cx < w - 1], [i - w, i >= w], [i + w, i < w * (h - 1)]]) {
-        if (!ok || next[k] >= 0) continue;
-        const p = at(k);
-        // 벽에 바짝 붙어 서 있으면 지금 칸이 막힌 것으로 나올 수 있어 바로 옆은 봐준다
-        if (!free(p.x, p.z) && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > C * 1.5) continue;
-        next[k] = i;
-        queue.push(k);
-      }
-    }
-    if (next[start] < 0) return null;
-    const cells = [{ x: this.pos.x, z: this.pos.z }];
-    for (let i = start; i !== goal; i = next[i]) cells.push(at(next[i]));
-    cells.splice(cells.length > 2 ? -2 : -1, 2, { x: to.x, z: to.z });   // 마지막은 칸 가운데가 아니라 정확한 자리로
-    // 곧장 갈 수 있는 구간은 한 번에 (계단처럼 꺾인 길을 펴 준다)
-    const clear = (a, b) => {
-      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05);
-      for (let k = 1; k < n; k++) if (!free(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n)) return false;
-      return true;
-    };
-    const path = [cells[0]];
-    for (let i = 0; i < cells.length - 1;) {
-      let j = cells.length - 1;
-      while (j > i + 1 && !clear(cells[i], cells[j])) j--;
-      path.push(cells[i = j]);
-    }
-    return path;
-  }
-
   // 원(플레이어)과 회전된 직사각형(벽, 상자)의 충돌을 밀어내기로 해결
   _collide() {
     const p = this.pos;

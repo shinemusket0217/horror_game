@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CeilingLamps } from './lamps.js';
-import { Player, WALK } from './player.js';
+import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
@@ -457,8 +457,7 @@ function watchTv(dt) {
   if (tvSeen > 0.2) { tvWaiting = false; startRoomCutscene(); }
 }
 // 이어지는 컷신: TV가 떨어지고, 그 소리에 복도 멀리서 누군가 다가온다.
-// 앞문 쪽을 보며 (교실 앞쪽에 있었으면 천천히 물러나다가) 사람이 창으로 보이기 직전에 끝나고 목표가 '숨기'로 바뀐다
-const CUT_SPOT = { x: 1.3, z: 2.8 };      // 물러나는 도착지 (교실 좌표). 이보다 칠판 쪽에 있을 때만 물러난다 (느려서 다 못 갈 수도 있다)
+// 제자리에서 앞문 쪽을 보다가 사람이 창으로 보이기 직전에 끝나고 목표가 '숨기'로 바뀐다
 const TV_FOV = 52;                        // TV를 볼 때
 const CUT_FOV = 60;                       // 컷신 동안 천천히 당기는 시야각
 const HIDE_FOV = 60;                      // 숨어서 내다볼 때
@@ -468,7 +467,6 @@ const baseFov = camera.fov;
 function setFov(v) { if (Math.abs(camera.fov - v) > 0.01) { camera.fov = v; camera.updateProjectionMatrix(); } }
 const skipEl = document.getElementById('skip');
 const roomCut = new RoomCutscene({
-  onStep: () => player.onStep({ running: false }),
   onDone() {
     skipEl.classList.remove('show');
     player.keys.clear();
@@ -484,7 +482,6 @@ function startRoomCutscene() {
   if (!door) return;
   // 문 가운데보다 조금 위(문 유리창 높이)를 본다
   const target = door.position.clone(); target.y += 0.35;
-  const spot = door.frame.localToWorld(new THREE.Vector3(CUT_SPOT.x, 0, CUT_SPOT.z));
   const here = { x: player.pos.x, z: player.pos.z };
   player.keys.clear();
   player.vel.set(0, 0);
@@ -496,24 +493,14 @@ function startRoomCutscene() {
   room.colliders.push({ x: at.x, z: at.z, hx: c.hx, hz: c.hz, rot: c.rot + frame.rotation.y });
   // TV가 떨어질 자리에 서 있었으면 얼른 비켜선다
   const local = frame.worldToLocal(player.pos.clone());
-  let lead = null, from = here;
+  const path = [here];
   if (Math.abs(local.x - c.x) < c.hx + 0.35 && local.z < c.z + c.hz + 0.35) {
     const w = frame.localToWorld(new THREE.Vector3(local.x, 0, c.z + c.hz + 0.4));
-    from = { x: w.x, z: w.z };
-    lead = [here, from];
-  }
-  // 도착지보다 앞(칠판 쪽)에 있을 때만 뒷걸음질친다
-  let path = null;
-  if (local.z < CUT_SPOT.z) {
-    player.pos.set(from.x, 0, from.z);
-    path = player.findPath(spot);
-    player.pos.set(here.x, 0, here.z);
+    path.push({ x: w.x, z: w.z });
   }
   hideout.group.getWorldPosition(tvAim);
   roomCut.start({
-    yaw: player.yaw, pitch: player.pitch, door: target, tv: tvAim,
-    lead, path: path || [from],
-    speed: WALK / 3,
+    yaw: player.yaw, pitch: player.pitch, door: target, tv: tvAim, path,
   });
   // 인기척에 손전등을 끄고 집어넣는다 (이 빛은 이제 복도의 사람이 쓴다)
   if (lightOn) clickSound();
@@ -777,7 +764,6 @@ function frame(timestamp) {
     player.yaw = g.yaw;
     player.pitch = g.pitch;
     player.update(dt);
-    camera.position.y += g.bob;
     setFov(baseFov + (TV_FOV - baseFov) * g.zoomTv + (CUT_FOV - baseFov) * g.zoom);
   } else if (hide.on) {
     updateHidden(dt);
