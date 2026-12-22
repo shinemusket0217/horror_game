@@ -4,7 +4,7 @@ import { Player, WALK } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, lockSound, doorSlideSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -150,11 +150,22 @@ const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSou
 
 // ── 컷신: 손전등을 들고 복도를 걸어오는 사람 (평소에는 숨김) ──
 const _side = new THREE.Vector3();
+const frontDoor = (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
 const intruder = new Intruder(scene, flash, {
   onStep(p) {
     p.sub(camera.position);
     const dist = p.length();
     distantStep(dist, p.dot(_side.setFromMatrixColumn(camera.matrixWorld, 0)) / dist);
+  },
+  onDoor(k) { frontDoor.slide(k); },
+  // 플레이어가 숨은 뒤 들어왔다 나가는 동안 일어나는 일
+  onEvent(name) {
+    if (name === 'unlock') unlockSound();
+    else if (name === 'open') doorSlideSound(1.7);
+    else if (name === 'close') doorSlideSound(1.4);
+    else if (name === 'lock') lockSound();
+    else if (name === 'switch') { clickSound(); if (lamps.anyOn) lamps.toggleSequence(); }
+    else if (name === 'gone') intruder.stop();       // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다
   },
 });
 
@@ -449,6 +460,7 @@ const CUT_SPOT = { x: 1.3, z: 2.8 };      // 물러나는 도착지 (교실 좌�
 const TV_FOV = 52;                        // TV를 볼 때
 const CUT_FOV = 60;                       // 컷신 동안 천천히 당기는 시야각
 const HIDE_FOV = 60;                      // 숨어서 내다볼 때
+const HIDE_ZOOM = 38;                     // 사람이 들어왔을 때
 const HIDE_ROLL = 0.2;                    // 숨어 있는 동안 고개를 오른쪽으로 기울인 각도 (라디안)
 const baseFov = camera.fov;
 function setFov(v) { if (Math.abs(camera.fov - v) > 0.01) { camera.fov = v; camera.updateProjectionMatrix(); } }
@@ -544,11 +556,14 @@ function toggleHide() {
   }, 330);
 }
 // 숨어 있는 동안의 카메라: 고개만 조금 돌릴 수 있고, 숨 쉬는 만큼 살짝 흔들린다
-function updateHidden() {
+function updateHidden(dt) {
   const clamp = THREE.MathUtils.clamp;
   player.keys.clear();
   player.yaw = clamp(player.yaw, hide.yaw - 0.16, hide.yaw + 0.16);
   player.pitch = clamp(player.pitch, hide.pitch - 0.12, hide.pitch + 0.12);
+  // 앞문이 열리면 숨죽이고 들여다보듯 서서히 당겨 본다
+  const near = intruder.active && intruder.mode === 'visit' && intruder.v > 5 && intruder.v < 40;
+  setFov(camera.fov + ((near ? HIDE_ZOOM : HIDE_FOV) - camera.fov) * (1 - Math.exp(-dt * 0.7)));
   camera.position.copy(hide.eye);
   camera.position.y += Math.sin(elapsed * 1.5) * 0.004;
   camera.rotation.set(player.pitch, player.yaw, -HIDE_ROLL + Math.sin(elapsed * 0.75) * 0.006, 'YXZ');
@@ -605,7 +620,10 @@ function updateAim() {
   promptEl.classList.toggle('show', !!text);
 }
 function interact() {
-  if (hide.on) { toggleHide(); return; }
+  if (hide.on) {
+    if (intruder.active) toast('(지금 나가면 들킨다)', 1500); else toggleHide();
+    return;
+  }
   if (!aimed) return;
   if (aimed.kind === 'hide') { toggleHide(); return; }
   if (aimed.kind === 'pickup') {
@@ -759,7 +777,7 @@ function frame(timestamp) {
     camera.position.y += g.bob;
     setFov(baseFov + (TV_FOV - baseFov) * g.zoomTv + (CUT_FOV - baseFov) * g.zoom);
   } else if (hide.on) {
-    updateHidden();
+    updateHidden(dt);
   } else {
     player.update(dt);
     if (hide.it) setFov(camera.fov + (baseFov - camera.fov) * (1 - Math.exp(-dt * 4)));   // 컷신에서 당겨진 시야각을 서서히 되돌린다
@@ -781,7 +799,7 @@ function frame(timestamp) {
   if (hide.on) {
     aimed = null;
     promptEl.innerHTML = '<b>E</b> 나오기';
-    promptEl.classList.toggle('show', !hide.busy);
+    promptEl.classList.toggle('show', !hide.busy && !intruder.active);   // 사람이 떠나야 나올 수 있다
   } else if (pose || roomCut.active || hide.busy) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);

@@ -397,12 +397,12 @@ export function buildClassroom(scene, { story = true } = {}) {
       }
     }
     colliders.push({ x: pc, z: mid, hx: 0.07, hz: (o1 - o0) / 2, rot: 0 });
-    let shake = 0;
+    let shake = 0, open = 0;
     updaters.push((dt) => {
       if (shake <= 0) return;
       shake = Math.max(0, shake - dt);
       const k = shake > 0 ? Math.sin(shake * 70) * 0.006 * Math.min(1, shake * 4) : 0;
-      leaves.forEach((l, i) => { l.mesh.position.z = l.z + (i ? -k : k); });
+      leaves.forEach((l, i) => { l.mesh.position.z = l.z + (i ? -k : k + open); });
     });
     interactables.push({
       kind: 'door',
@@ -414,6 +414,8 @@ export function buildClassroom(scene, { story = true } = {}) {
       box: new THREE.Box3(new THREE.Vector3(pc - 0.08, 0, o0), new THREE.Vector3(pc + 0.08, doorH, o1)),
       frame: scene,
       rattle() { shake = 0.45; },
+      // 앞벽 쪽 문짝을 옆 문짝 뒤로 밀어 연다 (0..1)
+      slide(k) { open = 0.82 * k; leaves[0].mesh.position.z = leaves[0].z + open; },
       inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
     });
   }

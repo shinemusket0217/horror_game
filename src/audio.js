@@ -232,3 +232,45 @@ export function tvCrashSound() {
   burst(a, t, out, { dur: 0.16, type: 'bandpass', freq: 1500, q: 0.7, gain: 0.7 });
   for (let i = 0; i < 26; i++) burst(a, t + 0.02 + r() * r() * 0.8, out, { dur: 0.02 + r() * 0.05, type: 'bandpass', freq: 3000 + r() * 5000, q: 4, gain: 0.12 + r() * 0.25, attack: 0.001 });
 }
+
+// 앞문 자물쇠 (복도에서 여는 소리, 교실 안에서 듣는다)
+const metal = (a, t, out, freq, gain, dur = 0.05) => {
+  burst(a, t, out, { dur, type: 'bandpass', freq, q: 18, gain: gain * 2.2, attack: 0.001 });
+  burst(a, t, out, { dur: dur * 0.7, type: 'bandpass', freq: freq * 1.62, q: 22, gain: gain * 1.3, attack: 0.001 });
+};
+const clunk = (a, t, out, gain = 1) => {
+  burst(a, t, out, { dur: 0.07, type: 'bandpass', freq: 330, q: 1.4, gain: 1.1 * gain });
+  burst(a, t, out, { dur: 0.03, type: 'bandpass', freq: 1500, q: 2, gain: 0.7 * gain, attack: 0.001 });
+};
+// 열쇠 꾸러미 '짤그랑' → 열쇠를 꽂으며 '드르륵' → 돌리는 '철컥'
+export function unlockSound() {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = stepBus(a), r = Math.random;
+  for (let i = 0; i < 16; i++) metal(a, t + i * 0.055 + r() * 0.05, out, 3200 + r() * 3200, 0.12 + r() * 0.2);
+  for (let i = 0; i < 7; i++) burst(a, t + 1.25 + i * 0.035, out, { dur: 0.02, type: 'bandpass', freq: 2300 + r() * 600, q: 5, gain: 0.45, attack: 0.001 });
+  for (let i = 0; i < 4; i++) metal(a, t + 1.6 + r() * 0.5, out, 3600 + r() * 2500, 0.1);
+  burst(a, t + 2.15, out, { dur: 0.04, type: 'bandpass', freq: 1100, q: 3, gain: 0.5, attack: 0.001 });
+  clunk(a, t + 2.35, out);
+}
+// 다시 잠그는 '철컥, 짤랑'
+export function lockSound() {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = stepBus(a), r = Math.random;
+  clunk(a, t, out);
+  for (let i = 0; i < 8; i++) metal(a, t + 0.3 + i * 0.06 + r() * 0.04, out, 3200 + r() * 3200, 0.1 + r() * 0.12);
+}
+// 미닫이문이 레일을 구르는 '드르르륵' (dur초) + 끝에 부딪히는 '쿵'
+export function doorSlideSound(dur = 1.6) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = stepBus(a), r = Math.random, n = Math.round(dur / 0.045);
+  for (let i = 0; i < n; i++) {
+    const k = Math.sin(Math.PI * (i + 0.5) / n);              // 천천히 움직이기 시작해서 천천히 멈춘다
+    burst(a, t + i * 0.045 + r() * 0.012, out, { dur: 0.06, type: 'lowpass', freq: 260 + 260 * k, gain: 0.5 * k });
+    burst(a, t + i * 0.045 + r() * 0.02, out, { dur: 0.03, type: 'bandpass', freq: 900 + r() * 500, q: 2, gain: 0.22 * k });
+  }
+  burst(a, t + dur, out, { dur: 0.16, type: 'lowpass', freq: 320, gain: 1.1 });
+  burst(a, t + dur, out, { dur: 0.05, type: 'bandpass', freq: 800, q: 1, gain: 0.45 });
+}
