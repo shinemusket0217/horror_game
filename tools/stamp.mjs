@@ -22,7 +22,7 @@ const imports = { three: `./vendor/three/three.module.js?v=${hash('vendor/three/
 for (const f of files) imports[`./${f}`] = `./${f}?v=${hash(f)}`;
 
 // 전체 빌드 번호: 모든 해시를 합친 것 (패널 아래에 표시)
-const build = createHash('sha1').update(Object.values(imports).join('|') + hash('src/style.css')).digest('hex').slice(0, 7);
+const build = createHash('sha1').update(Object.values(imports).join('|') + hash('src/style.css') + hash('maps/school-map.json')).digest('hex').slice(0, 7);
 
 const indexPath = join(root, 'index.html');
 let html = readFileSync(indexPath, 'utf8');
