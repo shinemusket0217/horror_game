@@ -1,5 +1,8 @@
 // 소리 파일 없이 만드는 짧은 효과음 (손전등 딸깍, 형광등 켜지는 소리).
 import { deathBus, playGrab, playEnd, isKind } from './deathsound.js';
+import { loadSamples } from './samples.js';
+
+loadSamples();
 
 let ctx = null;
 

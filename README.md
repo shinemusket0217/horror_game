@@ -154,7 +154,8 @@ npx serve .
 | `maps/school-map.json` | 학교 맵 (층별 바깥벽·방·문·계단 등) |
 | `src/optimize.js` | 같은 재질 모으기, 인스턴스·정적 메시 합치기로 그리기 호출 수를 줄임 |
 | `tools/stamp.mjs` | 캐시 무효화: 각 파일 해시를 `index.html`의 import map에 `?v=…`로 붙임 |
-| `src/deathsound.js` | 잡혀서 죽을 때 나는 소리 세 가지 (H 패널 '사망 소리'에서 골라 듣고 바꾼다. 처음 값은 `audio.js`의 `deathKind`) |
+| `src/samples.js` | `sounds/` 폴더의 녹음된 효과음을 받아 재생한다 (모두 CC0, 출처는 `sounds/README.md`) |
+| `src/deathsound.js` | 잡혀서 죽을 때 나는 소리 세 가지. 녹음을 섞어 만든다 (H 패널 '사망 소리'에서 골라 듣고 바꾼다. 처음 값은 `audio.js`의 `deathKind`) |
 | `src/audio.js` | 손전등 딸깍, 등 켜지는 소리, 스파크 소리, 발소리와 교실 울림 (소리 파일 없이 합성) |
 
 ## 참고
