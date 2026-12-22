@@ -179,7 +179,7 @@ export class CeilingLamps {
   toggleSequence() {
     if (this.anyOn) {
       for (const l of this.lamps) { l.power = false; l.startAt = Infinity; l.segs = []; l.sparkSegs = []; }
-      this.onSwitch('off');
+      this.onSwitch('off', null);
       return false;
     }
     this.lamps.forEach((l, i) => { l.startAt = this.time + 0.15 + i * SEQ_GAP; });
@@ -259,7 +259,7 @@ export class CeilingLamps {
     }
     l.sparkSegs = segs;
     l.nextSparkAt = at + 0.8 + r() * 3.5;
-    this.onSpark();
+    this.onSpark(l.spark.sprite.getWorldPosition(_p));
   }
 
   update(dt) {
@@ -287,7 +287,7 @@ export class CeilingLamps {
         this._strike(l);
         l.nextFlickerAt = t + 1 + Math.random() * (l.dead ? 4 : 1);
         l.nextSparkAt = t + 0.3 + Math.random();
-        this.onSwitch('on');
+        this.onSwitch('on', l.light.position);
       }
       // 죽은 등은 깜빡임 모드가 아니어도 가끔 번쩍인다
       if (l.power && (this.flicker || l.dead) && l.segs.length === 0 && t >= l.nextFlickerAt) this._flickerEvent(l);

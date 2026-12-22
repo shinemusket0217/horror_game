@@ -15,7 +15,7 @@ function ac() {
   return ctx;
 }
 
-function noiseBurst(dur, freq, q, gain) {
+function noiseBurst(dur, freq, q, gain, out = null) {
   const a = ac();
   if (!a) return;
   const n = Math.floor(a.sampleRate * dur);
@@ -30,9 +30,44 @@ function noiseBurst(dur, freq, q, gain) {
   f.Q.value = q;
   const g = a.createGain();
   g.gain.value = gain;
-  src.connect(f).connect(g).connect(a.destination);
+  src.connect(f).connect(g).connect(out || a.destination);
   src.start();
 }
+
+// ── 소리가 나는 자리 ── 멀수록 작고, 둔하고, 울림이 많이 섞인다. 좌우가 나뉘고, 벽 너머면 먹먹하다
+// 내 손에서 나는 소리(손전등 딸깍, 줍기, 내 발소리)와 심장, 사망 소리는 자리가 없다: 늘 그대로 들린다
+const FALL = 1.4;                          // 클수록 거리에 따라 빨리 작아진다
+let ear = null, isBlocked = () => false;
+const spots = new Set();
+export function setEar(camera, blocked) { ear = camera; isBlocked = blocked; }
+// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기
+function place(a, pos, { ref, life, max = 1.25, wall = 0.6 }) {
+  const input = a.createGain();
+  if (!ear || !pos) { input.connect(stepBus(a)); return input; }
+  const air = a.createBiquadFilter(), pan = a.createStereoPanner(), dry = a.createGain(), send = a.createGain();
+  air.type = 'lowpass'; air.Q.value = 0.5;
+  input.connect(air).connect(pan);
+  pan.connect(dry).connect(a.destination);
+  stepBus(a);
+  pan.connect(send).connect(echo);
+  const s = { a, pos: pos.clone(), ref, max, wall, air, pan, dry, send };
+  hear(s, true);
+  spots.add(s);
+  setTimeout(() => { spots.delete(s); input.disconnect(); dry.disconnect(); send.disconnect(); }, (life + 0.5) * 1000);
+  return input;
+}
+function hear(s, now = false) {
+  const { pos } = s, e = ear.matrixWorld.elements, dx = pos.x - e[12], dy = pos.y - e[13], dz = pos.z - e[14];
+  const d = Math.hypot(dx, dy, dz), far = Math.max(d, 0.3), walled = isBlocked(pos);
+  const g = Math.min(s.max, (s.ref / far) ** FALL) * (walled ? s.wall : 1);
+  const set = (param, v) => { if (now) param.value = v; else param.setTargetAtTime(v, s.a.currentTime, 0.06); };
+  set(s.dry.gain, g);
+  set(s.send.gain, g ** 0.75);
+  set(s.air.frequency, walled ? 850 : 18000 / (1 + d / 4));
+  set(s.pan.pan, Math.max(-1, Math.min(1, (dx * e[0] + dy * e[1] + dz * e[2]) / Math.max(d, 0.6))) * 0.85);
+}
+// 매 프레임: 나고 있는 소리들을 지금 내 자리와 고개 방향에 맞춘다
+export function updateSpots() { for (const s of spots) hear(s); }
 
 export function clickSound() {
   noiseBurst(0.035, 3200, 1.5, 0.5);
@@ -45,17 +80,23 @@ export function pickupSound() {
 }
 
 // 닫힌 미닫이문을 당겨 볼 때: 레일에 걸려 '덜컥 덜컥'
-export function doorRattleSound() {
+export function doorRattleSound(pos) {
+  const a = ac();
+  if (!a) return;
+  const out = place(a, pos, { ref: 1.2, life: 0.5 });
   [0, 120, 230].forEach((t, i) => setTimeout(() => {
-    noiseBurst(0.07, 260 + Math.random() * 60, 1.4, 0.55 - i * 0.12);
-    noiseBurst(0.03, 1300 + Math.random() * 400, 2, 0.12);
+    noiseBurst(0.07, 260 + Math.random() * 60, 1.4, 0.55 - i * 0.12, out);
+    noiseBurst(0.03, 1300 + Math.random() * 400, 2, 0.12, out);
   }, t));
 }
 
 // 퓨즈 끼우기: 금속이 맞물리는 '딸깍' 두 번
-export function fuseSound() {
-  noiseBurst(0.04, 2400, 2, 0.4);
-  setTimeout(() => noiseBurst(0.05, 1700, 2.5, 0.45), 140);
+export function fuseSound(pos) {
+  const a = ac();
+  if (!a) return;
+  const out = place(a, pos, { ref: 1, life: 0.4 });
+  noiseBurst(0.04, 2400, 2, 0.4, out);
+  setTimeout(() => noiseBurst(0.05, 1700, 2.5, 0.45, out), 140);
 }
 
 // 퀵바에서 꺼내기: 짧게 '슥'
@@ -63,27 +104,39 @@ export function equipSound() {
   noiseBurst(0.09, 1100, 0.6, 0.12);
 }
 
-export function lampSound(on) {
+// 벽 스위치 '딸깍'
+export function switchSound(pos) {
+  const a = ac();
+  if (a) noiseBurst(0.035, 3200, 1.5, 0.5, place(a, pos, { ref: 2.4, max: 1, life: 0.1 }));
+}
+
+export function lampSound(on, pos) {
+  const a = ac();
+  if (!a) return;
+  const out = place(a, pos, { ref: 2, life: 0.4 });
   if (on) {
-    noiseBurst(0.06, 900, 2, 0.35);
-    setTimeout(() => noiseBurst(0.04, 1400, 3, 0.2), 70 + Math.random() * 90);
+    noiseBurst(0.06, 900, 2, 0.35, out);
+    setTimeout(() => noiseBurst(0.04, 1400, 3, 0.2, out), 70 + Math.random() * 90);
   } else {
-    noiseBurst(0.08, 600, 1.2, 0.4);
+    noiseBurst(0.08, 600, 1.2, 0.4, out);
   }
 }
 
 // 전선 스파크: 아주 짧고 높은 '파직' 소리 여러 번
-export function sparkSound() {
+export function sparkSound(pos) {
+  const a = ac();
+  if (!a) return;
+  const out = place(a, pos, { ref: 1.8, life: 0.6 });
   const n = 2 + Math.floor(Math.random() * 4);
   for (let i = 0; i < n; i++) {
-    setTimeout(() => noiseBurst(0.015 + Math.random() * 0.03, 4000 + Math.random() * 3000, 0.8, 0.18), i * (20 + Math.random() * 60));
+    setTimeout(() => noiseBurst(0.015 + Math.random() * 0.03, 4000 + Math.random() * 3000, 0.8, 0.18, out), i * (20 + Math.random() * 60));
   }
 }
 
 // ── 발소리 ──
 // 테라조 바닥을 운동화로 딛는 소리: '쿵'(뒤꿈치) + 둔한 '톡/슥'(밑창) + 빈 교실의 울림.
 // 유리 파편 위를 밟으면 '자글' 소리가 섞인다.
-let noiseBuf = null, bus = null, stepVolume = 0.6;
+let noiseBuf = null, bus = null, echo = null, stepVolume = 0.6;
 
 function noise(a) {
   if (!noiseBuf) {
@@ -117,7 +170,7 @@ function stepBus(a) {
   const input = a.createGain();
   input.connect(dry).connect(a.destination);
   input.connect(conv).connect(wet).connect(a.destination);
-  bus = input;
+  bus = input; echo = conv;
   return bus;
 }
 
@@ -177,21 +230,14 @@ export function footstep({ run = false, crunch = false } = {}) {
   }
 }
 
-// 복도에서 들려오는 남의 발소리: 벽 너머라 둔하고, 가까워질수록 크고 또렷하다
-// dist: 거리(m), pan: 왼쪽 -1 .. 오른쪽 1
-export function distantStep(dist, pan = 0) {
+// 그 사람의 발소리: 복도에 있으면 벽 너머라 둔하고, 가까워질수록 크고 또렷하다
+export function distantStep(pos) {
   if (stepVolume <= 0) return;
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const near = Math.min(1, 4 / Math.max(dist, 1));
   const out = a.createGain();
-  out.gain.value = stepVolume * 2.6 * near * (0.85 + Math.random() * 0.3);
-  const wall = a.createBiquadFilter();
-  wall.type = 'lowpass';
-  wall.frequency.value = 300 + 900 * near;
-  const p = a.createStereoPanner();
-  p.pan.value = Math.max(-1, Math.min(1, pan)) * 0.8;
-  out.connect(wall).connect(p).connect(stepBus(a));
+  out.gain.value = stepVolume * 2.6 * (0.85 + Math.random() * 0.3);
+  out.connect(place(a, pos, { ref: 3.5, max: 1.8, wall: 0.7, life: 0.3 }));
   const t = a.currentTime + 0.005, r = Math.random;
   // 구두 뒤축 '뚜벅' + 뒤이어 닿는 앞축
   burst(a, t, out, { dur: 0.11, type: 'lowpass', freq: 380 + r() * 80, gain: 0.9 });
@@ -199,31 +245,29 @@ export function distantStep(dist, pan = 0) {
   burst(a, t + 0.11 + r() * 0.02, out, { dur: 0.06, type: 'bandpass', freq: 600 + r() * 150, q: 0.9, gain: 0.3 });
 }
 
-// 벽에 걸린 TV: 나사가 빠지며 '끼이익 드득' (pan: -1 왼쪽 ~ 1 오른쪽)
-export function tvCreakSound(pan = 0) {
+// 벽에 걸린 TV: 나사가 빠지며 '끼이익 드득'
+export function tvCreakSound(pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime, p = a.createStereoPanner();
-  p.pan.value = Math.max(-1, Math.min(1, pan)) * 0.8;
-  p.connect(stepBus(a));
+  const t = a.currentTime, p = place(a, pos, { ref: 3.5, life: 1.2 });
   for (let i = 0; i < 12; i++) burst(a, t + i * 0.08 + Math.random() * 0.03, p, { dur: 0.05, type: 'bandpass', freq: 500 + i * 45 + Math.random() * 300, q: 7, gain: 0.4 });
 }
 
 // TV 모서리가 충전함(속이 빈 철제 상자)에 부딪히는 '텅' (k: 세기)
-export function tvHitSound(k = 1) {
+export function tvHitSound(k, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.005, out = stepBus(a);
+  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 3, life: 0.4 });
   burst(a, t, out, { dur: 0.22, type: 'bandpass', freq: 240, q: 2.5, gain: 1.3 * k });
   burst(a, t, out, { dur: 0.3, type: 'bandpass', freq: 610, q: 9, gain: 0.8 * k });
   burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 2100, q: 1, gain: 0.5 * k });
 }
 
 // 넘어간 TV가 바닥에 부딪힐 때: '쾅' + 유리 깨지는 소리
-export function tvCrashSound() {
+export function tvCrashSound(pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.005, out = stepBus(a), r = Math.random;
+  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 4, life: 1.2 }), r = Math.random;
   const o = a.createOscillator(), og = a.createGain();
   o.frequency.setValueAtTime(110, t);
   o.frequency.exponentialRampToValueAtTime(42, t + 0.25);
@@ -293,10 +337,10 @@ const clunk = (a, t, out, gain = 1) => {
   burst(a, t, out, { dur: 0.03, type: 'bandpass', freq: 1500, q: 2, gain: 0.7 * gain, attack: 0.001 });
 };
 // 열쇠 꾸러미 '짤그랑' → 열쇠를 꽂으며 '드르륵' → 돌리는 '철컥'
-export function unlockSound() {
+export function unlockSound(pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.01, out = stepBus(a), r = Math.random;
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 4, life: 2.6 }), r = Math.random;
   for (let i = 0; i < 16; i++) metal(a, t + i * 0.055 + r() * 0.05, out, 3200 + r() * 3200, 0.12 + r() * 0.2);
   for (let i = 0; i < 7; i++) burst(a, t + 1.25 + i * 0.035, out, { dur: 0.02, type: 'bandpass', freq: 2300 + r() * 600, q: 5, gain: 0.45, attack: 0.001 });
   for (let i = 0; i < 4; i++) metal(a, t + 1.6 + r() * 0.5, out, 3600 + r() * 2500, 0.1);
@@ -304,10 +348,10 @@ export function unlockSound() {
   clunk(a, t + 2.35, out);
 }
 // 미닫이문이 레일을 구르는 '드르르륵' (dur초) + 끝에 부딪히는 '쿵'
-export function doorSlideSound(dur = 1.6) {
+export function doorSlideSound(dur, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.01, out = stepBus(a), r = Math.random, n = Math.round(dur / 0.045);
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 3.6, max: 1, life: dur + 0.4 }), r = Math.random, n = Math.round(dur / 0.045);
   for (let i = 0; i < n; i++) {
     const k = Math.sin(Math.PI * (i + 0.5) / n);              // 천천히 움직이기 시작해서 천천히 멈춘다
     burst(a, t + i * 0.045 + r() * 0.012, out, { dur: 0.06, type: 'lowpass', freq: 260 + 260 * k, gain: 0.5 * k });

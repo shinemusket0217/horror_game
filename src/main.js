@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -162,17 +162,17 @@ function updateFlashRig(dt) {
 }
 
 // ── 교실 천장 등 ──
-const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on'), onSpark: sparkSound });
+const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s, pos) => lampSound(s === 'on', pos || nearestLamp()), onSpark: sparkSound });
+const nearestLamp = () => lamps.lamps.map((l) => l.light.position).sort((a, b) => a.distanceTo(camera.position) - b.distanceTo(camera.position))[0];
 
 // ── 컷신: 손전등을 들고 복도를 걸어오는 사람 (평소에는 숨김) ──
-const _side = new THREE.Vector3();
+const doorSpot = (it) => it.frame.localToWorld(it.box.getCenter(new THREE.Vector3()));      // 문소리가 나는 자리
 const frontDoor = (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
+const wallSwitch = (room.interactables || []).find((it) => it.kind === 'lightSwitch' && it.lit);
 let leaving = false;        // 목표 '교실에서 나가기'가 떠 있는 동안
 const intruder = new Intruder(scene, flash, {
   onStep(p) {
-    p.sub(camera.position);
-    const dist = p.length();
-    distantStep(dist, p.dot(_side.setFromMatrixColumn(camera.matrixWorld, 0)) / dist);
+    distantStep(p.setY(room.groundY + 0.1));
   },
   onDoor(k) { frontDoor.slide(k); },
   findPath(from, to) {                     // 교실 지역 좌표 ↔ 세계 좌표
@@ -181,10 +181,10 @@ const intruder = new Intruder(scene, flash, {
   },
   // 플레이어가 숨은 뒤 들어왔다 나가는 동안 일어나는 일
   onEvent(name) {
-    if (name === 'unlock') unlockSound();
-    else if (name === 'open') doorSlideSound(1.7);
-    else if (name === 'close') doorSlideSound(1.4);
-    else if (name === 'switch') { clickSound(); if (lamps.anyOn) lamps.toggleSequence(); }
+    if (name === 'unlock') unlockSound(doorSpot(frontDoor));
+    else if (name === 'open') doorSlideSound(1.7, doorSpot(frontDoor));
+    else if (name === 'close') doorSlideSound(1.4, doorSpot(frontDoor));
+    else if (name === 'switch') { switchSound(wallSwitch?.position); if (lamps.anyOn) lamps.toggleSequence(); }
     else if (name === 'catch') startGrab();
     else if (name === 'gone') {        // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다. 앞문은 잠그지 않고 갔다
       intruder.stop();
@@ -249,6 +249,20 @@ function setZone(i) {
   activeZone = i;
 }
 updateZone();
+// 소리가 벽에 가리는지: 내 귀와 소리 나는 곳 사이에 벽이나 닫힌 문이 있는가 (양 끝은 조금 빼서, 벽에 붙은 스위치나 문 자체의 소리는 안 가린다)
+// 넘어진 TV는 소리를 막지 않는다 (옆으로 돌아 들어온다)
+const _earA = new THREE.Vector3(), _earB = new THREE.Vector3();
+setEar(camera, (pos) => {
+  const d = pos.distanceTo(camera.position);
+  if (d < 1.5) return false;
+  _earA.lerpVectors(camera.position, pos, 0.5 / d); _earB.lerpVectors(camera.position, pos, 1 - 0.6 / d);
+  _earA.y = Math.max(_earA.y - room.groundY, 1); _earB.y = Math.max(_earB.y - room.groundY, 1);      // 바닥에서 높이. 책상 위로는 넘어온다
+  const hx = tvBlock?.hx;
+  if (tvBlock) tvBlock.hx = -1;
+  const wall = player.blocked(_earA, _earB);
+  if (tvBlock) tvBlock.hx = hx;
+  return wall;
+});
 // 발소리: 유리 파편이 흩어진 곳을 밟으면 자글거리는 소리가 섞인다
 player.onStep = ({ running }) => {
   const p = player.pos;
@@ -480,12 +494,10 @@ function readyTv() {                       // 1-11의 TV를 찾아 소리를 잇
   hide.it = interactables.find((it) => it.kind === 'hide' && it.lit);
   if (!hide.it) return null;
   const { hideout } = hide.it;
-  hideout.onCreak = () => {                // 소리가 나는 쪽을 좌우로 알 수 있게
-    hideout.group.getWorldPosition(_tv).sub(camera.position).setY(0).normalize();
-    tvCreakSound(_tv.x * Math.cos(player.yaw) - _tv.z * Math.sin(player.yaw));
-  };
-  hideout.onHit = tvHitSound;
-  hideout.onCrash = tvCrashSound;
+  const at = () => hideout.group.getWorldPosition(new THREE.Vector3());
+  hideout.onCreak = () => tvCreakSound(at());
+  hideout.onHit = (k) => tvHitSound(k, at());
+  hideout.onCrash = () => tvCrashSound(at());
   return hideout;
 }
 function loosenTv() {
@@ -995,10 +1007,10 @@ function interact() {
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
     return;
   }
-  if (aimed.kind === 'door' && aimed.unlocked) { aimed.open(1.4); doorSlideSound(1.4); return; }
+  if (aimed.kind === 'door' && aimed.unlocked) { aimed.open(1.4); doorSlideSound(1.4, doorSpot(aimed)); return; }
   if (aimed.kind === 'door') {          // 잠긴 문: 덜컹거리기만 한다
     aimed.rattle();
-    doorRattleSound();
+    doorRattleSound(doorSpot(aimed));
     toast(aimed.message, 1800);
     if (aimed.lit) { searched[aimed.which] = true; checkObjective(); }
     return;
@@ -1009,11 +1021,11 @@ function interact() {
     quickbar.remove('fuse');
     shownItem = null; handLift = 0;      // 손에 든 퓨즈는 상자 안으로
     for (const m of Object.values(held)) m.visible = false;
-    fuseSound();
+    fuseSound(aimed.position);
     toast('퓨즈를 끼웠다', 1800);
     return;
   }
-  clickSound();
+  switchSound(aimed.position);
   if (aimed.kind === 'lightSwitch') {
     if (aimed.lit && lamps.lamps.length && (!aimed.fuseBox || aimed.fuseBox.powered)) {
       lamps.toggleSequence();
@@ -1153,6 +1165,8 @@ function frame(timestamp) {
     intruder.update(player.locked ? dt : 0, camera, settings.exposure);
   }
   if (hide.it) updateHeart(dt);
+  camera.updateMatrixWorld();
+  updateSpots();
   letterbox.set(intro.active || roomCut.active);
   // 컷신 조건: 지금 교실 불이 켜져 있는가
   if (!roomSearched) {
