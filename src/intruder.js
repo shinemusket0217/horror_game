@@ -82,7 +82,8 @@ const VISIT = {
 export const DWELL = [27, 29.4];
 export const SHUT = 44.4;                 // 나가서 문을 닫기 시작하는 시각
 // 나가서 멀어지는 발소리가 들리는 동안. 이때 손전등으로 문 쪽 벽을 비추면 되돌아 뛰어온다 (HUNT.lured)
-export const LURE = [49.5, 57];
+// 비추는 순간 걸린다. 문이 닫히기 전부터 계속 비추고 있었으면 발소리가 나기 시작한 뒤(LURE_LATE)에
+export const LURE = [45.8, 57], LURE_LATE = 49.5;
 const STARE = DWELL[1] - DWELL[0];
 // ── 알아챘을 때 ── stare: 멈춰서 비추는 시간(초), speed: 다가오는 속도(m/s), stride: 한 걸음(m), lean: 앞으로 기운 각도, turn: 몸을 돌리는 빠르기
 const HUNT = {
@@ -90,8 +91,8 @@ const HUNT = {
   cameOut: { stare: STARE, speed: 5.2, accel: 5, stride: 1.7, lean: 0.66, turn: 6 },   // 숨어 있다 나왔다 → 비추다가 달려든다
   light: { stare: STARE, speed: 0.45, accel: 1.5, stride: STEP, lean: 0, turn: 3 },    // 숨은 채 손전등을 켰다 → 비추다가 선 채로 천천히 온다
 };
-// 나갔다가 되돌아올 때 (lured): 발소리가 뚝 끊기고 불빛도 꺼진 채 잠깐(stare + 0~more초) 조용하다가, 문을 열어젖히며 뛰어든다
-HUNT.lured = { stare: 1.0, more: 0.7, speed: 5.2, accel: 6, stride: 1.7, lean: 0.66, turn: 9, still: true, door: 0 };
+// 나갔다가 되돌아올 때 (lured): 발소리가 뚝 끊기고 불빛도 꺼진 채 stare초 동안 조용하다가, 문을 열어젖히며 뛰어든다
+HUNT.lured = { stare: 2, speed: 5.2, accel: 6, stride: 1.7, lean: 0.66, turn: 9, still: true, door: 0 };
 const ENTER = [{ x: 5.75, z: GATE }, { x: 3.7, z: GATE }];      // 문 앞 → 문 안. 닫힌 문은 길 찾기에서 막힌 벽이라 따로 정한다
 const SLAM = 0.2;                         // 문이 다 열리는 시간
 // ── 걸음 ── c: 발이 닿을 때부터 그 발이 다시 닿을 때까지 (0~1). plant까지 바닥을 딛고 버티다가 앞으로 내딛는다. 달릴 때는 쓰지 않는다
@@ -351,7 +352,7 @@ export class Intruder {
     if (['bend', 'crouch', 'bow', 'grip', 'reach'].some((k) => track(VISIT[k], v) > 0.02) || (v < 15.31 && this.x > 3.05)) return;
     this.mode = 'hunt';
     this.h = { ...HUNT[this.pending], t: 0, v: 0, yaw: track(VISIT.yaw, v), aim: new THREE.Vector3(...track(VISIT.aim, v, [])), path: null, goal: null, there: 0 };
-    if (this.h.still) { this.h.stare += Math.random() * this.h.more; this.h.enter = ENTER.slice(); this.power = 0; }
+    if (this.h.still) { this.h.enter = ENTER.slice(); this.power = 0; this.onEvent('hush'); }
   }
 
   // 지금 (x, y, z)가 눈에 띄는지: 손전등이 비추는 쪽에 있거나 바로 곁에 있을 때. 가려졌는지는 main.js가 본다

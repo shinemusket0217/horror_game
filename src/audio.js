@@ -154,7 +154,7 @@ export function sparkSound(pos) {
 // ── 발소리 ──
 // 테라조 바닥을 운동화로 딛는 소리: '쿵'(뒤꿈치) + 둔한 '톡/슥'(밑창) + 빈 교실의 울림.
 // 유리 파편 위를 밟으면 '자글' 소리가 섞인다.
-let noiseBuf = null, bus = null, echo = null, stepVolume = 0.6;
+let noiseBuf = null, bus = null, echo = null, wetGain = null, stepVolume = 0.6;
 
 function noise(a) {
   if (!noiseBuf) {
@@ -188,12 +188,12 @@ function stepBus(a) {
   const input = a.createGain();
   input.connect(dry).connect(speaker(a));
   input.connect(conv).connect(wet).connect(speaker(a));
-  bus = input; echo = conv;
+  bus = input; echo = conv; wetGain = wet;
   return bus;
 }
 
 // 낮은 울림: 무거운 것이 내리찍을 때 바닥과 벽이 '우웅' 우는 잔향 (높은 소리는 빼고 1.9초)
-let low = null;
+let low = null, lowGain = null;
 function rumble(a) {
   if (low) return low;
   const n = Math.floor(a.sampleRate * 1.9), ir = a.createBuffer(2, n, a.sampleRate), k = 1 - Math.exp(-2 * Math.PI * 420 / a.sampleRate);
@@ -209,7 +209,7 @@ function rumble(a) {
   low = a.createConvolver();
   low.normalize = false;
   low.buffer = ir;
-  const g = a.createGain();
+  const g = lowGain = a.createGain();
   g.gain.value = 0.17;
   low.connect(g).connect(speaker(a));
   return low;
@@ -276,7 +276,19 @@ export function footstep({ run = false, crunch = false } = {}) {
 const WALK = { ref: 3.5, max: 1.8, wall: 0.7, boom: 0.5 };
 const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8, boom: 1 };
 const WALK_GAIN = 0.45, RUN_GAIN = 0.45;
-let stomps = 0;
+let stomps = 0, lastStep = null;
+// 발소리를 뚝 끊는다: 나고 있던 소리와 방·바닥에 남은 울림까지 (울림 길은 다 비워진 뒤 되살린다)
+export function hushSteps() {
+  const a = ac();
+  if (!a) return;
+  const t = a.currentTime, cut = (g, back) => {
+    if (!g) return;
+    const v = g.gain.value;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(v, t); g.gain.linearRampToValueAtTime(0, t + 0.04);
+    if (back) g.gain.setValueAtTime(back, t + 1.95);
+  };
+  cut(lastStep); cut(wetGain, 0.32); cut(lowGain, 0.17);
+}
 export function distantStep(pos, run = false) {
   if (stepVolume <= 0) return;
   const a = ac();
@@ -284,6 +296,7 @@ export function distantStep(pos, run = false) {
   const r = Math.random, out = a.createGain();
   out.gain.value = stepVolume * 2.6 * (0.85 + r() * 0.3);
   out.connect(place(a, pos, { ...(run ? RUN : WALK), life: 1.2 }));
+  lastStep = out;
   sample(a, a.currentTime + 0.005, out, (run ? 'stomp' : 'walk') + (1 + stomps++ % 3), { gain: run ? RUN_GAIN : WALK_GAIN, rate: 0.95 + r() * 0.1 });
 }
 
