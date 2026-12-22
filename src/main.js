@@ -4,7 +4,7 @@ import { Player, WALK } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, lockSound, doorSlideSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -163,9 +163,11 @@ const intruder = new Intruder(scene, flash, {
     if (name === 'unlock') unlockSound();
     else if (name === 'open') doorSlideSound(1.7);
     else if (name === 'close') doorSlideSound(1.4);
-    else if (name === 'lock') lockSound();
     else if (name === 'switch') { clickSound(); if (lamps.anyOn) lamps.toggleSequence(); }
-    else if (name === 'gone') intruder.stop();       // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다
+    else if (name === 'gone') {        // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다. 앞문은 잠그지 않고 갔다
+      intruder.stop();
+      frontDoor.unlocked = true;
+    }
   },
 });
 
@@ -562,7 +564,7 @@ function updateHidden(dt) {
   player.yaw = clamp(player.yaw, hide.yaw - 0.16, hide.yaw + 0.16);
   player.pitch = clamp(player.pitch, hide.pitch - 0.12, hide.pitch + 0.12);
   // 앞문이 열리면 숨죽이고 들여다보듯 서서히 당겨 본다
-  const near = intruder.active && intruder.mode === 'visit' && intruder.v > 5 && intruder.v < 40;
+  const near = intruder.active && intruder.mode === 'visit' && intruder.v > 5 && intruder.v < 38.6;
   setFov(camera.fov + ((near ? HIDE_ZOOM : HIDE_FOV) - camera.fov) * (1 - Math.exp(-dt * 0.7)));
   camera.position.copy(hide.eye);
   camera.position.y += Math.sin(elapsed * 1.5) * 0.004;
@@ -637,7 +639,8 @@ function interact() {
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
     return;
   }
-  if (aimed.kind === 'door') {          // 닫힌 문: 덜컹거리기만 한다
+  if (aimed.kind === 'door' && aimed.unlocked) { aimed.open(1.4); doorSlideSound(1.4); return; }
+  if (aimed.kind === 'door') {          // 잠긴 문: 덜컹거리기만 한다
     aimed.rattle();
     doorRattleSound();
     toast(aimed.message, 1800);

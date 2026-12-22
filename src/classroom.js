@@ -396,9 +396,18 @@ export function buildClassroom(scene, { story = true } = {}) {
         d.add(h);
       }
     }
-    colliders.push({ x: pc, z: mid, hx: 0.07, hz: (o1 - o0) / 2, rot: 0 });
-    let shake = 0, open = 0;
+    // 막힌 자리는 둘로 나눈다: 열면 비는 앞벽 쪽(gate)과 늘 막힌 쪽
+    const OPEN = 0.82, gate = { x: pc, z: o0 + OPEN / 2, hx: 0.07, hz: OPEN / 2, rot: 0 };
+    colliders.push(gate, { x: pc, z: (o0 + OPEN + o1) / 2, hx: 0.07, hz: (o1 - o0 - OPEN) / 2, rot: 0 });
+    let shake = 0, open = 0, opening = 0, openFor = 1;      // opening: 플레이어가 연 뒤 흐른 시간
+    const slide = (k) => { open = OPEN * k; leaves[0].mesh.position.z = leaves[0].z + open; };
     updaters.push((dt) => {
+      if (opening > 0 && opening < openFor) {
+        opening = Math.min(openFor, opening + dt);
+        const k = opening / openFor;
+        slide(k * k * (3 - 2 * k));
+        if (k === 1) { const c = gate.world || gate; c.hx = c.hz = -1; }   // 다 열리면 지나갈 수 있다
+      }
       if (shake <= 0) return;
       shake = Math.max(0, shake - dt);
       const k = shake > 0 ? Math.sin(shake * 70) * 0.006 * Math.min(1, shake * 4) : 0;
@@ -414,8 +423,9 @@ export function buildClassroom(scene, { story = true } = {}) {
       box: new THREE.Box3(new THREE.Vector3(pc - 0.08, 0, o0), new THREE.Vector3(pc + 0.08, doorH, o1)),
       frame: scene,
       rattle() { shake = 0.45; },
-      // 앞벽 쪽 문짝을 옆 문짝 뒤로 밀어 연다 (0..1)
-      slide(k) { open = 0.82 * k; leaves[0].mesh.position.z = leaves[0].z + open; },
+      slide,                            // 앞벽 쪽 문짝을 옆 문짝 뒤로 밀어 연다 (0..1)
+      // 플레이어가 연다 (sec초 동안). 열린 뒤에는 그대로 둔다
+      open(sec) { opening = 1e-6; openFor = sec; this.enabled = false; },
       inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
     });
   }

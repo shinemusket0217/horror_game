@@ -253,14 +253,6 @@ export function unlockSound() {
   burst(a, t + 2.15, out, { dur: 0.04, type: 'bandpass', freq: 1100, q: 3, gain: 0.5, attack: 0.001 });
   clunk(a, t + 2.35, out);
 }
-// 다시 잠그는 '철컥, 짤랑'
-export function lockSound() {
-  const a = ac();
-  if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.01, out = stepBus(a), r = Math.random;
-  clunk(a, t, out);
-  for (let i = 0; i < 8; i++) metal(a, t + 0.3 + i * 0.06 + r() * 0.04, out, 3200 + r() * 3200, 0.1 + r() * 0.12);
-}
 // 미닫이문이 레일을 구르는 '드르르륵' (dur초) + 끝에 부딪히는 '쿵'
 export function doorSlideSound(dur = 1.6) {
   const a = ac();

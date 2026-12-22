@@ -274,7 +274,7 @@ export function buildFloor(scene, map, floorNo) {
     const toWorld = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld);
     for (const k of built.colliders) {
       const v = toWorld(k.x, k.z);
-      colliders.push({ x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.rot + rot });
+      colliders.push(k.world = { x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.rot + rot });   // world: 문을 열 때 고칠 수 있게
     }
     for (const sh of built.shards) { const v = toWorld(sh.x, sh.z); shards.push({ x: v.x, z: v.z, r: sh.r }); }
     updaters.push(built.update);
