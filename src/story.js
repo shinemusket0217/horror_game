@@ -126,19 +126,19 @@ function along(path, d) {
 }
 
 // ── 방 조사 뒤 컷신의 카메라 ──
-// 나사 빠지는 소리에 돌아보며 TV가 잘 보이는 자리로 나왔다가(교탁에 가려 있을 때만), TV가 떨어지고 → 멀리서 발소리가 나자 앞문 쪽을 보며 → 천천히 뒷걸음질치고
+// 바라보던 TV가 떨어지는 것을 눈으로 좇다가 → 멀리서 발소리가 나자 앞문 쪽을 보며 → 천천히 뒷걸음질치고
 // → 다가오는 사람이 창으로 보이기 직전에 끝난다. (복도의 사람은 intruder.js, TV는 hideout.js)
 export class RoomCutscene {
-  static LOOK_TV = [0.15, 1.1];     // TV 쪽으로 고개를 돌리는 구간 (초)
-  static LOOK_DOOR = [3.9, 5.5];    // 앞문 쪽으로 돌리는 구간
-  static STEPS_AT = 5.9;            // 복도에서 발소리와 불빛이 시작되는 때
-  static BACK_AT = 5.2;             // 뒷걸음질을 시작하는 때
-  static END = 12.3;
+  static LOOK_TV = [0, 0.45];       // 떨어지는 TV를 화면 가운데로 잡는 구간 (초)
+  static LOOK_DOOR = [2.7, 4.2];    // 앞문 쪽으로 돌리는 구간
+  static STEPS_AT = 4.6;            // 복도에서 발소리와 불빛이 시작되는 때
+  static BACK_AT = 4.0;             // 뒷걸음질을 시작하는 때
+  static END = 11.0;
   static STRIDE = 0.36;             // 뒷걸음 보폭 (m)
   constructor({ onStep, onDone } = {}) { this.active = false; this.onStep = onStep; this.onDone = onDone; }
 
   // path: 물러날 길 [{x, z}, …] (첫 점 = 지금 자리), speed: 뒷걸음 속도 (m/s)
-  // lead: 그 전에 TV가 보이는 자리로 나오는 길 (없으면 null). tv, door: 바라볼 곳
+  // lead: 떨어지는 TV를 피해 얼른 비켜서는 길 (없으면 null). tv, door: 바라볼 곳 (tv는 움직인다)
   start({ yaw, pitch, tv, door, lead, path, speed }) {
     this.from = { yaw, pitch };
     this.seen = {};
@@ -169,7 +169,7 @@ export class RoomCutscene {
     if (n !== this.steps) { this.steps = n; this.onStep?.(); }
     const bob = -Math.abs(Math.sin(d / C.STRIDE * Math.PI)) * 0.012;
     const { x, z } = this.lead && s === 0
-      ? along(this.lead, this.leadLength * span(this.t, 0.2, 0.5 + this.leadLength / 1.9))
+      ? along(this.lead, this.leadLength * span(this.t, 0, 0.2 + this.leadLength / 2.5))
       : along(this.path, d);
     const tv = this._aim('tv', this.tv, x, eyeY, z, this.from.yaw);
     const door = this._aim('door', this.door, x, eyeY, z, tv.yaw);
@@ -178,7 +178,7 @@ export class RoomCutscene {
       x, z, bob,
       yaw: lerp(lerp(this.from.yaw, tv.yaw, a), door.yaw, b),
       pitch: lerp(lerp(this.from.pitch, tv.pitch, a), door.pitch, b),
-      zoomTv: a * (1 - b), zoom: b,
+      zoomTv: span(this.t, 0, 1.3) * (1 - b), zoom: b,
     };
     if (this.t >= C.END) this.finish();
     return pose;

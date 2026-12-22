@@ -195,15 +195,27 @@ export function distantStep(dist, pan = 0) {
   burst(a, t + 0.11 + r() * 0.02, out, { dur: 0.06, type: 'bandpass', freq: 600 + r() * 150, q: 0.9, gain: 0.3 });
 }
 
-// 벽에 걸린 TV: 나사가 빠지며 '끼이익 드득'
-export function tvCreakSound() {
+// 벽에 걸린 TV: 나사가 빠지며 '끼이익 드득' (pan: -1 왼쪽 ~ 1 오른쪽)
+export function tvCreakSound(pan = 0) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime, out = stepBus(a);
-  for (let i = 0; i < 19; i++) burst(a, t + i * 0.08 + Math.random() * 0.03, out, { dur: 0.05, type: 'bandpass', freq: 500 + i * 30 + Math.random() * 300, q: 7, gain: 0.35 });
+  const t = a.currentTime, p = a.createStereoPanner();
+  p.pan.value = Math.max(-1, Math.min(1, pan)) * 0.8;
+  p.connect(stepBus(a));
+  for (let i = 0; i < 12; i++) burst(a, t + i * 0.08 + Math.random() * 0.03, p, { dur: 0.05, type: 'bandpass', freq: 500 + i * 45 + Math.random() * 300, q: 7, gain: 0.4 });
 }
 
-// TV가 바닥과 충전함에 부딪힐 때: '쾅' + 유리 깨지는 소리 + 덜그럭
+// TV 모서리가 충전함(속이 빈 철제 상자)에 부딪히는 '텅' (k: 세기)
+export function tvHitSound(k = 1) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = stepBus(a);
+  burst(a, t, out, { dur: 0.22, type: 'bandpass', freq: 240, q: 2.5, gain: 1.3 * k });
+  burst(a, t, out, { dur: 0.3, type: 'bandpass', freq: 610, q: 9, gain: 0.8 * k });
+  burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 2100, q: 1, gain: 0.5 * k });
+}
+
+// 넘어간 TV가 바닥에 부딪힐 때: '쾅' + 유리 깨지는 소리
 export function tvCrashSound() {
   const a = ac();
   if (!a || a.state !== 'running') return;
@@ -219,5 +231,4 @@ export function tvCrashSound() {
   burst(a, t, out, { dur: 0.3, type: 'lowpass', freq: 700, gain: 1.1 });
   burst(a, t, out, { dur: 0.16, type: 'bandpass', freq: 1500, q: 0.7, gain: 0.7 });
   for (let i = 0; i < 26; i++) burst(a, t + 0.02 + r() * r() * 0.8, out, { dur: 0.02 + r() * 0.05, type: 'bandpass', freq: 3000 + r() * 5000, q: 4, gain: 0.12 + r() * 0.25, attack: 0.001 });
-  for (const at of [0.29, 0.57, 0.86]) burst(a, t + at, out, { dur: 0.08, type: 'bandpass', freq: 420, q: 1, gain: 0.45 * (1 - at) });
 }

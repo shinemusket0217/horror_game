@@ -1,22 +1,25 @@
 import * as THREE from 'three';
 
-// 숨는 곳: 앞벽 왼쪽 구석. 컷신이 시작되면 벽에 걸린 TV가 떨어져 흰 충전함에 비스듬히 걸쳐지고,
-// TV 뒤·충전함 옆에 웅크릴 자리가 생긴다. 앞문에서는 TV와 충전함에 가려 안 보이지만,
-// 안에서는 TV와 충전함 사이 세모난 틈으로 앞문이 보인다. (좌표는 모두 교실 지역 좌표)
+// 숨는 곳: 앞벽 왼쪽 구석. 방 조사가 끝나면 벽에 걸린 TV가 삐걱거리기 시작하고(loosen), 플레이어가 바라보면
+// 떨어진다(fall): 똑바로 떨어져 아래 모서리가 흰 충전함 윗면에 부딪히고 → 그 모서리를 축으로 화면 쪽으로 넘어가 →
+// 위 모서리가 바닥에 닿으며 충전함 앞에 거꾸로 비스듬히 기대어 선다. 그 뒤와 충전함 옆에 웅크릴 자리가 생기고,
+// 앞문에서는 TV와 충전함에 가려 안 보인다. (좌표는 모두 교실 지역 좌표)
 
-export const TV = { w: 1.9, h: 1.1, d: 0.06, x: -3.4, y: 2.0 };
+export const TV = { w: 1.9, h: 1.1, d: 0.06, x: -3.2, y: 2.0 };
 export const CHARGER = { x0: -3.3, x1: -2.3, h: 1.0, depth: 0.45 };   // 충전함 (교실마다 같은 자리)
 
-const TILT = 0.38;      // 뒤로 기댄 각도 (바닥에서 세운 상태 기준)
-const SKEW = 0.07;      // 오른쪽 끝이 앞으로 나온 각도 (틈이 문 쪽으로 벌어지게)
-const LEFT = -4.4;      // 떨어진 TV의 왼쪽 끝 (창가 벽 바로 옆)
-const LOOSEN = 1.9;     // 나사가 빠지며 덜컥 기울어 매달려 있는 시간 (소리에 돌아볼 틈)
-const FALL = 0.55;      // 바닥에 닿을 때까지
+const TILT = 0.38;              // 다 떨어진 뒤 기댄 각도 (바닥에서 세운 상태 기준)
+const SKEW = 0.07;              // 오른쪽 끝이 앞으로 나온 각도
+const LEFT = -4.0;              // 떨어진 TV의 왼쪽 끝 (창가 벽과의 사이로 고개를 내민다)
+const TIP_END = Math.PI - TILT; // 화면 쪽으로 넘어간 각도: 0 = 걸려 있을 때, 바닥에 닿으면 TIP_END
+const G = 9.8;
+const CREAK_EVERY = 3.4;        // 바라보기 전까지 삐걱거리는 간격 (초)
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
+const mix = (a, b, k) => a + (b - a) * k;
 
-// 다 떨어진 자세: 아래 모서리는 바닥에, 뒷면은 충전함 왼쪽 앞 모서리에 닿는다
+// 다 떨어진 자세: 한쪽 모서리는 바닥에, 화면은 충전함 왼쪽 앞 모서리에 닿는다
 function restPose(fz) {
   const c = Math.cos(TILT), s = Math.sin(TILT), cy = Math.cos(SKEW), sy = Math.sin(SKEW);
   const y = TV.h / 2 * c + TV.d / 2 * s;
@@ -24,11 +27,10 @@ function restPose(fz) {
   const v = (CHARGER.h - y + TV.d / 2 * s) / c;           // 닿는 점의 TV 세로 위치
   const zc = -v * s - TV.d / 2 * c;
   const u = (CHARGER.x0 - x + zc * sy) / cy;              // 닿는 점의 TV 가로 위치
-  const z = fz + CHARGER.depth + 0.004 - (u * sy + zc * cy);
-  return { position: new THREE.Vector3(x, y, z), rotation: new THREE.Euler(-TILT, -SKEW, 0, 'YXZ') };
+  return new THREE.Vector3(x, y, fz + CHARGER.depth + 0.004 - (u * sy + zc * cy));
 }
 
-// fz: 앞벽 면의 z. onCreak / onCrash: 소리
+// fz: 앞벽 면의 z
 export function buildHideout(scene, { fz, screen, crack, bracket }) {
   const g = new THREE.Group();
   g.userData.dynamic = true;            // 떨어지므로 정적 메시 병합에서 뺀다
@@ -39,7 +41,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
   panel.castShadow = panel.receiveShadow = true;
   g.add(panel);
   const cr = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), crack);
-  cr.position.set(0.3, 0.05, TV.d / 2 + 0.004);
+  cr.position.set(0.1, 0.05, TV.d / 2 + 0.004);
   cr.renderOrder = 1;
   g.add(cr);
   // TV가 떨어진 뒤 벽에 남는 거치대
@@ -48,40 +50,88 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
   scene.add(plate);
 
   const rest = restPose(fz);
-  const qHome = new THREE.Quaternion(), qRest = new THREE.Quaternion().setFromEuler(rest.rotation), q = new THREE.Quaternion(), e = new THREE.Euler();
-  let t = -1, landed = false;
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ'), edge = new THREE.Vector3();
+  // 자세 = 아래 모서리 가운데(pivot)의 자리 + 넘어간 각도(tip) + 좌우 기울기(roll) + 비틀림(skew)
+  const pivotAt = (center, tip, roll, skew) => edge.set(0, -TV.h / 2, 0).applyEuler(euler.set(tip, -skew, roll)).add(center);
+  const hit = new THREE.Vector3(), end = pivotAt(rest, TIP_END, 0, SKEW).clone();
+  const pivot = new THREE.Vector3(), corner = new THREE.Vector3();
+  let mode = 'hung', t = 0, tip = 0, roll = 0, vTip = 0, vRoll = 0, vy = 0, landed = 0;
+  function place(skew) {
+    g.rotation.copy(euler.set(tip, -skew, roll));
+    g.position.copy(pivot).sub(edge.set(0, -TV.h / 2, 0).applyEuler(euler));
+    // 기운 채로 닿으면 한쪽 귀퉁이부터 닿는다: 바닥 밑으로 들어간 만큼 들어 올린다
+    let low = 0;
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+      low = Math.min(low, corner.set(x * TV.w / 2, y * TV.h / 2, z * TV.d / 2).applyEuler(euler).y + g.position.y);
+    }
+    g.position.y -= low;
+  }
+  function step(dt) {
+    vRoll += (-70 * roll - 7 * vRoll) * dt;
+    if (mode === 'drop') {                // 벽에서 빠져 똑바로 떨어진다
+      vy -= G * dt;
+      pivot.y += vy * dt;
+      pivot.z += 0.3 * dt;
+      tip += vTip * dt;
+      if (pivot.y <= CHARGER.h) {
+        pivot.y = CHARGER.h;
+        hit.copy(pivot);
+        mode = 'tip';
+        vy = -0.2 * vy;                   // 살짝 튀어 오르며
+        vTip = 1.7;                       // 윗부분이 앞으로 쏠린다
+        vRoll += 0.55;
+        hideout.onHit(1);
+      }
+    } else {                              // 모서리를 축으로 넘어간다 (막대가 쓰러지는 운동)
+      vTip += 1.5 * G / TV.h * Math.sin(tip) * dt;
+      tip += vTip * dt;
+      vy -= G * dt;
+      hop = Math.max(0, hop + vy * dt);
+      roll += vRoll * dt;
+      if (tip >= TIP_END) {               // 바닥에 닿음: 몇 번 덜컹거리다 멈춘다
+        tip = TIP_END;
+        if (landed++ === 0) { hideout.onCrash(); vRoll += 0.5; } else if (vTip > 0.7) hideout.onHit(vTip / 6);
+        vTip *= -0.24;
+        if (vTip > -0.25) vTip = 0;
+      }
+      const k = ease(tip / TIP_END), out = ease(tip / 1.7);      // 축은 충전함 앞 모서리까지 미끄러져 나온다
+      pivot.set(mix(hit.x, end.x, k), mix(hit.y, end.y, out) + hop, mix(hit.z, end.z, out));
+    }
+  }
+  let hop = 0;
   const hideout = {
     group: g,
-    collider: { x: rest.position.x, z: rest.position.z, hx: TV.w / 2, hz: 0.24, rot: -SKEW },
-    onCreak: () => {}, onCrash: () => {},
-    fall() { if (t < 0) { t = 0; this.onCreak(); } },
-    settle() { t = 99; landed = true; g.position.copy(rest.position); g.quaternion.copy(qRest); },   // 곧장 떨어진 상태로
+    collider: { x: rest.x, z: rest.z, hx: TV.w / 2, hz: 0.24, rot: -SKEW },
+    onCreak: () => {}, onHit: () => {}, onCrash: () => {},
+    get mode() { return mode; },
+    loosen() { if (mode === 'hung') { mode = 'loose'; t = 0; this.onCreak(); } },
+    fall() {
+      if (mode !== 'hung' && mode !== 'loose') return;
+      mode = 'drop';
+      tip = g.rotation.x; roll = g.rotation.z; vTip = 0.25; vRoll = 0; vy = 0; hop = 0; landed = 0;
+      pivot.copy(pivotAt(g.position, tip, roll, 0));
+    },
+    settle() {                            // 곧장 떨어진 상태로
+      mode = 'done';
+      tip = TIP_END; roll = 0;
+      pivot.copy(end);
+      place(SKEW);
+    },
     update(dt) {
-      if (t < 0 || t > 90) return;
-      t += dt;
-      if (t < LOOSEN) {
-        // 한쪽 나사가 먼저 빠져 기울고, 부르르 떤다
-        const k = ease(t / 0.18);
-        g.rotation.set(0.05 * k, 0, -0.07 * k + Math.sin(t * 60) * 0.006 * k);
-        g.position.set(home.x, home.y - 0.03 * k, home.z + 0.03 * k);
+      if (mode === 'loose') {             // 나사 하나가 빠져 기운 채, 가끔 삐걱거리며 떤다
+        const before = Math.floor(t / CREAK_EVERY);
+        t += dt;
+        if (Math.floor(t / CREAK_EVERY) !== before) this.onCreak();
+        const s = t % CREAK_EVERY, sag = Math.min(3, before + ease(s / 0.5));
+        const shake = s < 1 ? Math.sin(t * 55) * 0.006 * (1 - s) : 0;
+        g.rotation.set(0.02, 0, 0.03 + 0.012 * sag + shake);
+        g.position.set(home.x, home.y - 0.01 * sag, home.z + 0.02);
         return;
       }
-      const f = (t - LOOSEN) / FALL;
-      if (f < 1) {
-        // 앞으로 빠지며 떨어진다 (충전함을 뚫고 지나가지 않게 먼저 앞으로 나온다)
-        const out = ease(f / 0.55);
-        g.position.set(home.x + (rest.position.x - home.x) * f, home.y - 0.03 + (rest.position.y - home.y + 0.03) * f * f, home.z + 0.03 + (rest.position.z - home.z + 0.12) * out - 0.15 * ease((f - 0.6) / 0.4));
-        qHome.setFromEuler(e.set(0.05, 0, -0.07));
-        g.quaternion.copy(qHome).slerp(qRest, ease(f));
-        return;
-      }
-      if (!landed) { landed = true; this.onCrash(); }
-      // 충전함에 부딪혀 몇 번 튕기다 멈춘다 (앞쪽으로만)
-      const s = t - LOOSEN - FALL, b = Math.abs(Math.sin(s * 11)) * 0.1 * Math.exp(-s * 5);
-      g.position.copy(rest.position);
-      g.position.z += b * 0.5;
-      g.quaternion.copy(qRest).multiply(q.setFromAxisAngle(_X, b));
-      if (s > 1.4) this.settle();
+      if (mode !== 'drop' && mode !== 'tip') return;
+      for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 240) step(Math.min(left, 1 / 240));
+      place(SKEW * ease(tip / TIP_END));
+      if (landed && vTip === 0 && Math.abs(roll) < 0.002 && Math.abs(vRoll) < 0.02) this.settle();
     },
   };
   // 숨는 곳 상호작용 (main.js). TV가 떨어지고 컷신이 끝나면 enabled
@@ -90,14 +140,14 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
     enabled: false,
     label: '숨기',
     hideout,
-    position: rest.position.clone(),
+    position: rest.clone(),
     box: new THREE.Box3(new THREE.Vector3(-4.5, 0, fz), new THREE.Vector3(CHARGER.x1, 1.15, fz + 1.0)),
     frame: scene,
-    eye: new THREE.Vector3(-3.56, 0.74, fz + 0.5),         // 웅크린 눈 자리 (틈 바로 뒤)
-    look: new THREE.Vector3(4.55, 1.4, -3.2),              // 틈새로 바라보는 앞문
+    duck: new THREE.Vector3(-4.14, 0.66, fz + 0.36),       // TV 뒤에 웅크린 눈 자리
+    eye: new THREE.Vector3(-4.16, 0.86, fz + 0.8),         // 오른쪽으로 고개를 내민 눈 자리 (TV 왼쪽 끝 바로 옆)
+    look: new THREE.Vector3(4.55, 1.4, -3.2),              // 바라보는 앞문
     exit: new THREE.Vector3(-3.1, 0, fz + 1.35),           // 나와서 서는 자리
     inside: (x, z) => Math.abs(x) < 4.5 && Math.abs(z) < 4.5,
   };
   return hideout;
 }
-const _X = new THREE.Vector3(1, 0, 0);
