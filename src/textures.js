@@ -231,6 +231,83 @@ export function doorTexture() {
   return tex(c, { repeat: false });
 }
 
+// 회색 페인트를 칠한 철제 방화문 한 쌍 (문짝 둘, 약 2 m × 2.1 m). 왼쪽 절반만 쓰면 외짝 문
+export function fireDoorTexture() {
+  const w = 1024, h = 1024, rand = rng(151);
+  const [c, ctx] = canvas(w, h);
+  ctx.fillStyle = '#8d9294';
+  ctx.fillRect(0, 0, w, h);
+  stains(ctx, w, h, rand, 26, '70,74,76', 260, 0.16);
+  stains(ctx, w, h, rand, 12, '176,180,178', 200, 0.12);
+  speckle(ctx, w, h, rand, 5000, '40,42,44', 0.14, 1.6);
+  for (const x of [0, w / 2]) {
+    const W = w / 2;
+    // 눌러 찍은 테두리 (한쪽은 그늘, 한쪽은 빛)
+    for (const [y0, y1] of [[70, 600], [650, 890]]) {
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(45,48,50,0.55)';
+      ctx.strokeRect(x + 60, y0, W - 120, y1 - y0);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(215,220,220,0.4)';
+      ctx.strokeRect(x + 65, y0 + 5, W - 130, y1 - y0 - 10);
+    }
+    // 발에 차이는 아래쪽 보호판
+    ctx.fillStyle = 'rgba(58,61,63,0.55)';
+    ctx.fillRect(x + 26, h - 112, W - 52, 92);
+    // 철망이 든 작은 유리창
+    const gx = x + W / 2 - 62, gy = 150, gw = 124, gh = 210;
+    ctx.fillStyle = '#5c6163';
+    ctx.fillRect(gx - 14, gy - 14, gw + 28, gh + 28);
+    ctx.fillStyle = '#11161b';
+    ctx.fillRect(gx, gy, gw, gh);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(gx, gy, gw, gh); ctx.clip();
+    ctx.strokeStyle = 'rgba(120,128,130,0.6)';
+    ctx.lineWidth = 1.5;
+    for (let k = -gh; k < gw + gh; k += 20) {
+      ctx.beginPath(); ctx.moveTo(gx + k, gy); ctx.lineTo(gx + k + gh, gy + gh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(gx + k, gy); ctx.lineTo(gx + k - gh, gy + gh); ctx.stroke();
+    }
+    ctx.restore();
+    // 표지: 방화문
+    ctx.fillStyle = '#c9ccc6';
+    ctx.fillRect(x + W / 2 - 96, 410, 192, 92);
+    ctx.fillStyle = '#9c2a22';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold 46px ${KO_FONT}`;
+    ctx.fillText('방화문', x + W / 2, 442);
+    ctx.fillStyle = '#34383a';
+    ctx.font = `bold 21px ${KO_FONT}`;
+    ctx.fillText('항상 닫아 두세요', x + W / 2, 482);
+    // 가장자리와 아래쪽의 녹, 흘러내린 자국
+    for (let i = 0; i < 70; i++) {
+      const low = rand() < 0.65, side = rand() < 0.5 ? 6 + rand() * 16 : W - 6 - rand() * 16;
+      const rx = x + (low ? rand() * W : side), ry = low ? h - rand() ** 2 * 120 : rand() * h, r = 3 + rand() * 15;
+      const g = ctx.createRadialGradient(rx, ry, 0, rx, ry, r);
+      g.addColorStop(0, `rgba(96,50,24,${0.3 + rand() * 0.45})`);
+      g.addColorStop(1, 'rgba(96,50,24,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(rx - r, ry - r, r * 2, r * 2);
+      if (rand() < 0.3) { ctx.fillStyle = 'rgba(92,52,28,0.16)'; ctx.fillRect(rx - 1.5, ry, 3, 30 + rand() * 90); }
+    }
+    // 긁힌 자국
+    for (let i = 0; i < 26; i++) {
+      const sx = x + 40 + rand() * (W - 80), sy = 480 + rand() * 480;
+      ctx.strokeStyle = rand() < 0.5 ? `rgba(205,210,210,${0.2 + rand() * 0.35})` : `rgba(40,42,44,${0.2 + rand() * 0.35})`;
+      ctx.lineWidth = 0.8 + rand() * 1.4;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (rand() - 0.5) * 130, sy + (rand() - 0.3) * 40); ctx.stroke();
+    }
+    // 문짝 사이 틈
+    ctx.fillStyle = '#17191a';
+    ctx.fillRect(x - 3, 0, 6, h);
+    ctx.fillRect(x + W - 3, 0, 6, h);
+  }
+  ctx.fillStyle = '#17191a';
+  ctx.fillRect(0, h - 7, w, 7);
+  return tex(c, { repeat: false });
+}
+
 // ── 칠판과 게시물 ──
 
 function chalkify(ctx, w, h, rand) {

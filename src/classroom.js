@@ -225,7 +225,7 @@ export function buildClassroom(scene, { story = true } = {}) {
     const m = new THREE.Mesh(boxUV(new THREE.BoxGeometry(w, h, d), w, h, d, tile), mat);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     add(m, { cast });
-    if (collide) colliders.push({ x: m.position.x, z: m.position.z, hx: w / 2, hz: d / 2, rot: 0 });
+    if (collide) colliders.push({ x: m.position.x, z: m.position.z, hx: w / 2, hz: d / 2, rot: 0, low: y1 < 1.2 });   // low: 손전등 빛이 위로 넘어가는 낮은 것
     return m;
   }
 
@@ -548,7 +548,7 @@ export function buildClassroom(scene, { story = true } = {}) {
     m.position.set(3.85, 0, bz - 0.26);
     add(m);
     slab(3.5, 4.2, 1.04, 1.08, bz - 0.47, bz - 0.05, M.wood, { tile: 1 });
-    colliders.push({ x: 3.85, z: bz - 0.26, hx: 0.36, hz: 0.22, rot: 0 });
+    colliders.push({ x: 3.85, z: bz - 0.26, hx: 0.36, hz: 0.22, rot: 0, low: true });
   }
   // 바닥 테이프 자국
   slab(-1.9, -1.45, 0.001, 0.003, 1.6, 1.64, new THREE.MeshStandardMaterial({ color: 0x23366e, roughness: 0.6 }), { cast: false });
@@ -659,15 +659,15 @@ export function buildClassroom(scene, { story = true } = {}) {
     } else if (state === 'up') {
       chairMats.push(matrix(x, 0, z, 0, ry, 0));
       upChairs.push({ x, z, ry });
-      colliders.push({ x, z, hx: 0.22, hz: 0.22, rot: ry });
+      colliders.push({ x, z, hx: 0.22, hz: 0.22, rot: ry, low: true });
     } else if (state === 'side') {
       chairMats.push(matrix(x, 0.2, z, 0, ry, 0).multiply(matrix(0, 0, 0, 0, 0, Math.PI / 2)));
       const [ox, oz] = rot2(-0.41, 0, ry);
-      colliders.push({ x: x + ox, z: z + oz, hx: 0.41, hz: 0.24, rot: ry });
+      colliders.push({ x: x + ox, z: z + oz, hx: 0.41, hz: 0.24, rot: ry, low: true });
     } else if (state === 'back') {
       chairMats.push(matrix(x, 0.24, z, 0, ry, 0).multiply(matrix(0, 0, 0, Math.PI / 2, 0, 0)));
       const [ox, oz] = rot2(0, 0.41, ry);
-      colliders.push({ x: x + ox, z: z + oz, hx: 0.22, hz: 0.41, rot: ry });
+      colliders.push({ x: x + ox, z: z + oz, hx: 0.22, hz: 0.41, rot: ry, low: true });
     }
   }
   // 바닥 위 직사각형끼리 겹치는지 (분리축 검사). gap만큼 떨어져 있어야 '안 겹침'
@@ -718,7 +718,7 @@ export function buildClassroom(scene, { story = true } = {}) {
         const ry = (rand() - 0.5) * (rand() < 0.25 ? 0.9 : 0.4) * f;
         return { x, z, ry, box: { x, z: z + 0.02, hx: 0.34, hz: 0.25, rot: ry } };
       }) || { x: bx, z: bz, ry: 0, box: { x: bx, z: bz + 0.02, hx: 0.34, hz: 0.25, rot: 0 } };
-      colliders.push(got.box);
+      colliders.push({ ...got.box, low: true });
       const dm = matrix(got.x, 0, got.z, 0, got.ry, 0);
       deskMats.push(dm);
       desks.push({ key, r, x: got.x, z: got.z, ry: got.ry, kind: 'desk', dm });
@@ -733,7 +733,7 @@ export function buildClassroom(scene, { story = true } = {}) {
       return { x, z, tr, box: { x: x + ox, z: z + oz, hx: 0.39, hz: 0.24, rot: tr } };
     });
     if (!got) { d.kind = 'missing'; continue; }
-    colliders.push(got.box);
+    colliders.push({ ...got.box, low: true });
     deskMats.push(matrix(got.x, 0.33, got.z, 0, got.tr, 0).multiply(matrix(0, 0, 0, 0, 0, Math.PI / 2)));
     Object.assign(d, { x: got.x, z: got.z, ry: got.tr });
   }

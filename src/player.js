@@ -89,6 +89,24 @@ export class Player {
     this.running = running && v > WALK + 0.2;
   }
 
+  // (x, z)에서 (dx, dz) 방향(길이 1)으로 max미터 안에 처음 닿는 벽까지의 거리 (책상처럼 낮은 것은 뺀다). 없으면 max
+  clearance(x, z, dx, dz, max) {
+    let best = max;
+    for (const b of this.colliders) {
+      const ox = x - b.x, oz = z - b.z;
+      if (b.low || b.hx < 0 || Math.abs(ox) > b.hx + b.hz + max || Math.abs(oz) > b.hx + b.hz + max) continue;
+      const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
+      let t0 = 0, t1 = best;
+      for (const [o, d, h] of [[ox * cs - oz * sn, dx * cs - dz * sn, b.hx], [ox * sn + oz * cs, dx * sn + dz * cs, b.hz]]) {
+        if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) t1 = -1; continue; }
+        const a = (-h - o) / d, c = (h - o) / d;
+        t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c));
+      }
+      if (t0 <= t1) best = Math.min(best, t0);
+    }
+    return best;
+  }
+
   // 원(플레이어)과 회전된 직사각형(벽, 상자)의 충돌을 밀어내기로 해결
   _collide() {
     const p = this.pos;

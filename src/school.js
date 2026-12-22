@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rng, paintTexture, woodTexture } from './textures.js';
+import { rng, paintTexture, woodTexture, fireDoorTexture } from './textures.js';
 import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, MOON as CLASS_MOON } from './classroom.js';
 
 // 학교 맵(maps/school-map.json)의 한 층을 회색 상자로 세운다.
@@ -99,7 +99,9 @@ function materials() {
     skirting: new THREE.MeshStandardMaterial({ color: 0x6c6e70, roughness: 0.6 }),
     window: new THREE.MeshStandardMaterial({ color: 0x0b0f16, roughness: 0.1, metalness: 0.4 }),
     wood,
-    door: std(0x55585c, { roughness: 0.6, metalness: 0.2 }),
+    door: std(0x6f7375, { roughness: 0.6 }),            // 방화문 틀
+    fireDoor: std(0xffffff, { map: fireDoorTexture(), roughness: 0.55 }),
+    doorMetal: std(0xa9adae, { roughness: 0.35 }),      // 손잡이, 경첩
     shutter: std(0x4a4c50, { roughness: 0.5, metalness: 0.3 }),
     elevator: std(0x96999c, { roughness: 0.4, metalness: 0.4 }),
     breakable: std(0x9b8f84),
@@ -274,7 +276,7 @@ export function buildFloor(scene, map, floorNo) {
     const toWorld = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld);
     for (const k of built.colliders) {
       const v = toWorld(k.x, k.z);
-      colliders.push(k.world = { x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.rot + rot });   // world: 문을 열 때 고칠 수 있게
+      colliders.push(k.world = { x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.rot + rot, low: k.low });   // world: 문을 열 때 고칠 수 있게
     }
     for (const sh of built.shards) { const v = toWorld(sh.x, sh.z); shards.push({ x: v.x, z: v.z, r: sh.r }); }
     updaters.push(built.update);
@@ -491,10 +493,45 @@ export function buildFloor(scene, map, floorNo) {
   const rectBox = (o, mat, h = CH, collide = true) => box(o.x, o.x + o.w, 0, h, o.z, o.z + o.d, mat, { collide });
   for (const w of F.walls || []) { rectBox(w, M.wall); skirting(w.x, w.x + w.w, w.z, w.z + w.d); }
   for (const p of F.pillars || []) { rectBox(p, M.pillar); skirting(p.x, p.x + p.w, p.z, p.z + p.d); }
+  // 철제 방화문: 두꺼운 틀 안쪽으로 물러나 닫힌 문짝들. 넓으면 두 짝씩, 좁으면 외짝. 양쪽 면이 같다
+  const fireDoor = (b) => {
+    const H = opt.doorHeight, alongX = b.w >= b.d, len = alongX ? b.w : b.d, dep = alongX ? b.d : b.w;
+    colliders.push({ x: b.x + b.w / 2, z: b.z + b.d / 2, hx: b.w / 2, hz: b.d / 2, rot: 0 });
+    // u = 문이 늘어선 방향, v = 문을 지나가는 방향 (둘 다 문틀 모서리에서부터)
+    const part = (u0, u1, y0, y1, v0, v1, mat) => alongX
+      ? box(b.x + u0, b.x + u1, y0, y1, b.z + v0, b.z + v1, mat)
+      : box(b.x + v0, b.x + v1, y0, y1, b.z + u0, b.z + u1, mat);
+    const F0 = 0.07, IN = Math.min(0.14, dep * 0.3);          // 틀 두께, 문짝이 물러난 깊이
+    const pairs = len < 1.5 ? 0 : Math.max(1, Math.round((len - F0) / 2.05)), n = pairs || 1, step = (len - F0) / n;
+    part(0, len, H - F0, H, 0, dep, M.door);
+    for (let i = 0; i <= n; i++) part(i * step, i * step + F0, 0, H - F0, 0, dep, M.door);
+    for (let i = 0; i < n; i++) {
+      const u0 = i * step + F0, u1 = (i + 1) * step, mid = (u0 + u1) / 2, top = H - F0;
+      part(u0, u1, 0, top, IN + 0.01, dep - IN - 0.01, M.door);
+      for (const s of [-1, 1]) {                               // 앞면(-)과 뒷면(+)
+        const v = s < 0 ? IN : dep - IN;
+        const geo = new THREE.PlaneGeometry(u1 - u0, top);
+        if (!pairs) { const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * 0.5); }
+        const m = new THREE.Mesh(geo, M.fireDoor);
+        m.rotation.y = alongX ? (s < 0 ? Math.PI : 0) : (s < 0 ? -Math.PI / 2 : Math.PI / 2);
+        m.position.set(alongX ? b.x + mid : b.x + v, Y + top / 2, alongX ? b.z + v : b.z + mid);
+        m.receiveShadow = true;
+        scene.add(m);
+        const out = (a, c) => (s < 0 ? [v - c, v - a] : [v + a, v + c]);     // 문 면에서 튀어나온 만큼
+        // 밀어서 여는 가로 막대와 양 끝 받침, 문짝 바깥쪽 경첩
+        for (const [a, c, hinge] of pairs ? [[u0, mid, u0], [mid, u1, u1]] : [[u0, u1, u0]]) {
+          part(a + 0.12, c - 0.12, 0.98, 1.03, ...out(0.05, 0.085), M.doorMetal);
+          for (const e of [a + 0.12, c - 0.18]) part(e, e + 0.06, 0.95, 1.06, ...out(0, 0.06), M.doorMetal);
+          const hu = hinge === u0 ? u0 : u1 - 0.03;
+          for (const y of [0.25, 1.75]) part(hu, hu + 0.03, y, y + 0.12, ...out(0, 0.025), M.doorMetal);
+        }
+      }
+    }
+  };
   for (const b of F.barriers || []) {
     if (b.type === 'shutter') rectBox(b, M.shutter);
     else {
-      rectBox(b, M.door, opt.doorHeight);
+      fireDoor(b);
       box(b.x, b.x + b.w, opt.doorHeight, CH, b.z, b.z + b.d, M.wall);
     }
   }

@@ -116,6 +116,7 @@ held.flashlight.position.set(0.2, -0.15, -0.44);
 held.flashlight.lookAt(flash.target.position);
 held.flashlight.updateMatrixWorld(true);
 flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)));
+const LENS = flash.position.clone();
 held.fuse.position.set(0.2, -0.15, -0.42);
 held.fuse.rotation.set(0.25, -1.25, 0.15);
 let shownItem = null;    // 지금 손에 보이는 물건
@@ -132,17 +133,30 @@ function updateHand(dt, want) {
     handLift = Math.min(1, handLift + dt * 4);
   }
   const k = 1 - (1 - handLift) ** 3;
-  hand.position.y = -(1 - k) * 0.28;
+  hand.position.y = -(1 - k) * 0.28 - handPull * 0.25;
+  hand.position.z = handPull;
   hand.rotation.x = -(1 - k) * 0.6;
   lightOn = shownItem === 'flashlight' && flashOn && handLift > 0.5;
   held.flashlight.userData.lens.emissiveIntensity = lightOn ? 2.5 : 0;
 }
 
+const _lens = new THREE.Vector3(), _ahead = new THREE.Vector3();
+let handPull = 0, flashDim = 1;      // 벽 앞에서 손을 거둔 거리, 빛을 줄인 비율
 function updateFlashRig(dt) {
   flashRig.position.copy(camera.position);
   // 회전은 부드럽게 따라가기 → 빠르게 돌면 빛이 살짝 뒤처진다
   const k = 1 - Math.exp(-dt * 14);
   flashRig.quaternion.slerp(camera.quaternion, k);
+  // 벽에 바짝 붙으면 렌즈가 벽 속에 들어가 빛이 사라진다 → 손을 뒤로 거두고, 가까울수록 눈부시지 않게 빛을 줄인다
+  if (intruder.active) return;               // 지금은 복도의 사람이 이 빛을 쓴다
+  _lens.set(LENS.x, 0, 0).applyQuaternion(flashRig.quaternion);
+  _ahead.set(0, 0, -1).applyQuaternion(flashRig.quaternion);
+  const flat = Math.max(0.3, Math.hypot(_ahead.x, _ahead.z)), far = -LENS.z * flat + 0.9;
+  const gap = player.clearance(flashRig.position.x + _lens.x, flashRig.position.z + _lens.z, _ahead.x / flat, _ahead.z / flat, far) / flat + LENS.z;   // 렌즈에서 벽까지
+  const pull = Math.max(0, 0.38 - gap);
+  handPull += (pull - handPull) * k;
+  flash.position.z = LENS.z + pull;
+  flashDim = Math.min(1, (gap + pull) / 0.9) ** 1.5;
 }
 
 // ── 교실 천장 등 ──
@@ -151,6 +165,7 @@ const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSou
 // ── 컷신: 손전등을 들고 복도를 걸어오는 사람 (평소에는 숨김) ──
 const _side = new THREE.Vector3();
 const frontDoor = (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
+let leaving = false;        // 목표 '교실에서 나가기'가 떠 있는 동안
 const intruder = new Intruder(scene, flash, {
   onStep(p) {
     p.sub(camera.position);
@@ -167,6 +182,8 @@ const intruder = new Intruder(scene, flash, {
     else if (name === 'gone') {        // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다. 앞문은 잠그지 않고 갔다
       intruder.stop();
       frontDoor.unlocked = true;
+      objective.set('교실에서 나가기');
+      leaving = true;
     }
   },
 });
@@ -792,7 +809,8 @@ function frame(timestamp) {
   } else if (pose || roomCut.active || hide.busy) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
-  if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity : 0;
+  if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); }   // 복도로 나왔다
+  if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim : 0;
   // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
   lamps.pxScale = pxScale;
