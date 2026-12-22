@@ -491,7 +491,7 @@ function interact() {
     pickupSound();
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
-      : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 2400);
+      : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
     return;
   }
   if (aimed.kind === 'door') {          // 닫힌 문: 덜컹거리기만 한다
