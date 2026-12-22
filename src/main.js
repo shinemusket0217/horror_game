@@ -4,13 +4,13 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
 import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
-import { Intruder, DWELL, SHUT } from './intruder.js';
+import { Intruder, DWELL, SHUT, LURE } from './intruder.js';
 import { GrabHand, Arm, WRIST } from './figure.js';
 
 // ── 렌더러 ──
@@ -183,6 +183,7 @@ const intruder = new Intruder(scene, flash, {
   onEvent(name) {
     if (name === 'unlock') unlockSound(doorSpot(frontDoor));
     else if (name === 'open') doorSlideSound(1.7, doorSpot(frontDoor));
+    else if (name === 'slam') doorSlamSound(0.2, doorSpot(frontDoor));
     else if (name === 'close') doorSlideSound(1.4, doorSpot(frontDoor));
     else if (name === 'switch') { switchSound(wallSwitch?.position); if (lamps.anyOn) lamps.toggleSequence(); }
     else if (name === 'catch') startGrab();
@@ -700,6 +701,12 @@ function updateDetection(dt) {
   if (intruder.mode === 'hunt') { it.enabled = false; return; }     // 이제 숨어도 소용없다
   if (intruder.mode !== 'visit' || hide.busy) return;
   const { v } = intruder, inRoom = it.inside(player.pos.x, player.pos.z);
+  if (v >= LURE[0] && v < LURE[1] && inRoom) {                      // 멀어지는 중인데 문 쪽 벽에 불빛이 비친다
+    litFor = lightOn && onDoorWall(it.frame) ? litFor + dt : Math.min(litFor, 0);
+    if (litFor > 0.12) intruder.notice('lured');
+    return;
+  }
+  litFor = 0;
   if (v < 6.9 || (v > SHUT && inRoom)) return;                      // 문이 닫혀 있다
   if (hide.on) {
     if (lightOn && v >= DWELL[0]) intruder.notice('light');
@@ -713,6 +720,14 @@ function updateDetection(dt) {
     && (inRoom || !player.blocked(it.frame.localToWorld(_eye.copy(intruder.eye)).setY(intruder.eye.y), _seenAt.copy(player.pos).setY(prey.y * 0.8)));      // 교실 밖이면 벽에 가린다
   seenFor = seen ? seenFor + dt : 0;
   if (seenFor > 0.2) intruder.notice(cameOut ? 'cameOut' : 'spotted');
+}
+// 손전등이 복도 쪽 벽(앞문·뒷문이 있는 칸막이, 교실 지역 좌표 x 4.5)을 향하는지. 빛 가장자리가 걸치는 것까지 조금 넉넉하게
+let litFor = 0;
+function onDoorWall(frame) {
+  const from = frame.worldToLocal(_eye.copy(camera.position)), to = frame.worldToLocal(camera.getWorldDirection(_seenAt).add(camera.position)).sub(from);
+  if (to.x < 0.05) return false;
+  const k = (4.5 - from.x) / to.x, y = from.y + to.y * k, z = from.z + to.z * k;
+  return k > 0 && y > -0.4 && y < 3.1 && Math.abs(z) < 4.9;
 }
 const _eye = new THREE.Vector3(), _seenAt = new THREE.Vector3();
 
@@ -923,6 +938,12 @@ const SCENES = {
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
   light() { sceneHide(); sceneLight(); intruder.skipTo(25.1); },
+  lured() {
+    sceneHide(); setHidden(false); sceneLight();
+    if (lamps.anyOn) lamps.toggleSequence();             // 불은 그 사람이 끄고 나갔다
+    placeAt(-2.2, -2.4, 4.5, 1.3, -3.4); intruder.skipTo(LURE[0]);
+    litFor = -3.6;                                        // 발소리가 몇 번 들린 뒤에 걸리게
+  },
   grab() { sceneIn(); placeAt(-1.6, -2.75, 3, 1.4, -2.75); updateDetection(0); intruder.charge('spotted', 2.8, -2.75); },
   grabHidden() { sceneHide(); sceneLight(); updateDetection(0); intruder.charge('light', hide.it.front.x + 0.9, hide.it.front.z); },
 };

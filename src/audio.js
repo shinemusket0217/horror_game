@@ -390,6 +390,19 @@ export function unlockSound(pos) {
   clunk(a, t + 2.35, out);
 }
 // 미닫이문이 레일을 구르는 '드르르륵' (dur초) + 끝에 부딪히는 '쿵'
+// 문을 열어젖힌다: 짧게 '드르륵' 긁히고 문틀에 '쾅'
+export function doorSlamSound(dur, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 6, max: 1.6, life: dur + 0.8, boom: 1 }), r = Math.random;
+  for (let i = 0; i < 8; i++) {
+    burst(a, t + dur * i / 8, out, { dur: 0.05, type: 'lowpass', freq: 500 + 60 * i, gain: 0.5 + 0.06 * i });
+    burst(a, t + dur * i / 8 + r() * 0.01, out, { dur: 0.03, type: 'bandpass', freq: 1300 + r() * 700, q: 2, gain: 0.45 });
+  }
+  burst(a, t + dur, out, { dur: 0.3, type: 'lowpass', freq: 240, gain: 2.2 });
+  burst(a, t + dur, out, { dur: 0.09, type: 'bandpass', freq: 700, q: 0.8, gain: 1.3 });
+  for (let i = 1; i < 6; i++) burst(a, t + dur + i * 0.045 + r() * 0.01, out, { dur: 0.03, type: 'bandpass', freq: 1700 + r() * 900, q: 3, gain: 0.5 / i });   // 유리가 덜덜 떤다
+}
 export function doorSlideSound(dur, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
