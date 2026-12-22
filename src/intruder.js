@@ -47,31 +47,40 @@ const BOW = 1.0;                          // 문틀을 지날 때 고개를 숙�
 const VISIT = {
   at: [   // 몸의 자리 [시각, x, z]
     [0, DOOR.x, DOOR.z], [4.4, DOOR.x, DOOR.z], [6.8, 5.9, GATE], [7.4, 5.9, GATE], [8.9, 5.3, GATE], [10.4, 5.3, GATE], [14.0, 3.0, -3.76],   // 문 앞 → 문틀을 잡고 → 들어옴
-    [24.4, 3.0, -3.76], [26.6, 4.07, -3.78], [28.9, 4.07, -3.78], [30.5, 3.72, GATE], [31.6, 3.72, GATE], [34.8, 5.8, GATE],   // 스위치 → 문틀을 잡고 → 나감
-    [38.2, 5.7, GATE], [39.2, 5.9, -4.0], [47.6, 6.0, -11.5],
+    [28.4, 3.0, -3.76], [30.6, 4.07, -3.78], [32.9, 4.07, -3.78], [34.5, 3.72, GATE], [35.6, 3.72, GATE], [38.8, 5.8, GATE],   // 스위치 → 문틀을 잡고 → 나감
+    [42.2, 5.7, GATE], [43.2, 5.9, -4.0], [51.6, 6.0, -11.5],
   ],
   // 둘러보는 동안 몸은 돌지 않는다 (손전등 든 팔과 얼굴만 돈다)
-  yaw: [[0, -Q], [12.4, -Q], [14.3, -FACE], [24.4, -FACE], [26.4, -2 * Q - 0.4],
-    [28.9, -2 * Q - 0.4], [30.4, -3 * Q], [34.8, -3 * Q], [36.0, -Q], [38.0, -Q], [39.0, -2 * Q]],
+  yaw: [[0, -Q], [12.4, -Q], [14.3, -FACE], [28.4, -FACE], [30.4, -2 * Q - 0.4],
+    [32.9, -2 * Q - 0.4], [34.4, -3 * Q], [38.8, -3 * Q], [40.0, -Q], [42.0, -Q], [43.0, -2 * Q]],
   // 문틀(2.1 m)을 지날 때: 허리는 살짝만, 고개를 푹 숙이고(bow) 무릎을 굽힌다(crouch). 왼손은 문틀 위를 잡는다(grip)
-  bend: [[0, 0], [9.2, 0], [10.4, 0.3], [12.4, 0.3], [13.8, 0], [26.0, 0], [27.3, 0.3], [28.4, 0.3], [29.8, 0], [30.6, 0], [31.6, 0.3], [33.6, 0.3], [34.7, 0]],
-  crouch: [[0, 0], [9.4, 0], [10.6, 0.65], [12.4, 0.65], [13.8, 0], [30.7, 0], [31.7, 0.65], [33.6, 0.65], [34.7, 0]],
-  bow: [[0, 0], [9.0, 0], [10.3, 1], [12.6, 1], [14.0, 0], [30.4, 0], [31.5, 1], [33.7, 1], [34.9, 0]],
-  grip: [[8.3, 0], [9.5, 1], [11.8, 1], [12.6, 0], [30.0, 0], [31.2, 1], [33.1, 1], [34.0, 0]],
-  reach: [[26.4, 0], [27.5, 1], [28.0, 1], [29.0, 0]],       // 스위치로 뻗는 왼팔
+  bend: [[0, 0], [9.2, 0], [10.4, 0.3], [12.4, 0.3], [13.8, 0], [30.0, 0], [31.3, 0.3], [32.4, 0.3], [33.8, 0], [34.6, 0], [35.6, 0.3], [37.6, 0.3], [38.7, 0]],
+  crouch: [[0, 0], [9.4, 0], [10.6, 0.65], [12.4, 0.65], [13.8, 0], [34.7, 0], [35.7, 0.65], [37.6, 0.65], [38.7, 0]],
+  bow: [[0, 0], [9.0, 0], [10.3, 1], [12.6, 1], [14.0, 0], [34.4, 0], [35.5, 1], [37.7, 1], [38.9, 0]],
+  grip: [[8.3, 0], [9.5, 1], [11.8, 1], [12.6, 0], [34.0, 0], [35.2, 1], [37.1, 1], [38.0, 0]],
+  reach: [[30.4, 0], [31.5, 1], [32.0, 1], [33.0, 0]],       // 스위치로 뻗는 왼팔
+  // 멈춰서 들여다볼 때 몸을 앞으로 내민다
+  peer: [[14.3, 0], [14.9, 0.6], [15.3, 0.6], [15.9, 0], [17.7, 0], [18.4, 1], [18.8, 1], [19.6, 0], [20.7, 0], [21.2, 1], [21.8, 1], [22.4, 0], [25.5, 0], [26.5, 1], [27.4, 1], [28.2, 0]],
   aim: [   // 손전등이 비추는 곳
     [0, PANE.x, PANE.y, PANE.z], [5.2, PANE.x, PANE.y, PANE.z], [6.8, 2.6, 0.1, GATE], [9.6, 1.5, 0.3, -3.2], [13.4, 0.5, 0.4, -2.4],
-    [15.2, 3.2, 0.9, 3.6], [17.0, 0, 0.9, 4.2], [18.8, -4.2, 1.1, 3], [20.4, -4.2, 0.9, -1.4], [21.4, -3.6, 0.75, -3.95],   // 뒤쪽 → 창가 → 숨은 자리
-    [23.8, -3.6, 0.7, -3.9], [25.0, 0.6, 0.6, -3.9], [26.4, 3.8, 1.2, -4.5], [28.8, 3.8, 1.1, -4.5], [30.4, 6.8, 0.5, GATE], [34.2, 6.8, 0.4, GATE],
-    [35.8, 4.62, 1.0, -3.4], [38.0, 4.62, 1.0, -3.4], [39.2, 5.9, 0, -10], [47.6, 6, 0, -18],
+    // 뭐가 있나 찾는다: 휙 돌렸다가 멈칫하고, 멈춘 자리에서 조금씩 더듬는다
+    [14.4, 1.7, 0.9, 3.2], [15.2, 2.2, 0.5, 2.8],                                     // 왼쪽 책상들
+    [16.0, -3.6, 1.0, -0.9], [16.8, -3.2, 0.6, -1.5],                                 // 휙 오른쪽 창가
+    [17.8, 3.3, 1.1, 3.9], [18.7, 2.6, 0.4, 4.2],                                     // 다시 왼쪽 끝 구석
+    [19.9, -1.2, 1.0, 4.3], [20.3, -1.4, 1.0, 4.2], [20.8, 0.7, 0.5, 3.6], [21.7, 0.4, 0.35, 3.2],   // 뒤쪽을 지나치다가 멈칫, 되돌아가 들여다본다
+    [22.5, -4.2, 1.3, 1.6], [23.0, -4.2, 1.2, 1.3], [23.9, -3.9, 0.5, -0.6], [24.5, -3.8, 0.5, -0.9],   // 창가 위에서 아래로
+    [25.4, -3.6, 0.75, -3.95],                                                        // 숨은 자리
+    [27.8, -3.6, 0.7, -3.9], [29.0, 0.6, 0.6, -3.9], [30.4, 3.8, 1.2, -4.5], [32.8, 3.8, 1.1, -4.5], [34.4, 6.8, 0.5, GATE], [38.2, 6.8, 0.4, GATE],
+    [39.8, 4.62, 1.0, -3.4], [42.0, 4.62, 1.0, -3.4], [43.2, 5.9, 0, -10], [51.6, 6, 0, -18],
   ],
   // 일어나는 일 (main.js onEvent)
-  events: [[2.0, 'unlock'], [5.2, 'open'], [27.6, 'switch'], [36.4, 'close'], [47.6, 'gone']],
-  door: [[5.2, 0], [6.9, 1], [36.4, 1], [37.8, 0]],          // 문이 열린 정도
-  fade: [[45.1, 1], [47.4, 0]],                              // 멀어지며 사라지는 빛
+  events: [[2.0, 'unlock'], [5.2, 'open'], [31.6, 'switch'], [40.4, 'close'], [51.6, 'gone']],
+  door: [[5.2, 0], [6.9, 1], [40.4, 1], [41.8, 0]],          // 문이 열린 정도
+  fade: [[49.1, 1], [51.4, 0]],                              // 멀어지며 사라지는 빛
 };
 // 숨은 자리를 비추며 멈춰 있는 구간. 들켰을 때도 같은 시간만큼 비춘 뒤 움직인다
-export const DWELL = [21.4, 23.8];
+export const DWELL = [25.4, 27.8];
+export const SHUT = 40.4;                 // 나가서 문을 닫기 시작하는 시각
 const STARE = DWELL[1] - DWELL[0];
 // ── 알아챘을 때 ── stare: 멈춰서 비추는 시간(초), speed: 다가오는 속도(m/s), stride: 한 걸음(m), lean: 앞으로 기운 각도, turn: 몸을 돌리는 빠르기
 const HUNT = {
@@ -168,6 +177,7 @@ export class Intruder {
     this.findPath = findPath || (() => null);
     this.prey = { x: 0, y: 1, z: 0, hidden: null };   // 플레이어의 눈 자리 (교실 지역 좌표, main.js가 매 프레임 갱신). hidden: 숨어 있으면 그 앞에 와서 설 자리
     this.onStep = onStep || (() => {});
+    this.peer = 0;                            // 들여다보려고 몸을 내민 정도 0..1
     this.onEvent = onEvent || (() => {});     // 들어왔다 나가는 동안 일어나는 일 (VISIT.events)
     this.onDoor = onDoor || (() => {});       // 앞문이 열린 정도 0..1
     this.t = 0;
@@ -265,7 +275,7 @@ export class Intruder {
     this.t = -delay;
     this.mode = 'walk';
     this.z = FROM_Z; this.x = PATH_X;
-    this.phase = 0; this.stepCount = 0; this.dragCount = -1; this.moving = 1; this.turn = 0; this.reveal = 0; this.from = 0; this.pending = null;
+    this.phase = 0; this.stepCount = 0; this.dragCount = -1; this.peer = 0; this.moving = 1; this.turn = 0; this.reveal = 0; this.from = 0; this.pending = null;
     this.veil = 0;                     // 덮친 손이 눈앞의 눈부심을 가리는 정도 0..1
     this.power = 1;                    // 손전등이 켜져 있는지 (잡기 직전에 꺼진다)
     for (const m of this.leftArm) m.visible = true;
@@ -397,6 +407,7 @@ export class Intruder {
   }
 
   _step(dt) {
+    this.peer += ((this.mode === 'visit' ? track(VISIT.peer, this.v) : 0) - this.peer) * (1 - Math.exp(-dt * 8));
     if (this.mode === 'hunt') this._hunt(dt);
     else if (this.mode === 'visit') this._visit(dt);
     else if (this.mode === 'walk') {
@@ -456,7 +467,7 @@ export class Intruder {
     const drop = (x, toe) => 1.99 - Math.sqrt(3.96 - (Math.max(0, Math.abs(x) - toe) / BONE) ** 2);
     const dl = drop(xl, 0.1) * (1 - ease(gone / 0.35) + ease((gone - 0.65) / 0.35)), dr = drop(xr, 0.2);
     const tall = (1.985 - (dl ** 4 + dr ** 4) ** 0.25 - 0.05 * moving * (0.5 + 0.5 * Math.cos(2 * Math.PI * (c - 0.9))) ** 2) * Math.cos(crouch);
-    const limp = moving * (1 - run) * (1 - bow), lurch = 0.085 * limp * Math.cos(2 * Math.PI * c), dip = 0.05 * limp * (1 + Math.cos(2 * Math.PI * (c - 0.88)));   // 끌 때는 왼쪽으로, 끌던 다리로 설 때는 오른쪽으로 쏠린다
+    const limp = moving * (1 - run) * (1 - bow), lurch = 0.085 * limp * Math.cos(2 * Math.PI * c), dip = 0.05 * limp * (1 + Math.cos(2 * Math.PI * (c - 0.88))) + 0.13 * this.peer;   // 끌 때는 왼쪽으로, 끌던 다리로 설 때는 오른쪽으로 쏠린다
     for (const l of this.legs) {
       const swing = Math.max(0, Math.cos(phase) * l.s) * moving;
       // 달릴 때: 보폭만큼 벌리고, 몸을 받치는 다리는 굽힌 채라 몸이 통통 튀지 않고 낮게 깔린다
@@ -500,7 +511,7 @@ export class Intruder {
       head.rotation.set((down - 0.07 - bend - pitchy * 0.6) * (1 - bow) + (BOW - Math.max(0, bend - 0.3)) * bow + jerk, Math.max(-1.2, Math.min(1.2, side)) * (1 - bow) - torso.rotation.y + headYaw, 0.05 * (1 - bow) + headRoll + roll + jerk * 1.5);
       if (!h) torso.rotation.y += 0.1 * side * (1 - bow);          // 어깨는 아주 조금만 딸려 간다
     }
-    head.rotation.x -= dip * 0.6; head.rotation.z -= lurch * 0.6;
+    head.rotation.x -= dip * 0.6; head.rotation.z += 0.1 * this.peer - lurch * 0.6;
     body.updateMatrixWorld(true);
     this._arms(t, { bend, turn, sw, run, dir, visit, h, grip: at('grip'), press: at('reach'), twist });
 
@@ -606,7 +617,7 @@ export class Intruder {
     const gain = 1 / Math.max(exposure, 0.2);
     const hunt = this.mode === 'hunt', visit = hunt || this.mode === 'visit', inside = this.torch.position.x < 4.62;
     const on = clamp01(this.t / 0.6) * (visit && !hunt ? track(VISIT.fade, this.v) : 1) * this.power;
-    const pane = visit ? (inside || hunt ? 0 : 1 - ease((this.v - 38.6) / 1.5)) : turn;    // 1 = 손전등이 문짝 바로 앞에 있다
+    const pane = visit ? (inside || hunt ? 0 : 1 - ease((this.v - SHUT - 2.2) / 1.5)) : turn;    // 1 = 손전등이 문짝 바로 앞에 있다
     this.beamMat.uniforms.uWall.value.w = visit && inside ? -1e9 : this.wall;
     this.light.intensity = 130 * on;
     // 렌즈가 카메라를 볼수록 눈부시다

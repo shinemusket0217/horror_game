@@ -10,7 +10,7 @@ import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } 
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
 import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
-import { Intruder, DWELL } from './intruder.js';
+import { Intruder, DWELL, SHUT } from './intruder.js';
 import { GrabHand, Arm, WRIST } from './figure.js';
 
 // ── 렌더러 ──
@@ -637,7 +637,7 @@ function updateHidden(dt) {
   const hunted = intruder.active && intruder.mode === 'hunt';
   player.pitch = clamp(player.pitch, hide.pitch - 0.12, hide.pitch + (hunted ? 0.5 : 0.12));   // 다가오면 올려다볼 수 있다
   // 앞문이 열리면 숨죽이고 들여다보듯 서서히 당겨 본다
-  const near = intruder.active && intruder.mode === 'visit' && intruder.v > 5 && intruder.v < 38.6;
+  const near = intruder.active && intruder.mode === 'visit' && intruder.v > 5 && intruder.v < SHUT + 2.2;
   setFov(camera.fov + ((near || (hunted && intruder.h.t < intruder.h.stare) ? HIDE_ZOOM : HIDE_FOV) - camera.fov) * (1 - Math.exp(-dt * 0.7)));
   camera.position.copy(hide.eye);
   camera.position.y += Math.sin(elapsed * 1.5) * 0.004;
@@ -654,7 +654,7 @@ function updateHeart(dt) {
   if (intruder.active) {
     intruder.root.localToWorld(_heart.set(intruder.x, 0, intruder.z));
     const d = Math.hypot(_heart.x - camera.position.x, _heart.z - camera.position.z);
-    const inside = intruder.mode === 'visit' && intruder.v > 3 && intruder.v < 36.4, low = inside ? 0.55 : 0.25;      // 자물쇠 소리부터 문이 닫힐 때까지는 특히
+    const inside = intruder.mode === 'visit' && intruder.v > 3 && intruder.v < SHUT, low = inside ? 0.55 : 0.25;      // 자물쇠 소리부터 문이 닫힐 때까지는 특히
     to = grab || intruder.mode === 'hunt' ? 1 : low + (0.95 - low) * THREE.MathUtils.clamp((7 - d) / 5, 0, 1);
   }
   fear += (to - fear) * (1 - Math.exp(-dt * (to <= fear ? 0.22 : to === 1 ? 1.2 : 0.35)));
@@ -700,7 +700,7 @@ function updateDetection(dt) {
   if (intruder.mode === 'hunt') { it.enabled = false; return; }     // 이제 숨어도 소용없다
   if (intruder.mode !== 'visit' || hide.busy) return;
   const { v } = intruder, inRoom = it.inside(player.pos.x, player.pos.z);
-  if (v < 6.9 || (v > 36.4 && inRoom)) return;                      // 문이 닫혀 있다
+  if (v < 6.9 || (v > SHUT && inRoom)) return;                      // 문이 닫혀 있다
   if (hide.on) {
     if (lightOn && v >= DWELL[0]) intruder.notice('light');
     return;
@@ -921,8 +921,8 @@ const SCENES = {
   tv() { resetStory('tv'); objective.el.className = ''; startRoomCutscene(); },
   visit() { sceneHide(); intruder.skipTo(1.2); },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
-  cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(19.5); },
-  light() { sceneHide(); sceneLight(); intruder.skipTo(19.5); },
+  cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(23.5); },
+  light() { sceneHide(); sceneLight(); intruder.skipTo(23.5); },
   grab() { sceneIn(); placeAt(-1.6, -2.75, 3, 1.4, -2.75); updateDetection(0); intruder.charge('spotted', 2.8, -2.75); },
   grabHidden() { sceneHide(); sceneLight(); updateDetection(0); intruder.charge('light', hide.it.front.x + 0.9, hide.it.front.z); },
 };
