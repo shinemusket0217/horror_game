@@ -118,8 +118,6 @@ held.flashlight.lookAt(flash.target.position);
 held.flashlight.updateMatrixWorld(true);
 flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)));
 const LENS = flash.position.clone();
-const FLASH_AT = held.flashlight.position.clone(), FLASH_SEE = new THREE.Vector3(0.15, -0.14, -0.36);
-const FLASH_Q = held.flashlight.quaternion.clone(), FLASH_SEE_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, 2.05, 0.1, 'YXZ')).multiply(FLASH_Q);
 held.fuse.position.set(0.2, -0.15, -0.42);
 held.fuse.rotation.set(0.25, -1.25, 0.15);
 let shownItem = null;    // 지금 손에 보이는 물건
@@ -139,12 +137,6 @@ function updateHand(dt, want) {
   hand.position.y = -(1 - k) * 0.28 - handPull * 0.25;
   hand.position.z = handPull;
   hand.rotation.x = -(1 - k) * 0.6;
-  // 숨은 채 들켜 손전등을 내려다볼 때: 살짝 들어 올려 비스듬히 눕혀 보고, 끄는 순간 움찔한다
-  const see = regret ? regret.see : 0, press = regret ? regret.press : 0;
-  held.flashlight.position.lerpVectors(FLASH_AT, FLASH_SEE, see);
-  held.flashlight.position.y -= 0.006 * press;
-  held.flashlight.quaternion.slerpQuaternions(FLASH_Q, FLASH_SEE_Q, see);
-  held.flashlight.rotateX(0.07 * press);
   lightOn = shownItem === 'flashlight' && flashOn && handLift > 0.5;
   held.flashlight.userData.lens.emissiveIntensity = lightOn ? 2.5 : 0;
 }
@@ -155,7 +147,7 @@ function updateFlashRig(dt) {
   flashRig.position.copy(camera.position);
   // 회전은 부드럽게 따라가기 → 빠르게 돌면 빛이 살짝 뒤처진다
   const k = 1 - Math.exp(-dt * 14);
-  if (!regret) flashRig.quaternion.slerp(camera.quaternion, k);      // 손전등을 내려다보는 동안 손은 그대로 있다
+  if (!regret) flashRig.quaternion.slerp(camera.quaternion, k);      // 손전등을 보는 동안 손은 그대로 있다
   // 벽에 바짝 붙으면 렌즈가 벽 속에 들어가 빛이 사라진다 → 손을 뒤로 거두고, 가까울수록 눈부시지 않게 빛을 줄인다
   if (hide.on) { handPull = 0; lensZ = LENS.z; flashDim = HIDE_FLASH; return; }
   _lens.set(LENS.x, 0, 0).applyQuaternion(flashRig.quaternion);
@@ -629,24 +621,22 @@ function updateHidden(dt) {
   updateRegret(hunted ? intruder.h : null);
 }
 
-// ── 손전등 때문에 들켰다 ── 그 사람이 코앞에 멈춰 서면, 켜져 있는 손전등을 내려다보고 → 끄고 → 다시 틈새를 본다
-// (그 뒤 불이 모두 꺼지고 잡힌다: startGrab). 시각은 그 사람이 멈춰 선 뒤로 흐른 시간
-const REGRET = { down: 0.7, seen: 1.6, off: 2.4, up: 2.9, back: 3.6, end: 4.2 };
-let regret = null;                         // { from: 시작한 시각, yaw, pitch, see: 내려다본 정도, press: 스위치를 누르는 정도, off }
+// ── 손전등 때문에 들켰다 ── 그 사람이 코앞에 멈춰 서면, 눈길만 돌려 켜져 있는 손전등을 보고 → 다시 틈새를 본다
+// (그 뒤 손전등까지 불이 모두 꺼지고 잡힌다: startGrab). 시각은 그 사람이 멈춰 선 뒤로 흐른 시간
+const REGRET = { down: 0.6, seen: 1.4, up: 2.4, back: 3.1, end: 3.5 };
+let regret = null;                         // { from: 시작한 시각, yaw, pitch, see: 눈길이 손전등에 간 정도 }
 const _torch = new THREE.Vector3(), _seeQ = new THREE.Quaternion();
 function updateRegret(h) {
   if (!regret) {
     if (!h || h.speed > 1 || !(h.there > 0) || h.caught || !lightOn) return;
-    regret = { from: h.there, yaw: player.yaw, pitch: player.pitch, see: 0, press: 0, off: false };
+    regret = { from: h.there, yaw: player.yaw, pitch: player.pitch, see: 0 };
     h.loom = h.there + REGRET.end;
   }
   const t = h ? h.there - regret.from : 0, step = (a, b) => THREE.MathUtils.smootherstep(t, a, b);
   player.yaw = regret.yaw; player.pitch = regret.pitch;
   regret.see = step(REGRET.down, REGRET.seen) * (1 - step(REGRET.up, REGRET.back));
-  regret.press = Math.max(0, 1 - Math.abs(t - REGRET.off) / 0.12);
-  if (t >= REGRET.off && !regret.off) { regret.off = true; flashOn = false; clickSound(); }
   // 눈길이 손전등으로 떨어진다 (손은 그대로, 고개만)
-  hand.localToWorld(_torch.copy(FLASH_SEE));
+  held.flashlight.getWorldPosition(_torch);
   _look.lookAt(camera.position, _torch, _off.set(0, 1, 0).applyQuaternion(camera.quaternion));
   camera.quaternion.slerp(_seeQ.setFromRotationMatrix(_look), regret.see * 0.85);
 }
