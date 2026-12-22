@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Leg, torsoGeometry, headGeometry, leftArmGeometry, rightArmGeometry } from './figure.js';
 
 // 방 조사 뒤 컷신부터: 누군가 손전등을 들고 어두운 복도를 걸어온다.
 // 좌표는 모두 교실 지역 좌표(classroom.js 머리말 참고)이고, place()로 어느 교실 앞에 둘지 정한다.
@@ -18,7 +19,7 @@ const NEAR_Z = -5.2;                // 컷신이 끝날 때 있는 곳 (창으�
 const HOLD_Z = -4.3;                // 숨기 전까지 여기를 넘지 않는다 (앞문 바로 앞)
 const DOOR = { x: 5.15, z: -3.38 }; // 숨은 뒤 멈춰 서는 앞문 앞 (손전등이 문짝 창 바로 앞에 오는 자리)
 const PANE = { x: 4.62, y: 1.5, z: -3.62 };   // 안을 비추는 문짝 창
-const SHOULDER = new THREE.Vector3(-0.22, 1.39, 0);
+const SHOULDER = new THREE.Vector3(-0.196, 1.39, -0.01);
 const SPEED = 0.8;                  // 걷는 속도 (m/s)
 const STEP = 0.95;                  // 한 걸음 (m). 다리가 길어서 성큼성큼
 const CADENCE = SPEED / STEP;       // 1초에 몇 걸음
@@ -47,7 +48,7 @@ const VISIT = {
     [28.9, -2 * Q - 0.4], [30.4, -3 * Q], [34.4, -3 * Q], [35.8, -Q], [38.0, -Q], [39.0, -2 * Q]],
   // 허리를 숙인 각도: 문틀(2.1 m)을 지나는 동안만 고개와 함께 숙이고, 교실 안에서는 펴고 선다 (불을 끌 때만 살짝)
   bend: [[0, 0], [8.6, 0], [10.2, 0.57], [12.4, 0.57], [13.8, 0], [26.0, 0], [27.4, 0.35], [28.4, 0.35], [29.8, 0], [30.3, 0], [31.4, 0.57], [33.0, 0.57], [34.2, 0]],
-  crouch: [[0, 0], [8.6, 0], [10.2, 0.48], [12.4, 0.48], [13.8, 0], [30.3, 0], [31.4, 0.48], [33.0, 0.48], [34.2, 0]],
+  crouch: [[0, 0], [8.6, 0], [10.2, 0.54], [12.4, 0.54], [13.8, 0], [30.3, 0], [31.4, 0.54], [33.0, 0.54], [34.2, 0]],
   chin: [[0, -0.45], [13.8, -0.45], [14.8, 0], [29.8, 0], [30.3, -0.45]],   // 고개를 드는 정도 (숙인 각도에 대한 비율, 음수 = 더 숙임)
   reach: [[26.6, 0], [27.5, 1], [28.0, 1], [28.8, 0]],       // 스위치로 뻗는 왼팔
   aim: [   // 손전등이 비추는 곳
@@ -139,8 +140,8 @@ export class Intruder {
     root.userData.dynamic = true;      // 정적 메시 병합에서 뺀다
     scene.add(root);
 
-    // ── 몸: 얼굴도 무늬도 없는 검은 형체 ──
-    const mat = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1 });
+    // ── 몸: 깡마른 검은 형체 (모양은 figure.js) ──
+    const mat = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.5 });
     const body = this.body = new THREE.Group();
     body.scale.copy(SIZE);
     root.add(body);
@@ -157,40 +158,21 @@ export class Intruder {
       parent.add(g);
       return g;
     };
-    const limb = (r, len) => new THREE.CapsuleGeometry(r, len - r * 2, 4, 10).translate(0, -len / 2, 0);   // 위쪽 끝이 관절
     const torso = this.torso = joint(body, 0, 0.9, 0);
-    // 옆에서 본 외투 윤곽을 돌려 만든 몸통 (앞뒤로 납작하게)
-    const coat = new THREE.LatheGeometry([
-      [0.21, -0.3], [0.2, -0.05], [0.185, 0.12], [0.2, 0.32], [0.215, 0.46], [0.185, 0.55], [0.1, 0.6], [0.06, 0.64], [0, 0.65],
-    ].map(([x, y]) => new THREE.Vector2(x, y)), 20);
-    mesh(coat, torso, 0, 0, 0).scale.z = 0.68;
-    for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.085, 12, 10), torso, s * 0.19, 0.49, 0);     // 어깨
+    mesh(torsoGeometry(), torso, 0, 0, 0);
     const head = this.head = joint(torso, 0, 0.6, 0.02);
-    mesh(new THREE.CapsuleGeometry(0.055, 0.08, 4, 10), head, 0, 0.03, 0);
-    mesh(new THREE.SphereGeometry(0.108, 18, 14), head, 0, 0.17, 0.025).scale.set(0.9, 1.2, 1.02);
+    mesh(headGeometry(), head, 0, 0, 0);
     this.legs = [-1, 1].map((s) => {
-      const hip = joint(body, s * 0.095, 0.9, 0);
-      mesh(limb(0.078, 0.47), hip, 0, 0, 0);
-      const knee = joint(hip, 0, -0.44, 0);
-      mesh(limb(0.056, 0.46), knee, 0, 0, 0);
-      mesh(new THREE.BoxGeometry(0.09, 0.07, 0.25), knee, 0, -0.425, 0.05);
-      return { hip, knee, s };
+      const leg = new Leg(s, mat);
+      leg.mesh.position.set(s * 0.082, 0.9, 0);
+      body.add(leg.mesh);
+      return leg;
     });
     // 왼팔은 늘어뜨리고, 오른팔은 팔꿈치를 굽혀 손전등을 앞으로 든다
-    this.armL = joint(torso, 0.225, 0.49, 0);
-    mesh(limb(0.05, 0.33), this.armL, 0, 0, 0);
-    mesh(limb(0.042, 0.34), this.armL, 0, -0.29, 0.01).rotation.x = -0.18;
-    const armR = this.armR = joint(torso, -0.22, 0.49, 0);
-    const bar = (a, b, r) => {
-      const d = b.clone().sub(a);
-      const m = mesh(new THREE.CapsuleGeometry(r, d.length(), 4, 10), armR, 0, 0, 0);
-      m.position.copy(a).add(b).multiplyScalar(0.5);
-      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    };
-    const elbow = new THREE.Vector3(-0.03, -0.27, 0.05);
-    const grip = HAND.clone().sub(new THREE.Vector3(-0.22, 1.39, 0)).add(new THREE.Vector3(0, 0, -0.07));
-    bar(new THREE.Vector3(), elbow, 0.05);
-    bar(elbow, grip, 0.043);
+    this.armL = joint(torso, 0.196, 0.49, -0.01);
+    mesh(leftArmGeometry(), this.armL, 0, 0, 0);
+    const armR = this.armR = joint(torso, SHOULDER.x, SHOULDER.y - 0.9, 0);
+    mesh(rightArmGeometry(new THREE.Vector3(-0.03, -0.27, 0.05), HAND.clone().sub(SHOULDER).add(new THREE.Vector3(0, 0, -0.07))), armR, 0, 0, 0);
 
     // ── 손전등: 빛, 먼지 속 빛줄기, 렌즈 눈부심 ──
     const torch = this.torch = joint(root, 0, 0, 0);     // +z = 빛 방향
@@ -381,7 +363,7 @@ export class Intruder {
     const sw = Math.sin(phase) * moving;
     const visit = this.mode === 'visit', v = this.v, h = this.mode === 'hunt' ? this.h : null;
     const duck = h ? h.duck || 0 : 0, lean = h ? h.lean * clamp01(h.v / 3) : 0;
-    const bend = visit ? track(VISIT.bend, v) : Math.max(lean, 0.57 * duck), crouch = visit ? track(VISIT.crouch, v) : 0.48 * duck;
+    const bend = visit ? track(VISIT.bend, v) : Math.max(lean, 0.57 * duck), crouch = visit ? track(VISIT.crouch, v) : 0.54 * duck;
     const y = (Math.abs(Math.cos(phase)) - 1) * 0.04 * moving - 0.9 * SIZE.y * (1 - Math.cos(crouch));
 
     this.body.position.set(this.x + sw * 0.018, y, this.z);
@@ -395,8 +377,7 @@ export class Intruder {
       this.head.rotation.x = (Math.min(0.75, down) - bend) * (1 - duck) + 0.25 * duck;
     }
     for (const l of this.legs) {
-      l.hip.rotation.x = -l.s * sw * (h && h.speed > 2 ? 0.62 : 0.4) - crouch;
-      l.knee.rotation.x = Math.max(0, Math.cos(phase) * l.s) * 0.65 * moving + crouch * 2;
+      l.pose(-l.s * sw * (h && h.speed > 2 ? 0.62 : 0.4) - crouch, Math.max(0, Math.cos(phase) * l.s) * 0.65 * moving + crouch * 2);
     }
     // 숙여도 팔은 아래로 늘어진다
     this.armL.rotation.x = sw * 0.35 - bend - (visit ? 0.68 * track(VISIT.reach, v) : 0);

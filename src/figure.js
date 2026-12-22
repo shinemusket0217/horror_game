@@ -1,0 +1,225 @@
+import * as THREE from 'three';
+
+// 복도의 사람 몸 만들기: 깡마르고 뼈가 드러난 몸. 토막을 이어 붙이지 않고, 단면(고리)을 이어 만든 한 장의 살이
+// 관절에서 부드럽게 굽는다. (좌표: +y 위, +z 앞, +x 왼쪽. 크기 배율은 intruder.js의 SIZE)
+
+const TAU = Math.PI * 2;
+const gauss = (d, s) => Math.exp(-((d / s) ** 2));
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+
+// 단면 표를 부드럽게 이어 살을 만든다
+//   rings  [y, 가운데 x, 가운데 z, 반폭 x, 반폭 z] (위 → 아래든 아래 → 위든 한 방향으로)
+//   bumps  뼈·근육 [y, 각도, 높이, 세로 폭, 각도 폭] (각도 0 = 앞, π/2 = +x, π = 뒤)
+//   shape  (y, 각도) => 더 내밀 높이 (갈비뼈처럼 되풀이되는 것)
+function loft(rings, { n = 40, sides = 18, bumps = [], shape, seed = 0 } = {}) {
+  const pos = [], idx = [], m = rings.length - 1;
+  const cr = (p, a, b, q, t) => 0.5 * (2 * a + (b - p) * t + (2 * p - 5 * a + 4 * b - q) * t * t + (3 * a - p - 3 * b + q) * t ** 3);
+  // 높이에 고르게 고리를 놓는다
+  const y0 = rings[0][0], y1 = rings[m][0], up = y1 > y0;
+  for (let i = 0; i <= n; i++) {
+    const y = y0 + (y1 - y0) * i / n;
+    let k = 0;
+    while (k < m - 1 && (up ? y > rings[k + 1][0] : y < rings[k + 1][0])) k++;
+    const a = rings[k], b = rings[k + 1], p = rings[Math.max(0, k - 1)], q = rings[Math.min(m, k + 2)], t = (y - a[0]) / (b[0] - a[0]);
+    const [cx, cz, rx, rz] = [1, 2, 3, 4].map((j) => cr(p[j], a[j], b[j], q[j], t));
+    for (let s = 0; s < sides; s++) {
+      const g = s / sides * TAU, sn = Math.sin(g), cs = Math.cos(g);
+      let h = 0;
+      for (const [by, ba, bh, sy, sa] of bumps) h += bh * gauss(y - by, sy) * gauss(wrap(g - ba), sa);
+      if (shape) h += shape(y, wrap(g));
+      // 매끈한 원통으로 보이지 않게 살짝 울퉁불퉁하게
+      const rough = 1 + 0.03 * Math.sin(y * 41 + g * 2 + seed) + 0.025 * Math.sin(y * 23 - g * 3 + seed * 2.3);
+      const ex = Math.max(0.001, rx) * rough + h, ez = Math.max(0.001, rz) * rough + h;
+      pos.push(cx + sn * ex, y, cz + cs * ez);
+    }
+  }
+  for (let i = 0; i < n; i++) for (let s = 0; s < sides; s++) {
+    const a = i * sides + s, b = i * sides + (s + 1) % sides, c = a + sides, d = b + sides;
+    if (up) idx.push(a, b, d, a, d, c); else idx.push(a, d, b, a, c, d);
+  }
+  // 양 끝 막기
+  for (const [o, flip] of [[0, up], [n * sides, !up]]) {
+    for (let s = 1; s < sides - 1; s++) idx.push(o, ...(flip ? [o + s + 1, o + s] : [o + s, o + s + 1]));
+  }
+  return finish(pos, idx);
+}
+function finish(pos, idx) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+function join(...geos) {
+  const pos = [], idx = [];
+  for (const g of geos) {
+    const o = pos.length / 3;
+    pos.push(...g.attributes.position.array);
+    for (const i of g.index.array) idx.push(i + o);
+  }
+  return finish(pos, idx);
+}
+
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0);
+// 아래로 곧게 뻗은 팔(손가락)을 높이 -at에서 굽힌다. from, to: 관절 위·아래 뼈의 방향
+function bendAt(geo, at, from, to, soft) {
+  const q1 = new THREE.Quaternion().setFromUnitVectors(DOWN, from.clone().normalize());
+  const q2 = new THREE.Quaternion().setFromUnitVectors(DOWN, to.clone().normalize());
+  const joint = new THREE.Vector3(0, -at, 0), moved = joint.clone().applyQuaternion(q1), a = geo.attributes.position;
+  for (let i = 0; i < a.count; i++) {
+    _p.fromBufferAttribute(a, i);
+    _q.slerpQuaternions(q1, q2, smooth((-at + soft - _p.y) / (2 * soft)));
+    _p.sub(joint).applyQuaternion(_q).add(moved);
+    a.setXYZ(i, _p.x, _p.y, _p.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// ── 몸통: 골반 → 잘록한 허리 → 갈비뼈 → 앙상한 어깨 → 목 ──
+export const torsoGeometry = () => loft([
+  [-0.085, 0, -0.002, 0.012, 0.02], [-0.072, 0, -0.002, 0.045, 0.045], [-0.045, 0, -0.002, 0.092, 0.064], [0, 0, -0.002, 0.122, 0.074], [0.05, 0, -0.002, 0.124, 0.07], [0.1, 0, 0, 0.104, 0.058],
+  [0.16, 0, 0.002, 0.09, 0.052], [0.22, 0, 0.004, 0.096, 0.062], [0.3, 0, 0.002, 0.12, 0.08], [0.38, 0, -0.004, 0.136, 0.084], [0.44, 0, -0.01, 0.158, 0.073],
+  [0.485, 0, -0.012, 0.188, 0.046], [0.512, 0, -0.012, 0.178, 0.036], [0.535, 0, -0.012, 0.118, 0.04], [0.56, 0, -0.008, 0.062, 0.041], [0.6, 0, 0, 0.041, 0.039], [0.66, 0, 0.012, 0.037, 0.038], [0.7, 0, 0.018, 0.033, 0.034],
+], {
+  n: 84, sides: 30, seed: 1,
+  bumps: [
+    [0.065, 0.95, 0.012, 0.022, 0.4], [0.065, -0.95, 0.012, 0.022, 0.4],            // 골반뼈
+    [0.15, 0, -0.012, 0.055, 0.7],                                                  // 꺼진 배
+    [0.4, Math.PI - 0.65, 0.016, 0.05, 0.28], [0.4, 0.65 - Math.PI, 0.016, 0.05, 0.28],   // 날개뼈
+    [0.36, 0, -0.006, 0.08, 0.18],                                                  // 가슴 가운데 골
+    [0.505, 0.8, 0.008, 0.012, 0.55], [0.505, -0.8, 0.008, 0.012, 0.55],            // 빗장뼈
+    [0.48, 0.55, -0.009, 0.014, 0.4], [0.48, -0.55, -0.009, 0.014, 0.4],
+    [0.6, 0.6, 0.006, 0.05, 0.25], [0.6, -0.6, 0.006, 0.05, 0.25],                  // 목 힘줄
+  ],
+  shape(y, a) {
+    const s = Math.abs(a);
+    const ribs = 0.0045 * Math.sin((y + 0.035 * s) * TAU / 0.036) * smooth((y - 0.2) / 0.05) * smooth((0.44 - y) / 0.05) * smooth((s - 0.15) / 0.3) * smooth((2.7 - s) / 0.5);
+    const spine = (0.005 + 0.004 * Math.sin(y * TAU / 0.034)) * gauss(Math.PI - s, 0.13) * smooth((0.6 - y) / 0.08) * smooth((y + 0.05) / 0.05);
+    return ribs + spine;
+  },
+});
+
+// ── 머리: 턱이 좁고 뒤통수가 긴 해골 모양. 눈구멍과 볼이 꺼져 있다 (원점 = 목 위 관절) ──
+export const headGeometry = () => join(
+  loft([
+    [0.04, 0, 0.078, 0.008, 0.008], [0.05, 0, 0.07, 0.026, 0.022], [0.075, 0, 0.046, 0.045, 0.05], [0.11, 0, 0.026, 0.057, 0.074], [0.15, 0, 0.012, 0.069, 0.092],
+    [0.19, 0, 0.004, 0.077, 0.102], [0.23, 0, -0.002, 0.077, 0.1], [0.265, 0, -0.004, 0.064, 0.083], [0.288, 0, -0.004, 0.042, 0.055], [0.3, 0, -0.004, 0.012, 0.016],
+  ], {
+    n: 42, sides: 32, seed: 4,
+    bumps: [
+      [0.182, 0.35, 0.007, 0.01, 0.3], [0.182, -0.35, 0.007, 0.01, 0.3],            // 눈썹뼈
+      [0.163, 0.36, -0.017, 0.013, 0.17], [0.163, -0.36, -0.017, 0.013, 0.17],      // 눈구멍
+      [0.145, 0, 0.012, 0.022, 0.1],                                                // 코
+      [0.138, 0.75, 0.008, 0.012, 0.25], [0.138, -0.75, 0.008, 0.012, 0.25],        // 광대
+      [0.105, 0.75, -0.011, 0.018, 0.35], [0.105, -0.75, -0.011, 0.018, 0.35],      // 꺼진 볼
+      [0.095, 0, -0.006, 0.005, 0.4],                                               // 입
+      [0.155, 1.68, 0.014, 0.022, 0.09], [0.155, -1.68, 0.014, 0.022, 0.09],        // 귀
+    ],
+  }),
+  loft([[-0.07, 0, -0.022, 0.016, 0.016], [-0.02, 0, -0.012, 0.033, 0.034], [0.03, 0, -0.008, 0.035, 0.038], [0.09, 0, 0, 0.04, 0.05], [0.14, 0, 0, 0.03, 0.04]], { n: 10, sides: 14 }),
+);
+
+// ── 팔: 어깨 끝이 뾰족하고, 팔꿈치 뼈가 튀어나온다 ──
+const ARM = (upper, fore, side) => [
+  [0.034, -side * 0.06, 0, 0.012, 0.014], [0.026, -side * 0.045, 0, 0.03, 0.024], [0.012, -side * 0.022, 0, 0.036, 0.032], [-0.015, -side * 0.006, 0, 0.034, 0.038], [-0.05, 0, 0, 0.032, 0.037], [-0.1, 0, 0.002, 0.027, 0.032], [-upper * 0.7, 0, 0.002, 0.023, 0.028],
+  [-upper + 0.03, 0, 0, 0.02, 0.022], [-upper, 0, 0, 0.023, 0.022], [-upper - 0.035, 0, 0, 0.026, 0.026], [-upper - fore * 0.4, 0, 0, 0.022, 0.024], [-upper - fore * 0.8, 0, 0, 0.014, 0.017], [-upper - fore, 0, 0, 0.014, 0.018],
+];
+const armBumps = (upper, fore, out) => [
+  [0.004, out, 0.007, 0.014, 0.5],                                                  // 어깨뼈 끝
+  [-upper, Math.PI, 0.013, 0.016, 0.38], [-upper, Math.PI / 2, 0.006, 0.016, 0.4], [-upper, -Math.PI / 2, 0.006, 0.016, 0.4],   // 팔꿈치
+  [-upper - fore * 0.93, out, 0.006, 0.01, 0.4],                                    // 손목뼈
+];
+const finger = (len, r, curl, axis) => bendAt(loft([
+  [0.008, 0, 0, r * 0.8, r * 0.8], [0, 0, 0, r * 1.15, r * 1.15], [-len * 0.25, 0, 0, r * 0.85, r * 0.85], [-len * 0.45, 0, 0, r * 1.1, r * 1.1], [-len * 0.72, 0, 0, r * 0.8, r * 0.8], [-len * 0.95, 0, 0, r * 0.5, r * 0.5], [-len, 0, 0, r * 0.15, r * 0.15],
+], { n: 12, sides: 7 }), len * 0.45, DOWN, DOWN.clone().applyAxisAngle(axis, curl), len * 0.08);
+const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+
+// 늘어뜨린 왼팔과 긴 손가락. 손끝까지 0.635 (스위치를 누르는 자세가 이 길이에 맞춰져 있다)
+export function leftArmGeometry() {
+  const upper = 0.285, fore = 0.185;
+  const arm = loft(ARM(upper, fore, 1), { n: 56, sides: 16, bumps: armBumps(upper, fore, Math.PI / 2), seed: 2 });
+  const palm = loft([[-0.46, 0, 0, 0.012, 0.016], [-0.485, 0, 0.002, 0.012, 0.025], [-0.52, 0, 0.002, 0.01, 0.03], [-0.538, 0, 0.002, 0.007, 0.028]], { n: 10, sides: 14 });
+  const fingers = [[-0.022, 0.078, -0.1], [-0.0065, 0.095, -0.04], [0.0095, 0.1, 0.03], [0.0245, 0.09, 0.1]].map(([z, len, fan], i) =>
+    finger(len, 0.0062, -0.28 - i * 0.03, Z).rotateX(-fan).translate(0, -0.533, z));
+  const thumb = finger(0.075, 0.0072, -0.25, Z).rotateX(-0.55).translate(-0.004, -0.487, 0.022);
+  return bendAt(join(arm, palm, ...fingers, thumb), upper, DOWN, new THREE.Vector3(0, -Math.cos(0.18), Math.sin(0.18)), 0.035);
+}
+// 손전등을 든 오른팔: elbow, grip = 팔꿈치와 손의 자리 (어깨 기준)
+export function rightArmGeometry(elbow, grip) {
+  const upper = elbow.length(), low = grip.clone().sub(elbow), fore = low.length(), end = -upper - fore;
+  const arm = loft(ARM(upper, fore, -1), { n: 56, sides: 16, bumps: armBumps(upper, fore, -Math.PI / 2), seed: 3 });
+  // 손전등을 감아쥔 손: 손바닥과 둥글게 말린 손가락
+  const palm = loft([[end + 0.012, 0, 0, 0.014, 0.017], [end - 0.015, 0, -0.004, 0.026, 0.026], [end - 0.05, 0, -0.004, 0.028, 0.026], [end - 0.074, 0, -0.004, 0.02, 0.02]], { n: 10, sides: 14 });
+  const fingers = [0, 1, 2, 3].map((i) => new THREE.TorusGeometry(0.031 - i * 0.001, 0.0075, 6, 14, 4.4).rotateZ(2.2).rotateX(Math.PI / 2).translate(0, end - 0.012 - i * 0.0165, 0));
+  return bendAt(join(arm, palm, ...fingers), upper, elbow, low, 0.035);
+}
+
+// ── 다리: 허벅지부터 발까지 한 장. pose(고관절 각도, 무릎 각도)로 굽힌다 (원점 = 고관절) ──
+export const KNEE = 0.44;
+export class Leg {
+  constructor(side, material) {
+    const out = side * Math.PI / 2;
+    const skin = loft([
+      [0.085, -side * 0.03, -0.002, 0.012, 0.014], [0.06, -side * 0.02, -0.002, 0.028, 0.034], [0.02, -side * 0.008, -0.002, 0.04, 0.05], [-0.04, 0, 0, 0.049, 0.059], [-0.12, 0, 0.005, 0.048, 0.057], [-0.22, 0, 0.007, 0.039, 0.047],
+      [-0.32, 0, 0.004, 0.03, 0.035], [-0.385, 0, 0.001, 0.027, 0.03], [-KNEE, 0, 0, 0.031, 0.031], [-0.49, 0, -0.002, 0.028, 0.029], [-0.545, 0, -0.008, 0.029, 0.034], [-0.6, 0, -0.01, 0.028, 0.034],
+      [-0.68, 0, -0.006, 0.021, 0.025], [-0.76, 0, -0.002, 0.0155, 0.02], [-0.82, 0, 0, 0.016, 0.022], [-0.86, 0, 0.004, 0.022, 0.03], [-0.885, 0, 0.008, 0.02, 0.03],
+    ], {
+      n: 84, sides: 20, seed: 5 + side,
+      bumps: [
+        [-0.432, 0, 0.012, 0.022, 0.42], [-0.475, 0, 0.007, 0.012, 0.3],            // 무릎뼈와 그 아래
+        [-0.44, Math.PI / 2, 0.007, 0.022, 0.4], [-0.44, -Math.PI / 2, 0.007, 0.022, 0.4],
+        [-0.4, Math.PI - 0.6, 0.007, 0.05, 0.22], [-0.4, 0.6 - Math.PI, 0.007, 0.05, 0.22],   // 오금 힘줄
+        [-0.36, side * 0.6, 0.007, 0.03, 0.4], [-0.35, -side * 0.6, 0.009, 0.028, 0.4],       // 허벅지 근육 끝
+        [-0.015, out, 0.009, 0.045, 0.5],                                             // 골반 옆 뼈
+        [-0.62, 0, 0.005, 0.1, 0.2],                                                // 정강이뼈
+        [-0.8, Math.PI, 0.006, 0.05, 0.25],                                         // 아킬레스건
+        [-0.845, Math.PI / 2, 0.008, 0.01, 0.4], [-0.838, -Math.PI / 2, 0.008, 0.01, 0.4],    // 복사뼈
+      ],
+    });
+    // 발: 앞뒤로 긴 단면을 눕혀서 (길이 방향 = z). 바닥은 -0.9에 닿는다
+    const foot = loft([
+      [-0.062, 0, -0.878, 0.01, 0.01], [-0.052, 0, -0.874, 0.023, 0.022], [-0.02, 0, -0.866, 0.026, 0.032], [0.03, 0, -0.868, 0.026, 0.031], [0.08, 0, -0.878, 0.031, 0.021], [0.125, side * 0.004, -0.885, 0.036, 0.0145],
+      [0.165, side * 0.006, -0.889, 0.032, 0.0105], [0.19, side * 0.006, -0.891, 0.02, 0.008], [0.2, side * 0.005, -0.892, 0.006, 0.004],
+    ], { n: 28, sides: 14 });
+    const a = foot.attributes.position;
+    for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i), Math.max(-0.9, a.getZ(i)), a.getY(i));
+    for (let i = 0; i < foot.index.count; i += 3) { const k = foot.index.getX(i); foot.index.setX(i, foot.index.getX(i + 1)); foot.index.setX(i + 1, k); }
+    const geo = join(skin, foot);
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.45, 0), 1.1);
+    geo.attributes.position.usage = geo.attributes.normal.usage = THREE.DynamicDrawUsage;
+    this.rest = geo.attributes.position.array.slice();
+    this.restN = geo.attributes.normal.array.slice();
+    const n = this.rest.length / 3;
+    this.wHip = new Float32Array(n); this.wKnee = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const y = this.rest[i * 3 + 1];
+      this.wHip[i] = smooth((0.05 - y) / 0.13);
+      this.wKnee[i] = smooth((-KNEE + 0.045 - y) / 0.09);
+    }
+    this.mesh = new THREE.Mesh(geo, material);
+    this.mesh.castShadow = true;
+    this.s = side;
+    this.hip = this.knee = 0;
+  }
+
+  // x축 둘레 회전만 하므로 y, z만 바뀐다
+  pose(hip, knee) {
+    if (hip === this.hip && knee === this.knee) return;
+    this.hip = hip; this.knee = knee;
+    const { rest, restN, wHip, wKnee } = this, { position, normal } = this.mesh.geometry.attributes, P = position.array, N = normal.array;
+    for (let i = 0, j = 0; i < wHip.length; i++, j += 3) {
+      let y = rest[j + 1], z = rest[j + 2];
+      const k = knee * wKnee[i], h = hip * wHip[i];
+      if (k) {
+        const c = Math.cos(k), s = Math.sin(k), yy = y + KNEE;
+        y = yy * c - z * s - KNEE; z = yy * s + z * c;
+      }
+      const c = Math.cos(h), s = Math.sin(h), cn = Math.cos(h + k), sn = Math.sin(h + k), ny = restN[j + 1], nz = restN[j + 2];
+      P[j + 1] = y * c - z * s; P[j + 2] = y * s + z * c;
+      N[j + 1] = ny * cn - nz * sn; N[j + 2] = ny * sn + nz * cn;
+    }
+    position.needsUpdate = normal.needsUpdate = true;
+  }
+}
