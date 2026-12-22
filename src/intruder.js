@@ -93,6 +93,7 @@ const WILD = [
 const MAD = 0.65;                         // 휘청이는 정도 (0 = 고르게 달림, 1 = 표 그대로)
 const EVEN = 1.13;                        // 표의 평균 보폭
 const REACH = 0.85;                       // 이만큼 가까워지면 잡힌다 (m)
+const REACH_RUN = 1.2;                    // 기울여 뛰어올 때는 팔이 닿는 거리에서 (더 다가오면 몸이 화면을 덮어 손이 안 보인다)
 const LOOM = 1.1;                         // 숨은 자리 앞에 다 와서 내려다보는 시간 (천천히 왔을 때. main.js가 h.loom으로 늘릴 수 있다)
 // 표에서 시각 t의 값 (out이 있으면 벡터로)
 function track(keys, t, out) {
@@ -251,6 +252,7 @@ export class Intruder {
     this.mode = 'walk';
     this.z = FROM_Z; this.x = PATH_X;
     this.phase = 0; this.stepCount = 0; this.moving = 1; this.turn = 0; this.reveal = 0; this.from = 0; this.pending = null;
+    this.veil = 0;                     // 덮친 손이 눈앞의 눈부심을 가리는 정도 0..1
     this.power = 1;                    // 손전등이 켜져 있는지 (잡기 직전에 꺼진다)
     for (const m of this.leftArm) m.visible = true;
     this.active = true;
@@ -339,7 +341,10 @@ export class Intruder {
 
   _hunt(dt) {
     const h = this.h, { prey } = this;
-    if (h.caught) return;                      // 잡았다: 그 자리에 선 채로 (덮치는 손은 main.js가 화면에 그린다)
+    if (h.caught) {                            // 잡았다: 그 자리에 멈춰 몸을 세운다 (덮치는 손은 main.js가 화면에 그린다)
+      h.v *= Math.exp(-dt * 10); this.moving *= Math.exp(-dt * 8);
+      return;
+    }
     h.t += dt;
     h.aim.lerp(_v.set(prey.x, prey.y - 0.1, prey.z), 1 - Math.exp(-dt * 7));
     let to = prey, want = 0;
@@ -351,7 +356,7 @@ export class Intruder {
       }
       while (h.path.length > 1 && Math.hypot(h.path[0].x - this.x, h.path[0].z - this.z) < 0.12) h.path.shift();
       const left = Math.hypot(goal.x - this.x, goal.z - this.z);
-      if (left < (prey.hidden ? 0.05 : REACH)) {
+      if (left < (prey.hidden ? 0.05 : h.speed > 2 ? REACH_RUN : REACH)) {
         h.there += dt;
         if (h.there >= (prey.hidden && h.speed < 1 ? h.loom ?? LOOM : 0)) { h.caught = true; for (const m of this.leftArm) m.visible = false; this.onEvent('catch'); return; }
       } else {
@@ -579,7 +584,7 @@ export class Intruder {
     const facing = Math.max(0, this._to.dot(dir));
     const flare = facing ** 6;
     this.glow.scale.setScalar(0.5 + 0.8 * facing + 2 * flare);
-    this.glow.material.color.setScalar((0.5 + 3.5 * flare) * gain * on);
+    this.glow.material.color.setScalar((0.5 + 3.5 * flare) * gain * on * (1 - this.veil));
     // 눈부심 판이 사람 몸에 가려 잘리지 않게 카메라 쪽으로 조금 당겨 그린다 (칸막이 창살보다는 뒤)
     this.glow.position.set(0, 0, 0.1).addScaledVector(this._to.clone().applyQuaternion(this._q.copy(this.torch.quaternion).invert()), 0.5 - 0.4 * pane);
     // 뿌연 공기는 몸을 사이에 두고 카메라 반대편에
@@ -587,9 +592,9 @@ export class Intruder {
     this._to.addScaledVector(this._dir.copy(this._to).sub(this._cam).setY(0).normalize(), 0.7);
     this.haze.position.copy(this._to);
     if (this.body.visible) this.reveal = Math.min(1, this.reveal + dt / 3);   // 윤곽은 서서히 드러난다
-    this.haze.material.color.setRGB(1, 0.93, 0.8).multiplyScalar(0.13 * gain * on * this.reveal * (visit ? 0.55 + 0.45 * ease((this.x - 4.8) / 0.7) : 1));   // 교실 안에서는 조금 옅게
+    this.haze.material.color.setRGB(1, 0.93, 0.8).multiplyScalar(0.13 * gain * on * (1 - 0.6 * this.veil) * this.reveal * (visit ? 0.55 + 0.45 * ease((this.x - 4.8) / 0.7) : 1));   // 교실 안에서는 조금 옅게
     // 빛줄기가 카메라 쪽을 향하면 원뿔 안에 들어가 어색하므로 지운다
-    this.beamMat.uniforms.uGain.value = 0.16 * gain * on * (1 - ease((facing - 0.7) / 0.25)) * (1 - pane);
+    this.beamMat.uniforms.uGain.value = 0.16 * gain * on * (1 - this.veil) * (1 - ease((facing - 0.7) / 0.25)) * (1 - pane);
     // 발소리: 발이 바닥에 닿을 때마다 (걸음 위상 π = 한 걸음)
     const n = Math.floor(this.phase / Math.PI + 0.5);
     if (n !== this.stepCount) { this.stepCount = n; this.onStep(this.body.getWorldPosition(this._to)); }

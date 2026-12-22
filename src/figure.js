@@ -274,8 +274,8 @@ export class Leg {
 export const WRIST = -0.07;
 export class GrabHand {
   constructor(material, { forearm = true } = {}) {
-    const root = this.root = new THREE.Group(), wrist = 0.42, reach = new THREE.Vector3(0, -0.72, 0.7);
-    const arm = loft(forearm ? [
+    const root = this.root = new THREE.Group(), wrist = 0.42, reach = new THREE.Vector3(0, -0.92, 0.38);
+    let arm = loft(forearm ? [
       [0.02, 0, 0, 0.02, 0.02], [0, 0, 0, 0.034, 0.03], [-0.12, 0, 0, 0.038, 0.032], [-0.26, 0, 0, 0.026, 0.021], [-0.37, 0, 0, 0.022, 0.016], [-0.41, 0, 0, 0.026, 0.017],
       [-0.44, 0, 0, 0.036, 0.017], [-0.48, 0, 0, 0.045, 0.016], [-0.52, 0, 0, 0.047, 0.0135], [-0.545, 0, -0.001, 0.044, 0.011], [-0.556, 0, -0.002, 0.036, 0.007],
     ] : [
@@ -298,6 +298,8 @@ export class GrabHand {
     });
     const at = new THREE.Vector3(0, -wrist, 0);
     if (forearm) {
+      // 팔꿈치 위로도 이어 붙인다 (화면 밖까지 나가서 팔 끝이 보이지 않게)
+      arm = join(arm, loft([[0.56, 0, 0, 0.02, 0.02], [0.54, 0, 0, 0.044, 0.04], [0.25, 0, 0, 0.038, 0.034], [0.07, 0, 0, 0.034, 0.031], [0.02, 0, 0, 0.042, 0.038], [-0.03, 0, 0, 0.04, 0.034], [-0.1, 0, 0, 0.034, 0.028]], { n: 40, sides: 24 }));
       bendAt(arm, wrist, reach, DOWN, 0.045);
       at.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(DOWN, reach.clone().normalize()));
     }

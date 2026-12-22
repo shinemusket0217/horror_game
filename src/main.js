@@ -768,11 +768,12 @@ function updateGrab(dt) {
   camera.position.copy(g.pos).addScaledVector(g.dir, -0.05 * grip * (1 - pull) + (hide.on ? 0.1 : 0.3) * pull);
   camera.position.y += 0.08 * pull;
   grabHand.close(grip);
-  // 손: 화면 오른쪽 아래(그 사람의 왼손)에서 뻗어 와 얼굴을 덮는다
-  _off.set(0.26 * (1 - near) + 0.012, -0.34 * (1 - near) - 0.07 + 0.05 * pull, -0.95 + 0.76 * near - 0.03 * (1 - grip) + 0.07 * pull);
+  intruder.veil = 0.96 * clamp01(g.k / 0.1);
+  // 손: 그 사람의 왼손이 화면 오른쪽 바깥에서 휘둘러 와 얼굴을 옆으로 덮는다 (손가락은 왼쪽, 엄지는 아래)
+  _off.set(0.82 * (1 - near) + 0.07 - 0.05 * pull, 0.16 * (1 - near) + 0.012, -0.95 + 0.76 * near - 0.03 * (1 - grip) + 0.07 * pull);
   grabHand.root.position.copy(_off.applyQuaternion(camera.quaternion)).add(camera.position);
   grabHand.root.quaternion.copy(camera.quaternion);
-  grabHand.root.rotateZ(-0.35 * (1 - near) + 0.12 + Math.sin(g.k * 83) * 0.015 * shake);
+  grabHand.root.rotateZ(Math.PI / 2 + 0.12 + 0.3 * (1 - near) + Math.sin(g.k * 83) * 0.015 * shake);
   grabHand.root.rotateX(-0.5 * (1 - near));
 }
 
