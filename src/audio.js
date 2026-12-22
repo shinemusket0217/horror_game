@@ -172,3 +172,25 @@ export function footstep({ run = false, crunch = false } = {}) {
     }
   }
 }
+
+// 복도에서 들려오는 남의 발소리: 벽 너머라 둔하고, 가까워질수록 크고 또렷하다
+// dist: 거리(m), pan: 왼쪽 -1 .. 오른쪽 1
+export function distantStep(dist, pan = 0) {
+  if (stepVolume <= 0) return;
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const near = Math.min(1, 4 / Math.max(dist, 1));
+  const out = a.createGain();
+  out.gain.value = stepVolume * 2.6 * near * (0.85 + Math.random() * 0.3);
+  const wall = a.createBiquadFilter();
+  wall.type = 'lowpass';
+  wall.frequency.value = 300 + 900 * near;
+  const p = a.createStereoPanner();
+  p.pan.value = Math.max(-1, Math.min(1, pan)) * 0.8;
+  out.connect(wall).connect(p).connect(stepBus(a));
+  const t = a.currentTime + 0.005, r = Math.random;
+  // 구두 뒤축 '뚜벅' + 뒤이어 닿는 앞축
+  burst(a, t, out, { dur: 0.11, type: 'lowpass', freq: 380 + r() * 80, gain: 0.9 });
+  burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 900 + r() * 200, q: 1.2, gain: 0.4 });
+  burst(a, t + 0.11 + r() * 0.02, out, { dur: 0.06, type: 'bandpass', freq: 600 + r() * 150, q: 0.9, gain: 0.3 });
+}

@@ -5,12 +5,13 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
-import { WakeUpIntro, Objective, Quickbar, Letterbox, GazeCutscene } from './story.js';
+import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
+import { Intruder } from './intruder.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -165,6 +166,16 @@ function updateFlashRig(dt) {
 // ── 교실 천장 등 ──
 const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s) => lampSound(s === 'on'), onSpark: sparkSound });
 
+// ── 컷신: 손전등을 들고 복도를 걸어오는 사람 (평소에는 숨김) ──
+const _side = new THREE.Vector3();
+const intruder = new Intruder(scene, flash, {
+  onStep(p) {
+    p.sub(camera.position);
+    const dist = p.length();
+    distantStep(dist, p.dot(_side.setFromMatrixColumn(camera.matrixWorld, 0)) / dist);
+  },
+});
+
 // ── 떠다니는 먼지 (손전등 빛 안에서만 보인다) ──
 const dust = new Dust(scene, room.dustBounds(room.spawns[spawnIndex]), 2400);
 dust.points.position.y = room.groundY;
@@ -245,6 +256,7 @@ stabilizeShadowShaders(scene);
 const culled = [];
 scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
 for (const m of Object.values(held)) m.visible = true;    // 손에 드는 물건도 미리 컴파일
+intruder.setVisible(true);                                 // 컷신에 나오는 사람도
 for (const v of [true, false]) {
   lamps.setLightsVisible(v);
   moon.shadow.needsUpdate = true;
@@ -253,6 +265,7 @@ for (const v of [true, false]) {
 }
 for (const o of culled) o.frustumCulled = true;
 for (const m of Object.values(held)) m.visible = false;
+intruder.setVisible(false);
 // 달빛 그림자 맵은 위에서 (모든 교실이 보이는 상태로) 그린 것을 계속 쓴다
 
 // ── 설정값 적용 ──
@@ -419,30 +432,52 @@ function checkObjective() {
   objective.complete();
   setTimeout(startRoomCutscene, 1200);
 }
-// 방 조사가 끝난 뒤 이어지는 컷신: 시선을 앞문 쪽으로 돌려 고정 (내용은 아직 없음, Enter로 끝냄)
-const roomCut = new GazeCutscene();
+// 방 조사가 끝난 뒤 이어지는 컷신: 시선은 앞문 쪽에 고정한 채 교실 뒤쪽으로 물러나고,
+// 그동안 누군가 손전등을 들고 복도를 걸어와 창 앞에 멈춰 교실 안을 비춘다 (그다음은 아직 없음, Enter로 끝냄)
+const CUT_SPOT = { x: 1.3, z: 2.8 };      // 물러나 설 자리 (교실 좌표): 앞문과 복도 창 네 칸이 다 보인다
+const CUT_FOV = 60;                       // 컷신 동안 천천히 당기는 시야각
+const baseFov = camera.fov;
+function setFov(v) { if (camera.fov !== v) { camera.fov = v; camera.updateProjectionMatrix(); } }
 const skipEl = document.getElementById('skip');
-function frontDoor() {
-  // 지금 있는 교실(불 켜진 교실)의 앞문 중 가장 가까운 것
-  let best = null, bd = Infinity;
-  for (const it of interactables) {
-    if (it.kind !== 'door' || it.which !== 'front' || !it.lit) continue;
-    const d = it.position.distanceToSquared(camera.position);
-    if (d < bd) { bd = d; best = it; }
-  }
-  return best;
-}
+const roomCut = new RoomCutscene({
+  onStep: () => player.onStep({ running: false }),
+  onDone() {
+    skipEl.classList.remove('show');
+    intruder.stop();
+    setFov(baseFov);
+  },
+});
 function startRoomCutscene() {
-  const door = frontDoor();
+  const door = interactables.find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
   if (!door) return;
-  console.info('[이야기] 방 조사 끝 → 다음 컷신: 앞문 쪽으로 시선 고정');
   // 문 가운데보다 조금 위(문 유리창 높이)를 본다
   const target = door.position.clone(); target.y += 0.35;
-  roomCut.start(player.yaw, player.pitch, target, camera.position);
+  const spot = door.frame.localToWorld(new THREE.Vector3(CUT_SPOT.x, 0, CUT_SPOT.z));
+  const here = { x: player.pos.x, z: player.pos.z };
   player.keys.clear();
+  player.vel.set(0, 0);
+  player.crouch = false;
+  roomCut.start(player.yaw, player.pitch, target, player.findPath(spot) || [here]);
+  // 인기척에 손전등을 끄고 집어넣는다 (이 빛은 컷신 동안 복도의 사람이 쓴다)
+  if (lightOn) clickSound();
+  flashOn = false;
+  quickbar.putAway();
+  intruder.start(door.frame);
   skipEl.classList.add('show');
 }
-roomCut.onDone = () => { skipEl.classList.remove('show'); };
+
+// 주소 뒤 ?cut=1 이면 방 조사를 마친 것으로 치고 바로 이 컷신부터 (컷신 만들 때 확인용)
+if (params.get('cut') === '1') {
+  const door = room.interactables.find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
+  if (door) {
+    const p = door.frame.localToWorld(new THREE.Vector3(3.7, 0, -3.5));   // 전등 스위치 앞
+    intro.start(); intro.finish();
+    player.pos.set(p.x, 0, p.z);
+    for (const it of room.interactables) if (it.kind === 'fuseBox' && it.lit) it.powered = true;
+    searched.front = searched.back = true;
+    lamps.toggleSequence();
+  }
+}
 
 // ── E키 상호작용: 화면 가운데로 바라보고 있는 가까운 물건 (지금은 교실 전등 스위치) ──
 const interactables = room.interactables || [];
@@ -623,12 +658,17 @@ function frame(timestamp) {
     player.yaw = sp.yaw;
     player.pitch = 0;
   } else if (roomCut.active) {
-    // 컷신: 걷기·마우스 시선은 막고, 시선을 앞문 쪽으로 돌려 고정
-    const g = roomCut.update(dt);
+    // 컷신: 걷기·마우스 시선은 막고 카메라는 컷신이 움직인다 (마우스를 풀면 멈춤)
+    const g = roomCut.update(player.locked ? dt : 0, camera.position.y);
     player.keys.clear();
+    player.pos.set(g.x, 0, g.z);
     player.yaw = g.yaw;
     player.pitch = g.pitch;
     player.update(dt);
+    camera.position.y += g.bob;
+    setFov(baseFov + (CUT_FOV - baseFov) * g.zoom);
+    camera.updateMatrixWorld();
+    intruder.update(player.locked ? dt : 0, camera, settings.exposure);
   } else {
     player.update(dt);
   }
@@ -643,7 +683,7 @@ function frame(timestamp) {
   if (pose || roomCut.active) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
-  flash.intensity = lightOn ? settings.flashIntensity : 0;
+  if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity : 0;
   // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
   lamps.pxScale = pxScale;
@@ -674,4 +714,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { searched, intro, roomCut, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { searched, intro, roomCut, intruder, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, moon, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

@@ -112,27 +112,53 @@ export class Letterbox {
   }
 }
 
-// ── 방 조사 뒤 컷신: 조작을 멈추고 시선을 한 점(앞문)으로 천천히 돌려 고정한다 ──
-// (컷신 내용은 아직 없음 — 지금은 시선 고정까지. Enter로 끝내고 조작을 돌려받는다)
-export class GazeCutscene {
-  static TURN = 1.8;   // 시선을 돌리는 데 걸리는 시간 (초)
-  constructor() { this.active = false; }
+// ── 방 조사 뒤 컷신의 카메라: 시선을 한 점(앞문)에 고정한 채, 복도 창이 다 보이는 자리까지 뒷걸음질친다 ──
+// 복도에서 다가오는 사람은 intruder.js. (사람이 멈춘 뒤의 내용은 아직 없음 — Enter로 끝내고 조작을 돌려받는다)
+export class RoomCutscene {
+  static TURN = 1.8;       // 시선을 돌리는 데 걸리는 시간 (초)
+  static BACK_AT = 1.0;    // 뒷걸음질을 시작하는 때
+  static BACK_SPEED = 1.7; // 뒷걸음 평균 속도 (m/s)
+  static STRIDE = 0.55;    // 뒷걸음 보폭
+  constructor({ onStep, onDone } = {}) { this.active = false; this.onStep = onStep; this.onDone = onDone; }
 
-  start(yaw, pitch, target, eye) {
-    const dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
-    const toYaw = Math.atan2(-dx, -dz);
+  // path: 걸어갈 길 [{x, z}, …] (첫 점 = 지금 자리), target: 바라볼 곳
+  start(yaw, pitch, target, path) {
     this.from = { yaw, pitch };
-    this.dYaw = Math.atan2(Math.sin(toYaw - yaw), Math.cos(toYaw - yaw));   // 짧은 쪽으로 돈다
-    this.toPitch = Math.atan2(dy, Math.hypot(dx, dz));
+    this.dYaw = null;
+    this.target = target;
+    this.path = path;
+    this.lens = path.slice(1).map((p, i) => Math.hypot(p.x - path[i].x, p.z - path[i].z));
+    this.length = this.lens.reduce((a, b) => a + b, 0);
+    this.steps = 0;
     this.t = 0;
     this.active = true;
   }
 
-  // 반환: 이번 프레임의 { yaw, pitch }
-  update(dt) {
+  // 반환: 이번 프레임의 { x, z, yaw, pitch, bob, zoom(0..1) }
+  update(dt, eyeY) {
     this.t += dt;
-    const k = span(this.t, 0, GazeCutscene.TURN);
-    return { yaw: this.from.yaw + this.dYaw * k, pitch: lerp(this.from.pitch, this.toPitch, k) };
+    let d = this.length * span(this.t, RoomCutscene.BACK_AT, RoomCutscene.BACK_AT + this.length / RoomCutscene.BACK_SPEED + 0.3);
+    const n = Math.floor(d / RoomCutscene.STRIDE);
+    if (n !== this.steps) { this.steps = n; this.onStep?.(); }
+    const bob = this.length ? -Math.abs(Math.sin(d / RoomCutscene.STRIDE * Math.PI)) * 0.02 : 0;
+    let { x, z } = this.path[0];
+    for (let i = 0; i < this.lens.length && d > 0; i++) {
+      const k = Math.min(1, d / this.lens[i]);
+      x = lerp(this.path[i].x, this.path[i + 1].x, k);
+      z = lerp(this.path[i].z, this.path[i + 1].z, k);
+      d -= this.lens[i];
+    }
+    const dx = this.target.x - x, dy = this.target.y - eyeY, dz = this.target.z - z;
+    // 짧은 쪽으로 돈다. 걸으면서 방향이 바뀌므로 지난 프레임과 이어지는 쪽 각도를 고른다
+    const raw = Math.atan2(-dx, -dz) - this.from.yaw, ref = this.dYaw ?? 0;
+    this.dYaw = ref + Math.atan2(Math.sin(raw - ref), Math.cos(raw - ref));
+    const k = span(this.t, 0, RoomCutscene.TURN);
+    return {
+      x, z, bob,
+      yaw: this.from.yaw + this.dYaw * k,
+      pitch: lerp(this.from.pitch, Math.atan2(dy, Math.hypot(dx, dz)), k),
+      zoom: span(this.t, 1, 7),
+    };
   }
 
   finish() { this.active = false; this.onDone?.(); }
@@ -222,6 +248,9 @@ export class Quickbar {
   }
 
   // 숫자키: 그 칸을 손에 든다. 이미 들고 있으면 넣는다. 빈 칸이면 아무 일 없음.
+  // 손에 든 것을 집어넣는다
+  putAway() { if (this.selected >= 0) this.select(this.selected); }
+
   select(i) {
     if (i >= this.items.length) return false;
     this.selected = this.selected === i ? -1 : i;
