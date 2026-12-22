@@ -109,8 +109,6 @@ html, body {
 #scenes h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 400; color: #999; }
 #scenes .buttons { flex-direction: column; gap: 4px; }
 #scenes .buttons button { text-align: left; padding: 6px 9px; }
-#scenes .buttons button.on { border-color: #b04040; background: #3a1616; color: #fff; }
-#scenes .buttons button.on::after { content: ' ✓'; }
 
 .note { color: #777; font-size: 11px; margin-top: 10px; }
 

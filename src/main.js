@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, caughtSound, grabSound, stopDeathSound, previewDeathSound, setDeathKind, getDeathKind } from './audio.js';
+import { clickSound, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -324,6 +324,7 @@ function apply(s) {
   player.eye = s.height - 0.11;   // 정수리에서 눈까지 약 11 cm
   player.radius = s.bodyWidth / 2;
   setStepVolume(s.stepVolume);
+  setHeartVolume(s.heartVolume);
   flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
   flash.penumbra = s.flashSoftness;
   scene.fog.far = workLight ? 500 : s.fogDistance;
@@ -632,6 +633,23 @@ function updateHidden(dt) {
   updateRegret(hunted ? intruder.h : null);
 }
 
+// ── 심장 소리 ── 숨어 있는 동안 뛴다. 그 사람이 가까울수록 빠르고 크게. 가고 나면 천천히 가라앉는다
+// 들켜서 불이 다 꺼진 동안에도 뛰다가, 손이 뻗어 오는 순간 끊긴다
+let fear = 0;
+function updateHeart(dt) {
+  if (!hide.on || dead || !player.locked || (grab && grab.k > 0)) { stopHeartbeat(); if (!hide.on || dead) fear = 0.3; return; }
+  let to = 0.05;
+  if (intruder.active) {
+    intruder.root.localToWorld(_heart.set(intruder.x, 0, intruder.z));
+    const d = Math.hypot(_heart.x - camera.position.x, _heart.z - camera.position.z);
+    const inside = intruder.mode === 'visit' && intruder.v > 3 && intruder.v < 36.4, low = inside ? 0.55 : 0.25;      // 자물쇠 소리부터 문이 닫힐 때까지는 특히
+    to = grab || intruder.mode === 'hunt' ? 1 : low + (0.95 - low) * THREE.MathUtils.clamp((7 - d) / 5, 0, 1);
+  }
+  fear += (to - fear) * (1 - Math.exp(-dt * (to > fear ? 1.2 : 0.22)));
+  heartbeat(fear);
+}
+const _heart = new THREE.Vector3();
+
 // ── 손전등 때문에 들켰다 ── 그 사람이 코앞에 멈춰 서면, 눈길만 돌려 켜져 있는 손전등을 보고 → 다시 틈새를 본다
 // (그 뒤 손전등까지 불이 모두 꺼지고 잡힌다: startGrab). 시각은 그 사람이 멈춰 선 뒤로 흐른 시간
 const REGRET = { down: 0.6, seen: 1.4, up: 2.4, back: 3.1, end: 3.5 };
@@ -763,7 +781,7 @@ function updateGrab(dt) {
     g.from = hide.on ? _off.set(-0.1, 0.3, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(1.3).add(camera.position).clone() : null;
     g.size = 0;
   }
-  if (before <= 0) { intruder.power = 1; grabRig.visible = true; grabSound(GRAB.end, hide.on); }
+  if (before <= 0) { intruder.power = 1; grabRig.visible = true; grabSound(); }
   if (g.k >= GRAB.end) { die(); return; }
   const near = clamp01(g.k / GRAB.reach) ** 1.6, grip = clamp01((g.k - GRAB.reach * 0.6) / 0.16), pull = clamp01((g.k - 0.26) / (GRAB.end - 0.26)) ** 2;
   const shake = grip * (0.35 + 0.65 * (1 - clamp01((g.k - 0.2) / 0.3)));
@@ -805,7 +823,6 @@ function die() {
   flashOn = false;
   lendMoon(false);
   player.keys.clear();
-  caughtSound();
   promptEl.classList.remove('show');
   toastEl.classList.remove('show');
   deathEl.classList.add('show');
@@ -813,6 +830,7 @@ function die() {
 function retry() {
   if (!dead || deadFor < 1.2) return;
   dead = false;
+  stopDeathSound();
   deathEl.classList.remove('show');
   hide.on = hide.busy = false;
   fadeEl.classList.remove('show');
@@ -901,19 +919,7 @@ function sceneHide() { sceneIn(); setHidden(true); updateHidden(0); }
 function sceneLight() { quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
 const sceneBox = document.getElementById('scenes');
 sceneBox.hidden = !(room.interactables || []).some((it) => it.kind === 'hide' && it.lit);    // 1-11이 없는 층에서는 뺀다
-// 사망 소리: 누르면 들려주고, 그 소리를 게임에서 쓴다 (이 브라우저에 기억)
-try { setDeathKind(localStorage.getItem('deathSound')); } catch { /* 저장소를 못 쓰면 기본 소리 */ }
-const markSound = () => { for (const b of sceneBox.querySelectorAll('[data-sound]')) b.classList.toggle('on', b.dataset.sound === getDeathKind()); };
-markSound();
 sceneBox.addEventListener('click', (e) => {
-  const { sound } = e.target.dataset;
-  if (sound) {
-    e.target.blur();
-    setDeathKind(sound); markSound();
-    try { localStorage.setItem('deathSound', sound); } catch { /* 이번에만 쓴다 */ }
-    previewDeathSound(GRAB.end);
-    return;
-  }
   const run = SCENES[e.target.dataset?.scene];
   if (!run) return;
   e.target.blur();                         // 컷신을 건너뛰는 Enter가 버튼을 다시 누르지 않게
@@ -1146,6 +1152,7 @@ function frame(timestamp) {
     if (hide.it && !roomCut.active && player.locked) updateDetection(dt);
     intruder.update(player.locked ? dt : 0, camera, settings.exposure);
   }
+  if (hide.it) updateHeart(dt);
   letterbox.set(intro.active || roomCut.active);
   // 컷신 조건: 지금 교실 불이 켜져 있는가
   if (!roomSearched) {

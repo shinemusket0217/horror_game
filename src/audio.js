@@ -1,6 +1,5 @@
 // 소리 파일 없이 만드는 짧은 효과음 (손전등 딸깍, 형광등 켜지는 소리).
-import { deathBus, playGrab, playEnd, isKind } from './deathsound.js';
-import { loadSamples } from './samples.js';
+import { loadSamples, sample } from './samples.js';
 
 loadSamples();
 
@@ -238,41 +237,50 @@ export function tvCrashSound() {
   for (let i = 0; i < 26; i++) burst(a, t + 0.02 + r() * r() * 0.8, out, { dur: 0.02 + r() * 0.05, type: 'bandpass', freq: 3000 + r() * 5000, q: 4, gain: 0.12 + r() * 0.25, attack: 0.001 });
 }
 
-// ── 잡혀서 죽을 때 ── 소리는 deathsound.js. 어떤 것을 쓸지는 H 패널 '사망 소리'에서 고른다
-let deathKind = 'choke', deathOut = null, previewTimer = 0;
-export const getDeathKind = () => deathKind;
-export function setDeathKind(kind) { if (isKind(kind)) deathKind = kind; }
-// 나던 소리를 얼른 줄여 끈다 (다시 시작할 때)
-export function stopDeathSound() {
-  clearTimeout(previewTimer);
-  if (!deathOut) return;
-  const out = deathOut, a = out.context;
-  deathOut = null;
-  out.gain.setTargetAtTime(0, a.currentTime, 0.04);
-  setTimeout(() => out.disconnect(), 400);
-}
-// 손이 덮치는 dur초 동안. hidden = 숨어 있다 잡힘
-export function grabSound(dur, hidden = false) {
-  const a = ac();
-  if (!a || a.state !== 'running') return;
-  stopDeathSound();
-  deathOut = deathBus(a);
-  playGrab(deathKind, a, a.currentTime + 0.005, deathOut, dur, hidden);
-}
-// 화면이 끊길 때부터
-export function caughtSound() {
-  const a = ac();
-  if (!a || a.state !== 'running') return;
-  deathOut ||= deathBus(a);
-  playEnd(deathKind, a, a.currentTime + 0.005, deathOut);
-}
-// 패널에서 들어 보기
-export async function previewDeathSound(dur) {
+// ── 잡혀서 죽을 때 ── 목이 끓는 녹음을 그대로 튼다. 앞에 0.1초쯤 비어 있어서, 손이 뻗기 시작할 때 틀면 얼굴에 닿는 순간 터진다
+let deathOut = null;
+export function grabSound() {
   const a = ac();
   if (!a) return;
-  await a.resume();
-  grabSound(dur);
-  previewTimer = setTimeout(caughtSound, dur * 1000);
+  stopDeathSound();
+  deathOut = a.createGain();
+  deathOut.gain.value = 0.9;
+  deathOut.connect(a.destination);
+  sample(a, a.currentTime, deathOut, 'throat');
+}
+const fadeOut = (out, time) => {
+  out.gain.cancelScheduledValues(0);
+  out.gain.setTargetAtTime(0, out.context.currentTime, time);
+  setTimeout(() => out.disconnect(), time * 8000);
+};
+// 나던 소리를 얼른 줄여 끈다 (다시 시작할 때)
+export function stopDeathSound() {
+  if (deathOut) fadeOut(deathOut, 0.04);
+  deathOut = null;
+}
+
+// ── 심장 소리 ── 숨어 있는 동안 매 프레임 부른다. fear 0~1: 클수록 빠르고 크게 뛴다
+// 박자는 소리 시계로 조금 앞서 예약한다 (화면이 느려도 박자가 흔들리지 않게)
+let heartVolume = 0.8, heartOut = null, nextBeat = 0;
+export function setHeartVolume(v) { heartVolume = v; }
+export function heartbeat(fear) {
+  if (!ctx || ctx.state !== 'running') return;
+  const a = ctx, now = a.currentTime;
+  if (!heartOut) {
+    heartOut = a.createGain();
+    heartOut.connect(a.destination);
+    nextBeat = now + 0.35;
+  }
+  heartOut.gain.value = heartVolume;
+  if (nextBeat > now + 0.12) return;
+  const t = Math.max(now, nextBeat), k = (0.3 + 0.7 * fear) * (0.92 + Math.random() * 0.16), rate = 0.94 + 0.1 * fear;
+  sample(a, t, heartOut, 'heart1', { gain: k, rate });
+  sample(a, t + 0.31 - 0.11 * fear, heartOut, 'heart2', { gain: k * 0.85, rate });     // 쿵-쿵
+  nextBeat = t + 60 / (66 + 84 * fear) * (0.98 + Math.random() * 0.04);
+}
+export function stopHeartbeat() {
+  if (heartOut) fadeOut(heartOut, 0.05);
+  heartOut = null;
 }
 
 // 앞문 자물쇠 (복도에서 여는 소리, 교실 안에서 듣는다)
