@@ -313,16 +313,15 @@ export function stopCreak() {
   creakOut = null;
 }
 
-// 천장을 짚고 있던 손이 쓸면서 구멍으로 들어간다: '스으윽' 하고, 위에서 '톡, 드득' 하고 멀어진다
+// 천장 구멍으로 손이 끌려 들어간다: 마른 살이 타일을 '스윽' 스치고, 위에서 '톡, 드득' 하고 멀어진다
 export function slipSound(pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 3.6, max: 1.3, life: 2.6 }), r = Math.random;
-  // 손바닥이 천장을 쓰는 '스으윽' (0.45초부터 1.3초까지), 그 위로 손톱이 긁히는 잔소리
-  burst(a, t + 0.42, out, { dur: 1.0, type: 'bandpass', freq: 750, q: 0.6, gain: 0.7, attack: 0.5 });
-  burst(a, t + 0.5, out, { dur: 0.9, type: 'bandpass', freq: 2400, q: 0.8, gain: 0.34, attack: 0.42 });
-  for (let i = 0; i < 20; i++) burst(a, t + 0.52 + i * 0.038 + r() * 0.03, out, { dur: 0.025, type: 'bandpass', freq: 1500 + r() * 2000, q: 2, gain: 0.1 + r() * 0.25 });
-  for (const [at, k] of [[1.5, 1], [1.72, 0.6], [1.8, 0.7], [2.15, 0.35]]) {
+  const t = a.currentTime + 0.13, out = place(a, pos, { ref: 3.6, max: 1.3, life: 2.2 }), r = Math.random;
+  burst(a, t + 0.14, out, { dur: 0.75, type: 'bandpass', freq: 900, q: 0.6, gain: 0.55, attack: 0.3 });
+  burst(a, t + 0.2, out, { dur: 0.6, type: 'bandpass', freq: 2600, q: 0.8, gain: 0.28, attack: 0.25 });
+  for (let i = 0; i < 9; i++) burst(a, t + 0.3 + i * 0.05 + r() * 0.03, out, { dur: 0.03, type: 'bandpass', freq: 1500 + r() * 1800, q: 2, gain: 0.15 + r() * 0.3 });      // 손톱이 가장자리에 걸린다
+  for (const [at, k] of [[0.92, 1], [1.12, 0.6], [1.2, 0.7], [1.55, 0.35]]) {
     burst(a, t + at, out, { dur: 0.09, type: 'lowpass', freq: 320, gain: 1.5 * k });
     burst(a, t + at, out, { dur: 0.04, type: 'bandpass', freq: 850 + r() * 300, q: 2, gain: 0.5 * k });
   }

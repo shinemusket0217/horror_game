@@ -834,13 +834,13 @@ function startGrab() {
     if (lamps.anyOn) lamps.toggleSequence();
   }
 }
-// ── 교무실 앞 천장의 손 ── 교무실에 5초 넘게 있다가 나와서 오른쪽을 보면, 천장 구멍에 천장을 짚고 있던 손이 쓸면서 쓱 들어간다 (한 번만)
+// ── 교무실 앞 천장의 손 ── 교무실에 5초 넘게 있다가 나와서 오른쪽을 보면, 천장 구멍에 늘어져 있던 손이 쓱 들어간다 (한 번만)
 const PEEK = { stay: 5, x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍 근처의 좌표 (패널에 뜨는 좌표), angle: 화면 가운데에서 이 각도(라디안) 안에 들어오면
 const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, h.z - PEEK.z) < 1);
 const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing');
 const officeBox = room.extras?.[0];
 const ceilingHand = peekHole && officeDoor && officeBox
-  ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), -Math.PI / 2, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
+  ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), officeDoor.position.x > peekHole.x ? 0 : Math.PI, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
 let stayed = 0, peeked = false, seenHand = 0;      // 교무실에 머문 시간, 이미 봤는지, 손이 눈에 들어온 시간
 const _hand = new THREE.Vector3(), _view = new THREE.Vector3();
 function updatePeek(dt) {
@@ -851,7 +851,7 @@ function updatePeek(dt) {
   else if (stayed < PEEK.stay) { stayed = 0; return; }
   if (intruder.active || hide.on) return;
   const to = _hand.copy(hand.at).sub(camera.position), far = Math.hypot(to.x, to.z), off = to.angleTo(camera.getWorldDirection(_view));
-  // 화면 밖에 있을 때 미리 내놓는다 (눈앞에서 갑자기 나타나지 않게)
+  // 화면 밖에 있을 때 미리 늘어뜨려 둔다 (눈앞에서 갑자기 나타나지 않게)
   if (!hand.hanging) { if (off > 0.98) hand.hang(); return; }
   const outside = p.z > officeDoor.position.z + 0.15;
   seenHand = outside && lightOn && far < PEEK.near && off < PEEK.angle && !player.blocked(camera.position, hand.at) ? seenHand + dt : 0;
