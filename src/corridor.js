@@ -67,7 +67,8 @@ export function buildCorridor(scene, { spots, cells, faces, keepOut, panels, ran
     dark: std({ color: 0x262626, roughness: 0.6 }),
     crumb: std({ color: 0xb7b4aa, roughness: 0.95 }),
   };
-  const bins = {}, put = (k, geo, at) => { if (at) geo.applyMatrix4(at); (bins[k] ||= []).push(geo); };
+  let bare = false;                        // 떨어지는 타일 자리(falltile.js): 속만 만들고 전선·조각은 넣지 않는다 (난수는 똑같이 써서 다른 곳은 그대로)
+  const bins = {}, put = (k, geo, at) => { if (bare && k !== 'plenum') return; if (at) geo.applyMatrix4(at); (bins[k] ||= []).push(geo); };
   const tile = (w, d) => boxUV(new THREE.BoxGeometry(w, 0.014, d), w, 0.014, d, 1);
   const turn = (a) => new THREE.Matrix4().makeRotationY(a);
 
@@ -87,6 +88,7 @@ export function buildCorridor(scene, { spots, cells, faces, keepOut, panels, ran
 
   // ── 천장: 뚫린 자리의 어두운 속, 벌어지거나 매달린 타일, 바닥에 떨어진 조각 ──
   for (const o of spots) {
+    bare = !!o.falling;
     const w = o.x1 - o.x0, cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, y0 = Y + H + 0.013, y1 = Y + H + 0.27, ym = (y0 + y1) / 2, hh = y1 - y0;
     put('plenum', part(w, 0.02, CELL, cx, y1, cz));
     for (const s of [-1, 1]) {
@@ -123,6 +125,7 @@ export function buildCorridor(scene, { spots, cells, faces, keepOut, panels, ran
       if (cells.some(([a, b]) => Math.abs(a + 0.3 - x) < 0.31 && Math.abs(b + 0.3 - cz) < 0.31)) sticker(stain, 0.62, x, Y + H - 0.004, cz, Math.PI / 2, 0);
     }
   }
+  bare = false;
   for (const [k, list] of Object.entries(bins)) {
     const m = new THREE.Mesh(merge(list), M[k]);
     m.castShadow = k === 'plenum' || k === 'ceiling';
