@@ -313,6 +313,20 @@ export function stopCreak() {
   creakOut = null;
 }
 
+// 천장 구멍으로 손이 끌려 들어간다: 마른 살이 타일을 '스윽' 스치고, 위에서 '톡, 드득' 하고 멀어진다
+export function slipSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 3.6, max: 1.3, life: 2.2 }), r = Math.random;
+  burst(a, t + 0.14, out, { dur: 0.75, type: 'bandpass', freq: 900, q: 0.6, gain: 0.55, attack: 0.3 });
+  burst(a, t + 0.2, out, { dur: 0.6, type: 'bandpass', freq: 2600, q: 0.8, gain: 0.28, attack: 0.25 });
+  for (let i = 0; i < 9; i++) burst(a, t + 0.3 + i * 0.05 + r() * 0.03, out, { dur: 0.03, type: 'bandpass', freq: 1500 + r() * 1800, q: 2, gain: 0.15 + r() * 0.3 });      // 손톱이 가장자리에 걸린다
+  for (const [at, k] of [[0.92, 1], [1.12, 0.6], [1.2, 0.7], [1.55, 0.35]]) {
+    burst(a, t + at, out, { dur: 0.09, type: 'lowpass', freq: 320, gain: 1.5 * k });
+    burst(a, t + at, out, { dur: 0.04, type: 'bandpass', freq: 850 + r() * 300, q: 2, gain: 0.5 * k });
+  }
+}
+
 // 떨어진 TV 화면이 '치지직' (dur초, k: 세기): 잘게 끊기는 잡음 + 전기가 떠는 '지지지'
 export function tvFizzSound(dur, k, pos) {
   const a = ac();

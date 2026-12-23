@@ -358,6 +358,7 @@ export function buildFloor(scene, map, floorNo) {
     });
   }
   // ── 회색 상자 방 안 채우기 ──
+  const ceilingHoles = [];     // 타일이 아예 빠진 구멍의 가운데 (ceilinghand.js가 쓴다)
   const extras = [];     // 교실이 아닌 채운 방: 가까울 때만 그린다 (main.js)
   for (const r of plain ? [] : F.rooms) {
     const make = { office: buildOffice }[r.interior];
@@ -553,6 +554,7 @@ export function buildFloor(scene, map, floorNo) {
     const rnd = rng(7311), xs = outline.map((p) => p[0]), zs = outline.map((p) => p[1]);
     const valid = (x, z, pad) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => insidePolygon(outline, x + a * (T + pad), z + b * (T + pad)) && corridorAt(x + a * pad, z + b * pad));
     const plan = planCeiling({ area: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], valid, rand: rnd, wish: (F.ceilingDamage || []).map((o) => [o.x, o.z, o.type, o.wide]) });
+    for (const o of plan.spots) if (o.type === 'miss') ceilingHoles.push({ x: (o.x0 + o.x1) / 2, y: Y + CH, z: (o.z0 + o.z1) / 2 });
     for (const o of plan.spots) shapeC.holes.push(new THREE.Path([[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]].map(([x, z]) => new THREE.Vector2(x, z))));
     const panels = prefabs.map((p) => ({ ry: p.rot + Math.PI / 2, at: (u) => new THREE.Vector3(FOOTPRINT.x1 + 0.013, 0, u).applyMatrix4(p.group.matrixWorld) }));
     // 교실 칸막이의 복도 쪽 면: 아래 벽과 양 끝 기둥벽에 복도와 같은 낡은 벽을 덧댄다
@@ -803,6 +805,7 @@ export function buildFloor(scene, map, floorNo) {
     moonSpot: prefabs.find((p) => p.lit)?.moonSpot,
     // 교실마다: 그 교실 자리(플레이어가 어느 교실에 있는지, 어느 교실을 그릴지)와 등이 있는지
     extras,
+    ceilingHoles,
     zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit })),
     dustBounds(sp) {
       const r = sp.room;

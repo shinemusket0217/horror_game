@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -12,6 +12,7 @@ import { viewModel, ITEMS } from './items.js';
 import { WakeUpIntro, Objective, Quickbar, RoomCutscene } from './story.js';
 import { TV } from './hideout.js';
 import { Intruder, DWELL, SHUT, LURE, LURE_LATE } from './intruder.js';
+import { CeilingHand } from './ceilinghand.js';
 import { GrabHand, Arm, ARM_LENGTH, WRIST } from './figure.js';
 
 // ── 렌더러 ──
@@ -833,6 +834,31 @@ function startGrab() {
     if (lamps.anyOn) lamps.toggleSequence();
   }
 }
+// ── 교무실 앞 천장의 손 ── 교무실에 5초 넘게 있다가 나와서 오른쪽을 보면, 천장 구멍에 늘어져 있던 손이 쓱 들어간다 (한 번만)
+const PEEK = { stay: 5, x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍 근처의 좌표 (패널에 뜨는 좌표), angle: 화면 가운데에서 이 각도(라디안) 안에 들어오면
+const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, h.z - PEEK.z) < 1);
+const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing');
+const officeBox = room.extras?.[0];
+const ceilingHand = peekHole && officeDoor && officeBox
+  ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), officeDoor.position.x > peekHole.x ? 0 : Math.PI, { onSlip: () => slipSound(ceilingHand.at) }) : null;
+let stayed = 0, peeked = false, seenHand = 0;      // 교무실에 머문 시간, 이미 봤는지, 손이 눈에 들어온 시간
+const _hand = new THREE.Vector3(), _view = new THREE.Vector3();
+function updatePeek(dt) {
+  const hand = ceilingHand, p = player.pos;
+  hand.update(dt);
+  if (peeked) return;
+  if (p.x > officeBox.x0 && p.x < officeBox.x1 && p.z > officeBox.z0 && p.z < officeBox.z1) { stayed += dt; if (stayed < PEEK.stay || p.z < officeDoor.position.z - 0.5) return; }
+  else if (stayed < PEEK.stay) { stayed = 0; return; }
+  if (intruder.active || hide.on) return;
+  const to = _hand.copy(hand.center).sub(camera.position), far = Math.hypot(to.x, to.z), off = to.angleTo(camera.getWorldDirection(_view));
+  // 화면 밖에 있을 때 미리 늘어뜨려 둔다 (눈앞에서 갑자기 나타나지 않게)
+  if (!hand.hanging) { if (off > 0.98) hand.hang(); return; }
+  const outside = p.z > officeDoor.position.z + 0.15;
+  seenHand = outside && lightOn && far < PEEK.near && off < PEEK.angle && !player.blocked(camera.position, hand.center) ? seenHand + dt : 0;
+  if (seenHand > 0.12) { peeked = true; hand.slip(); }
+}
+function resetPeek() { stayed = seenHand = 0; peeked = false; ceilingHand?.off(); }
+
 const _wrist = new THREE.Vector3(), _pole = new THREE.Vector3();
 function updateGrab(dt) {
   const g = grab, clamp01 = (t) => Math.min(1, Math.max(0, t));
@@ -943,6 +969,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
+  resetPeek();
   leaving = tvWaiting = false; tvSeen = 0; seenFor = 0; cameOut = false;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
@@ -978,6 +1005,14 @@ const SCENES = {
     if (lamps.anyOn) lamps.toggleSequence();
     placeAt(-2.2, -2.4, 4.5, 1.3, -3.4); intruder.skipTo(57.1);         // 비춰도 되돌아오지 않는 때 (LURE 뒤)
     sceneLight();
+  },
+  ceiling() {                                             // 교무실에서 막 나온 참: 오른쪽을 보면 된다
+    SCENES.gone();
+    if (!ceilingHand) return;
+    const { x, z } = officeDoor.position;
+    player.pos.set(x, 0, z + 0.75);
+    player.yaw = Math.PI; player.pitch = 0;
+    stayed = PEEK.stay;
   },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
@@ -1252,6 +1287,7 @@ function frame(timestamp) {
     intruder.update(player.locked ? dt : 0, camera, settings.exposure);
   }
   if (hide.it) updateHeart(dt);
+  if (ceilingHand && player.locked && !dead && !grab) updatePeek(dt);
   camera.updateMatrixWorld();
   updateSpots();
   document.body.classList.toggle('cinema', intro.active || roomCut.active);     // 컷신 동안 목표·퀵바·안내를 숨긴다
@@ -1312,4 +1348,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, get stayed() { return stayed; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
