@@ -1440,7 +1440,7 @@ export function endWallTexture() {
 }
 
 // 앞면 그림·안내문과, 색칠할 물건에 쓰는 색 칸
-const END_COLORS = { white: '#c4c0b2', black: '#1d1d1e', red: '#8c211c', blue: '#2a6f9e', green: '#7d9a2c', orange: '#c47f1c', navy: '#1c3144', cobalt: '#23479a', beige: '#bdb08e', grey: '#8d8d88', mop: '#1f2a4c' };
+const END_COLORS = { white: '#a6a090', black: '#1d1d1e', red: '#561c16', blue: '#294656', green: '#4a5227', orange: '#6f4c1f', navy: '#1a2934', cobalt: '#222f52', beige: '#978b6c', grey: '#8d8d88', mop: '#1f2a4c' };
 export const END_SHEET = { w: 1536, h: 1024, cells: {
   hydrant: [0, 0, 480, 800], extinguisher: [484, 0, 180, 426], extsign: [484, 430, 150, 200], label: [484, 634, 180, 100], speaker: [484, 738, 110, 110],
   plan: [668, 0, 460, 336], crate: [668, 340, 300, 160], tag: [972, 340, 120, 50], cabinet: [1132, 0, 400, 536],
@@ -1453,11 +1453,11 @@ export function endSheetTexture() {
   const text = (s, x, y, size, col, max, bold = true) => { ctx.fillStyle = col; ctx.font = `${bold ? 'bold ' : ''}${size}px ${KO_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y, max); };
   const grime = (w, h, k = 1) => {
     stains(ctx, w, h, rand, 9, '84,68,40', Math.max(w, h) * 0.45, 0.2 * k);
-    const g = ctx.createLinearGradient(0, h * 0.55, 0, h); g.addColorStop(0, 'rgba(46,36,22,0)'); g.addColorStop(1, `rgba(46,36,22,${0.5 * k})`); ctx.fillStyle = g; ctx.fillRect(0, h * 0.55, w, h * 0.45);
+    const g = ctx.createLinearGradient(0, h * 0.55, 0, h); g.addColorStop(0, 'rgba(46,36,22,0)'); g.addColorStop(1, `rgba(46,36,22,${Math.min(0.72, 0.5 * k)})`); ctx.fillStyle = g; ctx.fillRect(0, h * 0.55, w, h * 0.45);
     for (let i = 0; i < w * h / 5000; i++) { ctx.strokeStyle = rand() < 0.6 ? 'rgba(30,26,20,0.28)' : 'rgba(225,220,205,0.22)'; ctx.lineWidth = 0.6 + rand(); const x = rand() * w, y = rand() * h; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 50, y + (rand() - 0.5) * 26); ctx.stroke(); }
     speckle(ctx, w, h, rand, w * h / 90, '0,0,0', 0.16, 1.4);
   };
-  for (const [k, col] of Object.entries(END_COLORS)) at(k, (w, h) => { ctx.fillStyle = col; ctx.fillRect(0, 0, w, h); grime(w, h, k === 'black' ? 0.3 : 0.8); });
+  for (const [k, col] of Object.entries(END_COLORS)) at(k, (w, h) => { ctx.fillStyle = col; ctx.fillRect(0, 0, w, h); grime(w, h, k === 'black' ? 0.3 : 1.2); });
   const steel = (w, h) => {
     ctx.fillStyle = '#85837d'; ctx.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y++) { ctx.fillStyle = rand() < 0.5 ? `rgba(255,255,255,${rand() * 0.07})` : `rgba(0,0,0,${rand() * 0.09})`; ctx.fillRect(0, y, w, 1); }
@@ -1507,13 +1507,13 @@ export function endSheetTexture() {
     ctx.fillStyle = END_COLORS.beige; ctx.fillRect(0, 0, w, h);
     for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(${rand() < 0.6 ? '120,98,60' : '220,208,176'},${rand() * 0.13})`; ctx.fillRect(rand() * w, rand() * h, 1 + rand() * 2, 60 + rand() * 260); }
     ctx.fillStyle = 'rgba(28,22,14,0.85)'; ctx.fillRect(w * 0.44 - 1.5, 0, 3, h - 30); ctx.fillRect(0, h - 32, w, 3);
-    grime(w, h, 1);
+    grime(w, h, 1.5);
     for (let i = 0; i < 9; i++) { const x = rand() < 0.5 ? rand() * w : w * 0.44 + (rand() - 0.5) * 16, y = h - 34 - rand() * rand() * 160, r = 3 + rand() * 9; raggedPath(ctx, x, y, r * 0.7, r, rand, 0.3); ctx.fillStyle = '#6e5436'; ctx.fill(); }     // 벗겨진 시트지
   });
   at('crate', (w, h) => {
     ctx.fillStyle = END_COLORS.orange; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = 'rgba(34,20,4,0.88)'; for (let y = 34; y < h - 18; y += 13) for (let x = 14 + (y % 2) * 6; x < w - 14; x += 13) if (Math.abs(x - w / 2) > 38 || y > 112) ctx.fillRect(x, y, 7.5, 7.5);
-    ctx.fillStyle = 'rgba(90,52,6,0.5)'; ctx.fillRect(0, 24, w, 4); for (const x of [58, w - 62]) ctx.fillRect(x, 24, 4, h); grime(w, h, 0.8);
+    ctx.fillStyle = 'rgba(90,52,6,0.5)'; ctx.fillRect(0, 24, w, 4); for (const x of [58, w - 62]) ctx.fillRect(x, 24, 4, h); grime(w, h, 1.5);
   });
   const icon = { green: 'Paper', white: 'Vinyl', blue: 'Can', red: 'Plastic' };
   for (const [k, name] of Object.entries(icon)) at(`bin_${k}`, (w, h) => {
@@ -1523,7 +1523,7 @@ export function endSheetTexture() {
     else if (k === 'white') { ctx.moveTo(91, 88); ctx.lineTo(94, 100); ctx.lineTo(88, 116); ctx.lineTo(116, 116); ctx.lineTo(110, 100); ctx.lineTo(113, 88); ctx.moveTo(98, 88); ctx.arc(102, 90, 6, Math.PI, 0, true); }
     else { ctx.rect(88, 97, 11, 18); ctx.moveTo(108, 86); ctx.lineTo(114, 86); ctx.lineTo(114, 94); ctx.lineTo(118, 101); ctx.lineTo(118, 116); ctx.lineTo(105, 116); ctx.lineTo(105, 101); ctx.lineTo(108, 94); ctx.closePath(); }
     ctx.stroke(); text(name, 102, 137, 14, ink); ctx.fillStyle = ink; ctx.fillRect(84, 147, 36, 2.5);
-    grime(w, h, 0.9);
+    grime(w, h, 1.6);
   });
   return tex(c, { repeat: false });
 }

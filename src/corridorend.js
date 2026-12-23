@@ -6,7 +6,7 @@ import { railWindow, railWindowMaterials } from './railwindow.js';
 
 // 4층 복도 끝 (1-11 앞): 계단 방화문 옆 벽부터 막다른 벽의 창까지. 실제 복도 사진을 보고 만들었다. (맵의 "corridorEnd")
 //   계단 쪽 벽(N): [파란 칠 + 계단 그림][흰 띠][회갈색/파란 칸, 비상등][흰 띠][회색 벽: 소화전함, 피난안내도, 소화기함]
-//   막다른 벽(E): [기둥][청소함][분리수거함 네 개, 노란 상자][작은 휴지통, 대걸레][남색 통, 우산], 그 뒤로 큰 창과 봉 두 줄
+//   막다른 벽(E): [기둥][엎어진 청소함][분리수거함과 노란 상자, 반은 넘어졌다][작은 휴지통, 대걸레][남색 통, 우산], 그 뒤로 판자를 박은 큰 창
 // 두 벽 모두 u = 벽을 마주 볼 때 왼쪽에서 오른쪽, d = 벽에서 복도 쪽으로 나온 만큼.
 //   N: u = 월드 x, E: u = 월드 z - 계단 쪽 벽면
 const PILLAR = { w: 0.4, d: 0.5 };
@@ -126,22 +126,30 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     scene.add(m, s);
     block(0, PILLAR.w, PILLAR.d);
   }
-  railWindow(put, { L: win.z - Z - win.width / 2, R: win.z - Z + win.width / 2, y0: win.y0, y1: win.y1, depth: win.depth, cracks: [[1, false, 0.9, 0], [0, true, 0.42, 1.9]] });
-  {                                                                                // 청소함: 오른쪽 절반은 위가 뚫려 빗자루가 꽂혀 있다
-    const u0 = 0.43, w = 0.82, h = 1.1, D = 0.44, u1 = u0 + w, mid = u0 + w * 0.44;
-    put('sheet', paint(slab(u0, u1, 0, h, 0.01, D), 'beige'));
-    put('print', print('cabinet', w, h, (u0 + u1) / 2, h / 2, D + 0.004));
-    put('sheet', paint(slab(u0 - 0.01, mid, h, h + 0.025, 0, D + 0.02), 'beige'));
-    for (const a of [[mid, u1 + 0.01, h, h + 0.025, 0, 0.09], [mid, u1 + 0.01, h, h + 0.025, D - 0.1, D + 0.02], [u1 - 0.05, u1 + 0.01, h, h + 0.025, 0.09, D - 0.1]]) put('sheet', paint(slab(...a), 'beige'));
-    put('sheet', paint(slab(mid, u1 - 0.05, h - 0.004, h + 0.002, 0.09, D - 0.1), 'black'));
-    for (const [u, d, l, tu, c] of [[0.08, 0.2, 0.17, 0.05, 'blue'], [0.16, 0.24, 0.25, -0.03, 'blue'], [0.26, 0.18, 0.32, 0.09, 'white'], [0.33, 0.26, 0.1, -0.06, 'blue']]) put('sheet', paint(rod([mid + u, h - 0.02, d], [mid + u + tu, h + l, d + 0.03], 0.011), c));
-    for (const s of [-0.055, 0.055]) { put('steel', slab(mid + s - 0.014, mid + s + 0.014, 0.83, 0.96, D, D + 0.008)); put('sheet', paint(slab(mid + s - 0.007, mid + s + 0.007, 0.845, 0.945, D + 0.004, D + 0.011), 'black')); }
-    block(u0, u1, D + 0.03, true);
+  railWindow(put, { L: win.z - Z - win.width / 2, R: win.z - Z + win.width / 2, y0: win.y0, y1: win.y1, depth: win.depth, cracks: [[1, false, 0.9, 0], [0, true, 0.42, 1.9]], boards: 5 });
+  {                                                                                // 청소함: 앞으로 엎어졌다. 열린 왼쪽 문이 바닥에 걸려 왼쪽이 들려 있다
+    // 문이 열린 각도 OPEN과 기운 각도 ROLL은 문 끝이 바닥에 닿게 맞췄다: w sin(ROLL) = 문 폭 × sin(OPEN + ROLL)
+    const w = 0.82, h = 1.1, D = 0.44, split = w * 0.44, OPEN = 2.007, ROLL = 0.3246;
+    // 서 있을 때의 좌표 (x: 오른쪽 모서리 = 0, y: 위, z: 앞면 = 0) → 앞면이 바닥에 닿게 눕히고 오른쪽 모서리를 축으로 기울인다
+    const m = matrix(1.27, 0.004, 0.55, 0, 0.1, 0).multiply(matrix(0, 0, 0, 0, 0, -ROLL)).multiply(matrix(0, 0, 0, Math.PI / 2, 0, 0));
+    const add = (geo, color) => put('sheet', paint(geo, color), m), mid = -w + split;
+    add(slab(-w, 0, 0, h, -D, -0.018), 'beige');
+    add(slab(mid, 0, 0.03, h, -0.018, 0), 'beige'); add(slab(-w, mid, 0, 0.03, -0.018, 0), 'beige');
+    add(slab(-w + 0.02, mid - 0.004, 0.05, h - 0.03, -0.0175, -0.013), 'black');                       // 문이 열린 쪽의 어두운 속
+    add(slab(-w - 0.01, mid, h, h + 0.025, -D, 0.02), 'beige');                                        // 윗판: 오른쪽 절반은 뚫려 있다
+    for (const a of [[mid, 0.01, -D, -D + 0.09], [mid, 0.01, -0.1, 0.02], [-0.05, 0.01, -D + 0.09, -0.1]]) add(slab(a[0], a[1], h, h + 0.025, a[2], a[3]), 'beige');
+    add(slab(mid, -0.05, h - 0.004, h + 0.003, -D + 0.09, -0.1), 'black');
+    for (const [x, z, l, t, c] of [[0.1, -0.2, 0.3, 0.12, 'cobalt'], [0.3, -0.24, 0.17, -0.1, 'white']]) add(rod([mid + x, h - 0.02, z], [mid + x + t, h + l, z + 0.07], 0.011), c);
+    const door = m.clone().multiply(matrix(-w, 0, 0, 0, -OPEN, 0));                                      // 경첩 = 왼쪽 앞 모서리
+    put('sheet', paint(slab(0, split - 0.004, 0.034, h, -0.018, 0), 'beige'), door);
+    put('steel', slab(split - 0.07, split - 0.042, 0.83, 0.96, 0, 0.008), door);
+    for (const [a, b, y, r] of [[[0.72, 0.012, 1.86], [1.02, 0.012, 1.98], 0, 0.011], [[1.38, 0.012, 1.5], [1.5, 0.012, 1.86], 0, 0.011]]) put('sheet', paint(rod(a, b, r), 'cobalt'));      // 쏟아진 빗자루 자루
+    colliders.push({ x: x1 - 1.1, z: Z + 0.78, hx: 0.62, hz: 0.54, rot: 0, low: true });
   }
   // 분리수거함: 앞면 위가 둥글게 파이고 아래는 아치로 뚫렸다
   const W = 0.41, H = 0.42, DP = 0.33;
-  const bin = (u, y, color, ry) => {
-    const s = new THREE.Shape(), a = W / 2, m = matrix(u, y, 0.06 + DP / 2, 0, ry, 0);
+  const bin = (color, m) => {                                                       // m: 바닥 가운데의 자리
+    const s = new THREE.Shape(), a = W / 2;
     s.moveTo(-a, 0); s.lineTo(-0.13, 0); s.quadraticCurveTo(0, 0.12, 0.13, 0); s.lineTo(a, 0); s.lineTo(a, H); s.lineTo(0.12, H); s.absarc(0, H, 0.12, 0, Math.PI, true); s.lineTo(-a, H); s.closePath();
     const face = new THREE.ExtrudeGeometry(s, { depth: 0.018, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, DP / 2 - 0.018);
     put('sheet', cellUV(taper(face, H, 0.88), `bin_${color}`, (i, p) => [p.getX(i) / W + 0.5, p.getY(i) / H]), m);
@@ -152,9 +160,13 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     for (const g of [part(0.012, 0.14, DP - 0.04, -a + 0.02, H - 0.07, -0.008), part(0.012, 0.14, DP - 0.04, a - 0.02, H - 0.07, -0.008), part(W - 0.05, 0.14, 0.012, 0, H - 0.07, -DP / 2 + 0.021)]) put('sheet', paint(taper(g, H, 0.88), 'black'), m);
     for (const g of [part(0.03, 0.03, DP + 0.02, -a, H, 0), part(0.03, 0.03, DP + 0.02, a, H, 0), part(W + 0.03, 0.03, 0.03, 0, H, -DP / 2), part(0.1, 0.03, 0.03, -a + 0.045, H, DP / 2), part(0.1, 0.03, 0.03, a - 0.045, H, DP / 2)]) put('sheet', paint(g, 'black'), m);
   };
-  bin(1.51, 0, 'blue', 0.03); bin(1.98, 0, 'red', -0.05); bin(1.5, 0.435, 'green', -0.04); bin(1.99, 0.435, 'white', 0.1);
+  bin('blue', matrix(1.54, 0, 0.23, 0, 0.16, 0)); bin('red', matrix(2.02, 0, 0.24, 0, -0.1, 0));
+  bin('green', matrix(1.95, W / 2 + 0.014, 0.76, 0, 0.42, Math.PI / 2 - 0.03));                          // 옆으로 넘어졌다
+  bin('white', matrix(2.42, DP / 2 + 0.012, 0.62, 0, -0.35, 0).multiply(matrix(0, 0, 0, Math.PI / 2 + 0.03, 0, 0)));     // 앞으로 엎어졌다
+  for (const [u, d, r, q] of [[1.62, 1.12, 0.4, 0.03], [1.86, 1.3, 1.9, 0], [2.3, 1.42, 2.7, 0.05], [2.62, 1.2, 0.9, 0], [2.95, 1.1, 2.2, 0.04]]) put('sheet', paint(part(0.2, 0.002, 0.145, 0, 0, 0), 'white'), matrix(u, 0.004 + q * 0.09, d, q, r, 0));      // 쏟아진 종이
+  for (const [u, d, r] of [[2.12, 1.24, 0.5], [2.78, 1.34, 1.8]]) put('steel', tube(0.031, 0.115, 0, 0, 0, 0, 0, Math.PI / 2), matrix(u, 0.031, d, 0, r, 0));      // 굴러 나온 캔
   {                                                                                // 노란 플라스틱 상자
-    const w = 0.5, h = 0.25, d = 0.34, m = matrix(1.71, 0.875, 0.23, 0, 0.09, 0);
+    const w = 0.5, h = 0.25, d = 0.34, m = matrix(2.95, d / 2 + 0.016, 0.62, 0, 0.5, 0).multiply(matrix(0, 0, 0, Math.PI / 2, 0, 0));      // 엎어져서 속이 복도 쪽을 본다
     for (const [ry, x, z, l] of [[0, 0, d / 2, w], [Math.PI, 0, -d / 2, w], [Math.PI / 2, w / 2, 0, d], [-Math.PI / 2, -w / 2, 0, d]]) for (const f of [0, Math.PI]) {
       put('sheet', cellUV(new THREE.PlaneGeometry(l, h), 'crate', (i, p, uv) => [uv.getX(i), uv.getY(i)]).rotateY(ry + f).translate(x, h / 2, z), m);      // 안팎 두 면
     }
@@ -178,13 +190,13 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     put('sheet', paint(part(0.07, 0.12, 0.04, 0, -0.05, 0.03), 'cobalt'), m);
     for (let i = 0; i < 11; i++) {
       const x = -0.135 + i * 0.027, l = 0.3 + 0.05 * Math.sin(i * 2.7), q = 0.05 * Math.sin(i * 4.1);
-      put('sheet', paint(part(0.036, l, 0.02, 0, -l / 2, 0), 'mop'), m.clone().multiply(matrix(x, 0.02, -0.005 + 0.008 * Math.sin(i * 3.3), flat ? 0 : -0.04, 0, flat ? (x * 0.45 + q * 0.6) : q * 0.35)));
+      put('sheet', paint(part(0.045, l, 0.02, 0, -l / 2, 0), 'mop'), m.clone().multiply(matrix(x, 0.02, -0.005 + 0.008 * Math.sin(i * 3.3), flat ? 0 : -0.04, 0, flat ? (x * 0.45 + q * 0.6) : q * 0.35)));
     }
     put('alu', tube(0.0115, 1.28, 0, -0.68, 0.045), m);
     put('sheet', paint(tube(0.015, 0.13, 0, -1.36, 0.045), 'cobalt'), m);
   };
   for (const [u, lean] of [[2.6, 0.03], [2.98, -0.02]]) mop(matrix(u, 1.655, 0.155, -0.17, 0, lean));
-  mop(matrix(3.02, 0.035, 0.86, -Math.PI / 2 + 0.02, 0, 0).premultiply(new THREE.Matrix4()).multiply(matrix(0, 0, 0, 0, 0, -1.75)), true);       // 하나는 바닥에 쓰러졌다
+  mop(matrix(3.3, 0.035, 1.02, -Math.PI / 2 + 0.02, 0, 0).premultiply(new THREE.Matrix4()).multiply(matrix(0, 0, 0, 0, 0, -1.75)), true);       // 하나는 바닥에 쓰러졌다
   {                                                                                // 접은 비닐우산: 봉에 손잡이로 걸려 있다
     const u = 3.56, g = new THREE.CylinderGeometry(0.036, 0.012, 0.62, 9, 6), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const k = 1 + 0.35 * Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 3 + p.getY(i) * 6); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
@@ -194,6 +206,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     put('sheet', paint(new THREE.TorusGeometry(0.03, 0.009, 6, 14, Math.PI).rotateY(Math.PI / 2).translate(u, 1.6, 0.14), 'white'));
   }
   block(1.27, 3.7, 0.44, true);
+  colliders.push({ x: x1 - 0.7, z: Z + 2.3, hx: 0.3, hz: 0.95, rot: 0, low: true });       // 넘어진 분리수거함과 상자
   // ── 천장: CCTV, 동작감지기, 스프링클러 ──
   put('sheet', paint(tube(0.075, 0.04, 1.62, CH - 0.02, 1.0), 'white'));
   put('sheet', paint(new THREE.SphereGeometry(0.052, 18, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(1.62, CH - 0.038, 1.0), 'black'));
