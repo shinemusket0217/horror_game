@@ -141,13 +141,13 @@ export function lampSound(on, pos) {
 }
 
 // 전선 스파크: 아주 짧고 높은 '파직' 소리 여러 번
-export function sparkSound(pos) {
+export function sparkSound(pos, vol = 1) {
   const a = ac();
   if (!a) return;
   const out = place(a, pos, { ref: 1.8, life: 0.6 });
   const n = 2 + Math.floor(Math.random() * 4);
   for (let i = 0; i < n; i++) {
-    setTimeout(() => noiseBurst(0.015 + Math.random() * 0.03, 4000 + Math.random() * 3000, 0.8, 0.18, out), i * (20 + Math.random() * 60));
+    setTimeout(() => noiseBurst(0.015 + Math.random() * 0.03, 4000 + Math.random() * 3000, 0.8, 0.18 * vol, out), i * (20 + Math.random() * 60));
   }
 }
 

@@ -15,6 +15,7 @@ const _p = new THREE.Vector3();
 const SHOWER_MAX = 96;
 const showerVS = /* glsl */`
   attribute float life;
+  uniform float uSize;
   uniform float uPxScale;   // 거리 1m에서 1m의 픽셀 수 (화면 크기와 상관없이 같은 크기로)
   varying float vLife;
   varying float vCover;
@@ -23,7 +24,7 @@ const showerVS = /* glsl */`
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     // 불똥 실제 크기 1.2~3.2cm (식을수록 작아짐). 1픽셀보다 작으면 1픽셀로 그리되 흐리게
-    float size = (0.012 + 0.02 * life) * uPxScale / max(-mv.z, 0.3);
+    float size = (0.012 + 0.02 * life) * uSize * uPxScale / max(-mv.z, 0.3);
     vCover = min(size * size, 1.0);
     gl_PointSize = life > 0.0 ? max(size, 1.0) : 0.0;
   }
@@ -41,8 +42,8 @@ const showerFS = /* glsl */`
     gl_FragColor = vec4(c * a * uGain, 1.0);
   }
 `;
-class SparkShower {
-  constructor(scene) {
+export class SparkShower {
+  constructor(scene, size = 1) {
     this.pos = new Float32Array(SHOWER_MAX * 3);
     this.vel = new Float32Array(SHOWER_MAX * 3);
     this.life = new Float32Array(SHOWER_MAX);
@@ -53,7 +54,7 @@ class SparkShower {
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('life', new THREE.BufferAttribute(this.life, 1).setUsage(THREE.DynamicDrawUsage));
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uPxScale: { value: 500 }, uGain: { value: 1 } },
+      uniforms: { uPxScale: { value: 500 }, uGain: { value: 1 }, uSize: { value: size } },
       vertexShader: showerVS, fragmentShader: showerFS,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
@@ -63,16 +64,17 @@ class SparkShower {
     scene.add(this.points);
   }
 
-  emit(at, n) {
+  // force: 튀는 세기, drop: 바닥까지의 높이 (기본값 = 천장 등기구 끝에서)
+  emit(at, n, { force = 1, drop = 1.97 } = {}) {
     for (let k = 0; k < n; k++) {
       const i = this.next;
       this.next = (this.next + 1) % SHOWER_MAX;
-      const a = Math.random() * Math.PI * 2, s = 0.3 + Math.random() * 1.3;
+      const a = Math.random() * Math.PI * 2, s = (0.3 + Math.random() * 1.3) * force;
       this.pos.set([at.x, at.y, at.z], i * 3);
-      this.vel.set([Math.cos(a) * s, -0.3 + Math.random() * 1.2, Math.sin(a) * s], i * 3);
+      this.vel.set([Math.cos(a) * s, (-0.3 + Math.random() * 1.2) * force, Math.sin(a) * s], i * 3);
       this.life[i] = 1;
       this.decay[i] = 0.7 + Math.random() * 1.1;       // 0.5 ~ 1.4초
-      this.floor[i] = at.y - 1.97;                      // 등기구 끝에서 바닥까지
+      this.floor[i] = at.y - drop;
     }
     this.alive = SHOWER_MAX;
   }

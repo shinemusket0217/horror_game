@@ -527,7 +527,7 @@ export function officeSheetTexture() {
 }
 
 // 교무실 앞: 출입문 안내문, 종이 상자 앞면, 수납장 번호표, 유리에 붙은 종이
-export const FRONT_SHEET = { size: 512, cells: { sign: [0, 0, 300, 232], box: [0, 240, 330, 238], paper: [340, 0, 150, 262], no0: [340, 280, 72, 36], no1: [420, 280, 72, 36] } };
+export const FRONT_SHEET = { size: 512, cells: { sign: [0, 0, 300, 232], box: [0, 240, 330, 238], paper: [340, 0, 150, 262], no0: [340, 280, 72, 36], no1: [420, 280, 72, 36], sheet: [340, 324, 130, 184] } };
 export function officeFrontTexture() {
   const { size, cells } = FRONT_SHEET, rand = rng(337), [c, ctx] = canvas(size);
   const at = (name, bg, draw) => {
@@ -557,7 +557,60 @@ export function officeFrontTexture() {
     ctx.fillStyle = 'rgba(230,240,240,0.75)'; ctx.fillRect(14, 18, w - 28, 30);
     for (let i = 0; i < 11; i++) { ctx.fillStyle = 'rgba(30,50,60,0.45)'; ctx.fillRect(16, 66 + i * 16, (w - 32) * (0.55 + rand() * 0.45), 5); }
   });
+  at('sheet', '#d2cdbd', (w, h) => {                    // 바닥에 떨어진 복사용지: 밟힌 자국
+    for (let i = 0; i < 13; i++) { ctx.fillStyle = 'rgba(60,58,54,0.3)'; ctx.fillRect(14, 20 + i * 9, (w - 28) * (0.4 + rand() * 0.6), 2.5); }
+    ctx.save(); ctx.translate(w * 0.55, h * 0.6); ctx.rotate(0.35);
+    for (let i = 0; i < 11; i++) { ctx.fillStyle = `rgba(62,54,42,${0.2 + rand() * 0.25})`; ctx.fillRect(-19 + Math.abs(i - 4), -58 + i * 11, 38 - Math.abs(i - 4) * 2, 6); }
+    ctx.restore();
+  });
   ['9', '10'].forEach((t, i) => at(`no${i}`, '#dcdad2', (w, h) => { ctx.fillStyle = '#333'; ctx.font = `bold 28px ${KO_FONT}`; ctx.fillText(t, w / 2, h / 2 + 2); }));
+  return tex(c, { repeat: false });
+}
+
+// 복도 수납장: 문짝 넷, 옆면, 상판 둘. 모서리 코팅이 까져 속 합판이 드러나고, 아래는 물을 먹어 부풀고, 손때와 긁힌 자국이 있다
+export const CABINET_SHEET = { w: 1024, h: 640, cells: { d0: [2, 2, 200, 408], d1: [206, 2, 200, 408], d2: [410, 2, 200, 408], d3: [614, 2, 200, 408], side: [820, 2, 180, 408], top0: [2, 416, 480, 206], top1: [490, 416, 480, 206] } };
+export function cabinetTexture() {
+  const { w: W, h: H, cells } = CABINET_SHEET, rand = rng(611), [c, ctx] = canvas(W, H);
+  const blob = (x, y, r, sq = 1) => {
+    ctx.beginPath();
+    for (let k = 0; k < 11; k++) { const a = k / 11 * Math.PI * 2, q = r * (0.55 + rand() * 0.75); ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * sq); }
+    ctx.closePath(); ctx.fill();
+  };
+  const chip = (x, y, r, sq) => { ctx.fillStyle = '#e2d8c0'; blob(x, y, r * 1.18, sq); ctx.fillStyle = ['#7d5f3f', '#8c6c49', '#6b5036'][Math.floor(rand() * 3)]; blob(x, y, r, sq); };
+  for (const [name, [x, y, w, h]] of Object.entries(cells)) {
+    const top = name.startsWith('top');
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y);
+    ctx.fillStyle = '#bfb196'; ctx.fillRect(0, 0, w, h);
+    stains(ctx, w, h, rand, 9, '112,88,48', 90, 0.24);
+    stains(ctx, w, h, rand, 5, '60,52,38', 60, 0.2);
+    if (!top) {
+      const g = ctx.createLinearGradient(0, h * 0.66, 0, h);                 // 아래쪽 물때
+      g.addColorStop(0, 'rgba(70,52,28,0)'); g.addColorStop(1, 'rgba(62,45,24,0.62)');
+      ctx.fillStyle = g; ctx.fillRect(0, h * 0.66, w, h * 0.34);
+      for (let i = 0; i < 9; i++) {                                          // 흘러내린 자국
+        const dx = rand() * w, l = h * (0.15 + rand() * 0.5), dy = rand() < 0.6 ? 0 : h * 0.3, d = ctx.createLinearGradient(0, dy, 0, dy + l);
+        d.addColorStop(0, `rgba(84,58,28,${0.2 + rand() * 0.25})`); d.addColorStop(1, 'rgba(84,58,28,0)');
+        ctx.fillStyle = d; ctx.fillRect(dx, dy, 2 + rand() * 6, l);
+      }
+      for (let i = 0; i < 9; i++) chip(rand() * w, h - rand() * 7, 6 + rand() * 13, 0.7);
+      for (let i = 0; i < 6; i++) chip(rand() < 0.5 ? 0 : w, h * (0.1 + rand() * 0.85), 3 + rand() * 8, 1.7);
+      if (name !== 'side') { const hx = name === 'd0' || name === 'd2' ? w - 21 : 21; ctx.fillStyle = 'rgba(58,44,28,0.09)'; for (let i = 0; i < 12; i++) blob(hx + (rand() - 0.5) * 26, h * 0.17 + (rand() - 0.5) * 80, 14 + rand() * 26, 1.3); }   // 손잡이 둘레 손때
+    } else {
+      for (let i = 0; i < 4; i++) { ctx.strokeStyle = `rgba(86,62,34,${0.2 + rand() * 0.25})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(rand() * w, rand() * h, 13 + rand() * 7, 0, 6.3); ctx.stroke(); }
+      for (let i = 0; i < 12; i++) chip(rand() * w, rand() < 0.75 ? h : 0, 4 + rand() * 10, 0.7);
+    }
+    for (let i = 0; i < 34; i++) {                                           // 긁힌 자국
+      ctx.strokeStyle = rand() < 0.5 ? `rgba(236,228,206,${0.15 + rand() * 0.4})` : `rgba(74,56,34,${0.15 + rand() * 0.4})`;
+      ctx.lineWidth = 0.6 + rand() * 1.2;
+      const sx = rand() * w, sy = rand() * h, a = rand() * 6.3, l = 8 + rand() * rand() * 130;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + Math.cos(a) * l * 0.5 + 4, sy + Math.sin(a) * l * 0.5, sx + Math.cos(a) * l, sy + Math.sin(a) * l); ctx.stroke();
+    }
+    speckle(ctx, w, h, rand, 420, '58,44,26', 0.35, 1.8);
+    if (name === 'd1' || name === 'd2') {                                    // 떼다 만 스티커
+      ctx.fillStyle = 'rgba(214,208,190,0.85)'; blob(w * 0.5, h * 0.4, 30, 0.6); ctx.fillStyle = 'rgba(140,122,88,0.5)'; blob(w * 0.56, h * 0.41, 17, 0.6);
+    }
+    ctx.restore();
+  }
   return tex(c, { repeat: false });
 }
 

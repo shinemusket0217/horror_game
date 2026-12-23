@@ -175,6 +175,7 @@ function updateFlashRig(dt) {
 }
 
 // ── 교실 천장 등 ──
+const sparkEnv = { gain: 1, px: 500, sound: sparkSound };   // 교무실 도어락 스파크 (officefront.js)
 const lamps = new CeilingLamps(scene, room.lampUnits, { onSwitch: (s, pos) => lampSound(s === 'on', pos || nearestLamp()), onSpark: sparkSound });
 const nearestLamp = () => lamps.lamps.map((l) => l.light.position).sort((a, b) => a.distanceTo(camera.position) - b.distanceTo(camera.position))[0];
 
@@ -1258,7 +1259,8 @@ function frame(timestamp) {
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
   lamps.pxScale = pxScale;
   lamps.update(dt);
-  room.update(roomCut.active && !player.locked ? 0 : dt);
+  sparkEnv.gain = lamps.sparkGain; sparkEnv.px = pxScale;
+  room.update(roomCut.active && !player.locked ? 0 : dt, sparkEnv);
   // 등이 켜지면 벽·천장에서 튕긴 빛만큼 주변광을 올린다 (간접광 흉내)
   // (등이 있는 교실 1-11 안에서만)
   const bounceK = inZone && zones[activeZone]?.lit ? 0.7 : 0.1;

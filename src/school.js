@@ -398,6 +398,7 @@ export function buildFloor(scene, map, floorNo) {
         it.inside = (x, z) => { const v = new THREE.Vector3(x, Y, z).applyMatrix4(toLocal); return inside(v.x, v.z); };
         interactables.push(it);
       }
+      for (const s of p.shards || []) { const v = new THREE.Vector3(s.x, 0, s.z).applyMatrix4(g.matrixWorld); shards.push({ x: v.x, z: v.z, r: s.r }); }
       if (p.update) updaters.push(p.update);
     }
     extras.push({ cluster: g.userData.cluster, x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d });
@@ -759,6 +760,6 @@ export function buildFloor(scene, map, floorNo) {
       const r = sp.room;
       return { x0: r.x + 0.2, x1: r.x + r.w - 0.2, z0: r.z + 0.2, z1: r.z + r.d - 0.2 };
     },
-    update(dt) { for (const u of updaters) u(dt); },
+    update(dt, env) { for (const u of updaters) u(dt, env); },   // env: 스파크용 { gain, px, sound }
   };
 }
