@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { tornClip, tornInk } from './torn.js';
+import { peelOff } from './peel.js';
 
 // 외부 이미지 없이 캔버스로 만드는 질감들.
 // 손전등이 닿았을 때 결과 얼룩이 보여야 어둠이 '빈 화면'이 아니라 '보이지 않는 공간'으로 느껴진다.
@@ -669,7 +669,7 @@ export function officeFrontTexture() {
   at('sign', '#b9c93a', (w, h) => {
     ctx.fillStyle = '#23260f'; ctx.font = `bold 47px ${KO_FONT}`;
     ['관계자외', '출입금지'].forEach((t, r) => [...t].forEach((ch, i) => ctx.fillText(ch, w / 2 + (i - 1.5) * 59, h * (0.34 + r * 0.34))));
-    tornInk(ctx, w, h, 'office', rand);
+    peelOff(ctx, w, h, 'office');
   });
   at('box', '#cfcbd4', (w, h) => {                      // 복사용지 상자
     ctx.strokeStyle = 'rgba(40,36,50,0.35)'; ctx.lineWidth = 2;
@@ -681,7 +681,7 @@ export function officeFrontTexture() {
   at('paper', '#7fa3ad', (w, h) => {
     ctx.fillStyle = 'rgba(230,240,240,0.75)'; ctx.fillRect(14, 18, w - 28, 30);
     for (let i = 0; i < 11; i++) { ctx.fillStyle = 'rgba(30,50,60,0.45)'; ctx.fillRect(16, 66 + i * 16, (w - 32) * (0.55 + rand() * 0.45), 5); }
-    tornInk(ctx, w, h, 'notice', rand);
+    peelOff(ctx, w, h, 'notice');
   });
   at('sheet', '#d2cdbd', (w, h) => {                    // 바닥에 떨어진 복사용지: 밟힌 자국
     for (let i = 0; i < 13; i++) { ctx.fillStyle = 'rgba(60,58,54,0.3)'; ctx.fillRect(14, 20 + i * 9, (w - 28) * (0.4 + rand() * 0.6), 2.5); }
@@ -1453,7 +1453,7 @@ export function fireLeafTexture() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#a8382c'; ctx.font = `bold 62px ${KO_FONT}`; ctx.fillText('CCTV', 278, 96, 170);
     ctx.fillStyle = '#1b1b1c'; ctx.font = `bold 58px ${KO_FONT}`; ctx.fillText('녹화중입니다', w / 2, 192, w - 76);
-    tornInk(ctx, w, h, 'cctv', rand);
+    peelOff(ctx, w, h, 'cctv');
     stains(ctx, w, h, rand, 5, '128,98,48', 130, 0.24);
     speckle(ctx, w, h, rand, 200, '70,56,34', 0.2, 1.4);
   });
@@ -1547,9 +1547,9 @@ export function endSheetTexture() {
     ctx.fillStyle = '#1a1918';                                                   // 스피커 구멍
     for (let k = 0; k < 5; k++) for (let i = 0, n = k ? k * 7 : 1; i < n; i++) { const a = i / n * Math.PI * 2; ctx.beginPath(); ctx.arc(382 + Math.cos(a) * k * 9, 88 + Math.sin(a) * k * 9, 2.2, 0, 7); ctx.fill(); }
     // 소화전 사용방법
-    ctx.save(); ctx.translate(26, 196); ctx.fillStyle = 'rgba(58,50,36,0.3)'; ctx.fillRect(0, 0, 160, 124); tornClip(ctx, 160, 124, 'howto'); ctx.fillStyle = '#cfc9b8'; ctx.fillRect(0, 0, 160, 124); ctx.fillStyle = '#9c2620'; ctx.fillRect(3, 3, 154, 26); text('소화전 사용방법', 80, 17, 18, '#e2dccb', 140);
+    ctx.save(); ctx.translate(26, 196);  ctx.fillStyle = '#cfc9b8'; ctx.fillRect(0, 0, 160, 124); ctx.fillStyle = '#9c2620'; ctx.fillRect(3, 3, 154, 26); text('소화전 사용방법', 80, 17, 18, '#e2dccb', 140);
     for (let i = 0; i < 4; i++) { const y = 33 + i * 22; ctx.fillStyle = '#9c2620'; ctx.fillRect(3, y, 20, 20); text(i + 1, 13, y + 11, 17, '#e2dccb'); ctx.fillStyle = 'rgba(50,46,40,0.75)'; for (let k = 0; k < 3; k++) ctx.fillRect(28, y + 3 + k * 6, 70 + rand() * 24, 2.4); ctx.strokeStyle = 'rgba(90,40,34,0.8)'; ctx.lineWidth = 1.5; ctx.strokeRect(131, y + 2, 22, 16); ctx.beginPath(); ctx.arc(142, y + 10, 5, 0, 7); ctx.stroke(); }
-    tornInk(ctx, 160, 124, 'howto', rand);
+    peelOff(ctx, 160, 124, 'howto');
     ctx.restore();
     brass('소', 250, 372, 56); brass('화', 250, 500, 56); brass('전', 250, 628, 56);
     brass('방', 140, 712, 48); brass('수', 246, 712, 48); brass('구', 352, 712, 48);
@@ -1561,8 +1561,8 @@ export function endSheetTexture() {
     text('소화기', w / 2, 42, 44, '#99261f', w - 24); ctx.fillStyle = '#99261f'; ctx.fillRect(12, 78, w - 24, 108);
     ctx.fillStyle = '#cdc6b4'; ctx.beginPath(); ctx.moveTo(63, 88); ctx.lineTo(87, 88); ctx.lineTo(87, 138); ctx.lineTo(104, 138); ctx.lineTo(75, 178); ctx.lineTo(46, 138); ctx.lineTo(63, 138); ctx.closePath(); ctx.fill();
     for (const x of [28, 122]) { ctx.beginPath(); ctx.ellipse(x, 124, 11, 22, 0, 0, 7); ctx.fill(); ctx.fillRect(x - 5, 92, 10, 12); }
-    tornInk(ctx, w, h, 'extsign', rand);
     grime(w, h, 0.7);
+    peelOff(ctx, w, h, 'extsign');
   });
   at('label', (w, h) => { ctx.fillStyle = '#4a4b4c'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = 'rgba(190,190,184,0.6)'; for (let i = 0; i < 7; i++) ctx.fillRect(8, 10 + i * 7, 90 + rand() * 30, 2); for (let i = 0; i < 4; i++) ctx.fillRect(12 + i * 28, 66, 22, 24); ctx.fillStyle = '#23261f'; ctx.beginPath(); ctx.arc(154, 26, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#c4c0b2'; ctx.fillRect(148, 50, 12, 38); grime(w, h, 0.6); });
   at('speaker', (w, h) => { ctx.fillStyle = END_COLORS.white; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#2a2927'; for (let k = 0; k < 6; k++) for (let i = 0, n = k ? k * 7 : 1; i < n; i++) { const a = i / n * Math.PI * 2 + k * 0.2; ctx.beginPath(); ctx.arc(w / 2 + Math.cos(a) * k * 9.5, h / 2 + Math.sin(a) * k * 9.5, 2.4, 0, 7); ctx.fill(); } });

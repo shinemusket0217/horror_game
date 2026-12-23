@@ -154,7 +154,7 @@ npx serve .
 | `src/officefront.js` | 교무실 앞면 (유리벽, 여닫는 유리문, 복도의 수납장과 카트). 맵의 방에 `"front": "glass"`를 적으면 들어감 |
 | `src/glassfront.js` | 1학년부·학생자치실의 유리벽과 유리문. `"interior"` 없이 `"front": "glass"`만 적은 방에 들어가고, 맵의 `"glass"`에 구간이 있으면 그만큼만 유리가 된다. `"lock": "councilKey"`처럼 적으면 그 열쇠로만 열린다 |
 | `src/glasskit.js` | 위 두 파일이 같이 쓰는 유리벽 재료, 깨진 유리, 여닫는 유리문 |
-| `src/torn.js` | 찢어진 종이 스티커의 모양 (CCTV 안내문, 소화기 표지, 출입금지, 교무실 안내문, 소화전 사용방법) |
+| `src/peel.js` | 뜯으려다 겉장만 벗겨져 하얀 속지가 보이는 스티커 (CCTV 안내문, 소화기 표지, 출입금지, 교무실 안내문, 소화전 사용방법) |
 | `src/railwindow.js` | 복도의 큰 창(미닫이, 돌 창턱, 안전봉 두 줄). 복도 끝과, 맵의 층에 적는 `corridorBays`(기둥 사이 벽)에 쓴다 |
 | `src/corridorend.js` | 4층 복도 끝(1-11 앞): 계단 문 옆 칠한 벽, 소화전함·소화기함·비상등, 기둥, 창과 봉, 청소함·분리수거함·대걸레. 맵의 층에 적는 `corridorEnd`(위치)와 `windows`의 `"type": "rails"`(창)을 읽는다 |
 | `src/corridor.js` | 복도 꾸미기 (낡은 벽·바닥·천장, 금, 빠진 천장 타일, 판자로 막은 창). 맵의 층에 적는 `windows`, `noWindows`, `ceilingDamage`를 읽음 |

@@ -3,7 +3,6 @@ import { TEX as T, part, tube, merge, matrix } from './classroom.js';
 import { FRONT_SHEET, CABINET_SHEET } from './textures.js';
 import { P, DOOR, HEAD, RAIL, SEE, glassKit, glassDoor } from './glasskit.js';
 import { wallUV } from './corridor.js';
-import { tornPlane } from './torn.js';
 import { SparkShower } from './lamps.js';
 
 // 교무실 앞면 (복도 쪽): 스테인리스 틀에 유리를 끼운 벽과 유리문. 실제 교무실 사진을 보고 만들었다.
@@ -44,8 +43,8 @@ export function buildOfficeFront(parent, { W, D, H, wall, skirting }) {
   for (const [x, s, t] of [[mid0 + 0.22, 0.42, 1.2], [mid0 + 1.05, 0.34, 1.9]]) {      // 틀에 기대선 큰 조각
     chunk(s, matrix(x, s * 0.42, D + 0.14, -0.2, 0, 0).multiply(new THREE.Matrix4().makeRotationZ(t)), false);
   }
-  put('sheet', print('paper', 0.24, 0.42, mid0 + 0.25, 1.22, Z + 0.004, 'notice'));
-  put('white', tornPlane(0.24, 0.42, 'notice', true).translate(mid0 + 0.25, 1.22, Z - 0.003));
+  put('sheet', print('paper', 0.24, 0.42, mid0 + 0.25, 1.22, Z + 0.004));
+  put('white', pane(-0.12, 0.12, -0.21, 0.21, 0).rotateY(Math.PI).translate(mid0 + 0.25, 1.22, Z - 0.003));
   // ── 유리 뒤의 벽 (두께 30 cm) ──
   const w0 = D - 0.255, w1 = D + 0.045;
   put('wall', wallUV(new THREE.BoxGeometry(R - see, H, w1 - w0).translate((see + R) / 2, H / 2, (w0 + w1) / 2)));

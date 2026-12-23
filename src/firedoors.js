@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { part as slab, tube, merge, matrix } from './classroom.js';
 import { FIRE_LEAF, fireLeafTexture } from './textures.js';
-import { tornPlane } from './torn.js';
 
 // 계단실 방화문: 크림색 철제 문짝 두 개. 실제 계단실 안쪽에서 찍은 사진을 보고 만들었다. (맵 barriers의 "type": "stairDoors")
 // 둘 다 계단 쪽(-z)으로 열린다.
@@ -49,9 +48,9 @@ export function buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall, colli
   bar('alu', x0, x1, 0, 0.005, z0 - 0.005, z0 + 0.05);                         // 문이 닫히는 줄의 금속 띠
 
   // ── 문짝 ── 원점 = 경첩 쪽 아래 모서리, +x로 뻗고 앞면(+z)이 닫혔을 때 복도를 본다. side: 1 = 서쪽, -1 = 동쪽
-  const cell = (name, w, h, x, y, z, flip, torn) => {
-    const [sx, sy, sw, sh] = FIRE_LEAF.cells[name], g = torn ? tornPlane(w, h, torn) : new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (sx + 1 + (flip ? 1 - uv.getX(i) : uv.getX(i)) * (sw - 2)) / FIRE_LEAF.w, 1 - (sy + 1 + (1 - uv.getY(i)) * (sh - 2)) / FIRE_LEAF.h);
+  const cell = (name, w, h, x, y, z, flip) => {
+    const [sx, sy, sw, sh] = FIRE_LEAF.cells[name], g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+    for (let i = 0; i < 4; i++) uv.setXY(i, (sx + 1 + (flip ? 1 - uv.getX(i) : uv.getX(i)) * (sw - 2)) / FIRE_LEAF.w, 1 - (sy + 1 + (1 - uv.getY(i)) * (sh - 2)) / FIRE_LEAF.h);
     return g.translate(x, y, z);
   };
   for (const side of [1, -1]) {
@@ -61,7 +60,7 @@ export function buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall, colli
     put('edge', slab(w, h, THICK - 0.002, mx, y0 + h / 2, THICK / 2), at);
     put('leaf', cell(name, w, h, mx, y0 + h / 2, THICK), at);
     put('leaf', cell(name, w, h, 0, 0, 0, true).rotateY(Math.PI).translate(mx, y0 + h / 2, 0), at);
-    if (side < 0) put('leaf', cell('sign', 0.34, 0.24, side * 0.25, 1.62, THICK + 0.006, false, 'cctv'), at);
+    if (side < 0) put('leaf', cell('sign', 0.34, 0.24, side * 0.25, 1.62, THICK + 0.003), at);
     for (const f of [1, -1]) {                                               // 동그란 매립 손잡이: 테두리, 오목한 바닥, 돌리는 고리
       const hx = side * (w - 0.085), hz = f > 0 ? THICK : 0, to = (d) => hz + f * d;
       put('alu', new THREE.TorusGeometry(0.039, 0.0055, 8, 28).translate(hx, 0.93, to(0.001)), at);

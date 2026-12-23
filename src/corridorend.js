@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { part, tube, merge, matrix } from './classroom.js';
 import { END_SHEET, END_WALL, endSheetTexture, endWallTexture } from './textures.js';
 import { wallUV } from './corridor.js';
-import { tornPlane } from './torn.js';
 import { railWindow, railWindowMaterials } from './railwindow.js';
 
 // 4층 복도 끝 (1-11 앞): 계단 방화문 옆 벽부터 막다른 벽의 창까지. 실제 복도 사진을 보고 만들었다. (맵의 "corridorEnd")
@@ -51,7 +50,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     const { min, max } = geo.boundingBox, wx = Math.max(1e-6, max.x - min.x + max.z - min.z), wy = Math.max(1e-6, max.y - min.y);
     return cellUV(geo, name, (i, p) => [(p.getX(i) - min.x + p.getZ(i) - min.z) / wx, (p.getY(i) - min.y) / wy]);
   };
-  const print = (name, w, h, u, y, d, tilt = 0, torn = null) => cellUV(torn ? tornPlane(w, h, torn) : new THREE.PlaneGeometry(w, h), name, (i, p, uv) => [uv.getX(i), uv.getY(i)]).applyMatrix4(matrix(u, y, d, 0, 0, tilt));
+  const print = (name, w, h, u, y, d, tilt = 0) => cellUV(new THREE.PlaneGeometry(w, h), name, (i, p, uv) => [uv.getX(i), uv.getY(i)]).applyMatrix4(matrix(u, y, d, 0, 0, tilt));
   const rod = (a, b, r, seg = 8) => {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), dir = B.clone().sub(A), len = dir.length();
     const g = new THREE.CylinderGeometry(r, r, len, seg);
@@ -102,7 +101,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     frame(u - w / 2, u + w / 2, y0, y1, 0.026, 0.022);
     put('print', print('extinguisher', w - 0.05, y1 - y0 - 0.05, u, (y0 + y1) / 2, 0.013));
     handle(u - 0.075, 0.6, 0.013);
-    put('print', print('extsign', 0.15, 0.2, u, 1.17, 0.013, 0.03, 'extsign'));
+    put('print', print('extsign', 0.15, 0.2, u, 1.17, 0.013, 0.03));
   }
   {                                                                                // 비상등: 한쪽 머리가 꺾여 처졌다
     const u = at(1.78), y = 2.3;
