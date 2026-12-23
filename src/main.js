@@ -279,7 +279,7 @@ setEar(camera, (pos) => {
   if (tvBlock) tvBlock.hx = hx;
   return wall;
 });
-// 발소리: 유리 파편이 흩어진 곳을 밟으면 자글거리는 소리가 섞인다
+// 발소리: 유리 파편이 흩어진 곳을 밟으면 유리 밟는 소리가 섞인다
 player.onStep = ({ running }) => {
   const p = player.pos;
   const crunch = room.shards.some((s) => Math.hypot(p.x - s.x, p.z - s.z) < s.r + 0.1);

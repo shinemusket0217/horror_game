@@ -153,7 +153,7 @@ export function sparkSound(pos, vol = 1) {
 
 // ── 발소리 ──
 // 테라조 바닥을 운동화로 딛는 소리: '쿵'(뒤꿈치) + 둔한 '톡/슥'(밑창) + 빈 교실의 울림.
-// 유리 파편 위를 밟으면 '자글' 소리가 섞인다.
+// 유리 파편 위를 밟으면 유리 밟는 소리(녹음)가 섞인다.
 let noiseBuf = null, bus = null, echo = null, wetGain = null, stepVolume = 0.6;
 
 function noise(a) {
@@ -231,6 +231,8 @@ function burst(a, at, dest, { dur, type, freq, q = 1, gain, attack = 0.002 }) {
 
 export function setStepVolume(v) { stepVolume = v; }
 
+let glass = 0;
+const GLASS_GAIN = [0.85, 0.8, 0.8, 0.6];      // 녹음마다 크기가 달라 비슷하게 맞춘다
 // run: 달리는 중인지 / crunch: 유리 파편 위인지
 export function footstep({ run = false, crunch = false } = {}) {
   if (stepVolume <= 0) return;
@@ -262,12 +264,10 @@ export function footstep({ run = false, crunch = false } = {}) {
   burst(a, t2, out, { dur: 0.045, type: 'bandpass', freq: 750 + r() * 350, q: 0.8, gain: run ? 0.14 : 0.09, attack: 0.005 });
   burst(a, t2 + 0.015, out, { dur: run ? 0.06 : 0.045, type: 'bandpass', freq: 1500, q: 0.7, gain: 0.012 + r() * 0.01, attack: 0.015 });
 
-  // 유리 파편: 자글자글
+  // 유리 파편: 녹음 네 개 중 하나 (바로 앞에 난 것은 빼고 고른다)
   if (crunch) {
-    const n = 4 + Math.floor(r() * 5);
-    for (let i = 0; i < n; i++) {
-      burst(a, t + 0.01 + r() * 0.09, out, { dur: 0.008 + r() * 0.02, type: 'bandpass', freq: 4500 + r() * 4000, q: 2, gain: 0.12 + r() * 0.18, attack: 0.001 });
-    }
+    glass = (glass + 1 + Math.floor(r() * 3)) % 4;
+    sample(a, t + 0.005, out, `glass${glass + 1}`, { gain: GLASS_GAIN[glass], rate: 0.94 + r() * 0.12 });
   }
 }
 
