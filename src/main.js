@@ -189,6 +189,8 @@ const frontDoor = (room.interactables || []).find((it) => it.kind === 'door' && 
 const wallSwitch = (room.interactables || []).find((it) => it.kind === 'lightSwitch' && it.lit);
 let leaving = false;        // 목표 '교실에서 나가기'가 떠 있는 동안
 let searching = false;      // 목표 '교무실 수색하기'가 떠 있는 동안 (학생자치실 열쇠를 찾으면 끝)
+let escapeIn = 0;           // 목표를 이룬 뒤 '4층을 빠져나갈 방법을 찾아보기'가 뜨기까지 남은 초 (0 = 기다리지 않음)
+const ESCAPE_AFTER = 2.2;   // 줄이 그어진 것을 볼 틈
 const intruder = new Intruder(scene, flash, {
   onStep(p, run) {
     distantStep(p.setY(room.groundY + 0.1), run);
@@ -981,7 +983,7 @@ function resetStory(stage) {
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
   resetPeek(); fallTile?.reset();
-  leaving = tvWaiting = searching = false; tvSeen = 0; seenFor = 0; cameOut = false;
+  leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0; seenFor = 0; cameOut = false;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
   // 물건, 퓨즈, 불
@@ -1143,7 +1145,7 @@ function interact() {
     const slot = quickbar.add(it.item);
     pickupSound();
     if (it === officeKey && officeDoor?.opened && officeDoor.toggle(1.1)) doorSwingSound(1.1, false, doorSpot(officeDoor));      // 집자마자 교무실 문이 저절로 닫힌다 (잠기지는 않는다)
-    if (it === officeKey && searching) { searching = false; objective.complete(); }
+    if (it === officeKey && searching) { searching = false; objective.complete(); escapeIn = ESCAPE_AFTER; }
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
@@ -1359,8 +1361,9 @@ function frame(timestamp) {
   } else if (pose || roomCut.active || hide.busy) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
-  if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); }   // 복도로 나왔다
-  else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; objective.set('교무실 수색하기'); }      // 교무실에 처음 들어섰다
+  if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); escapeIn = ESCAPE_AFTER; }   // 복도로 나왔다
+  else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; escapeIn = 0; objective.set('교무실 수색하기'); }      // 교무실에 처음 들어섰다
+  if (escapeIn > 0 && player.locked && !dead && !grab && (escapeIn -= dt) <= 0) { escapeIn = 0; objective.set('4층을 빠져나갈 방법을 찾아보기'); }
   lendMoon(!dead && (!!grab || (intruder.active && lightOn)));
   const heldDecay = hide.on || grab ? 2 : HELD;
   flash.decay = intruder.active ? 2 : heldDecay;
