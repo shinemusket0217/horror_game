@@ -110,17 +110,6 @@ export class WakeUpIntro {
   }
 }
 
-// ── 영화관 비율(2.39:1) 검은 띠: 컷신 동안 위아래에서 밀려 들어온다. 그동안 HUD(목표·퀵바·안내)는 숨김 ──
-export class Letterbox {
-  constructor(el) { this.el = el; this.on = false; }
-  set(on) {
-    if (on === this.on) return;
-    this.on = on;
-    this.el.classList.toggle('show', on);
-    document.body.classList.toggle('cinema', on);
-  }
-}
-
 // ── 방 조사 뒤 컷신의 카메라 ──
 // TV가 떨어지고 난 뒤 시작한다: 떨어진 TV 쪽으로 고개를 돌려 조용히 보다가 → 멀리서 발소리가 나자 제자리에서 앞문 쪽을 보고
 // → 다가오는 사람이 창으로 보이기 직전에 끝난다. (복도의 사람은 intruder.js, TV는 hideout.js)

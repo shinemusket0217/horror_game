@@ -9,7 +9,7 @@ import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
-import { WakeUpIntro, Objective, Quickbar, Letterbox, RoomCutscene } from './story.js';
+import { WakeUpIntro, Objective, Quickbar, RoomCutscene } from './story.js';
 import { TV } from './hideout.js';
 import { Intruder, DWELL, SHUT, LURE, LURE_LATE } from './intruder.js';
 import { GrabHand, Arm, ARM_LENGTH, WRIST } from './figure.js';
@@ -497,7 +497,6 @@ intro.onDone = () => {
   objective.set('방을 조사해보자');
 };
 if (params.get('intro') === '0' || room.plain) { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
-const letterbox = new Letterbox(document.getElementById('letterbox'));   // 컷신 동안 영화관 비율
 // 방 조사가 끝나는 조건: 교실 불이 켜져 있는 상태(퓨즈를 끼워야 켜짐)에서, 앞문과 뒷문을 둘 다 열어 봤다
 // (light는 매 프레임 지금 불이 켜져 있는지로 바뀐다. 한번 켠 불은 스위치로 끌 수 없다)
 const searched = { light: false, front: false, back: false };
@@ -1256,7 +1255,7 @@ function frame(timestamp) {
   if (hide.it) updateHeart(dt);
   camera.updateMatrixWorld();
   updateSpots();
-  letterbox.set(intro.active || roomCut.active);
+  document.body.classList.toggle('cinema', intro.active || roomCut.active);     // 컷신 동안 목표·퀵바·안내를 숨긴다
   // 컷신 조건: 지금 교실 불이 켜져 있는가
   if (!roomSearched) {
     searched.light = lamps.lamps.some((l) => l.power);
@@ -1314,4 +1313,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get hideClock() { return hideClock; }, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, letterbox, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get hideClock() { return hideClock; }, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
