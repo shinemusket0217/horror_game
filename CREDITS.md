@@ -13,6 +13,10 @@ https://github.com/Baystation12/Baystation12
 https://github.com/space-wizards/space-station-14
 Changes: converted to MP3; volume and pitch vary slightly during playback
 
+**Creaky door** (`sounds/closet_close.mp3`): "doorcreaky" from Baystation 12
+https://github.com/Baystation12/Baystation12
+Changes: trimmed, amplified, fade-out added, converted to mono MP3, volume lowered during playback
+
 **TV fall** (`sounds/tvfall.mp3`): modified from sounds by CM-SS13 and OpenSourceWeb (via Space Station 14)
 https://github.com/space-wizards/space-station-14
 Changes: modified from the originals, converted to MP3, volume lowered during playback

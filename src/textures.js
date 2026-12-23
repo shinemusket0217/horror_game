@@ -1308,26 +1308,6 @@ export function knurlTexture() {
   return t;
 }
 
-// 열쇠 걸이 판의 앞면: 칸마다 이름표가 붙어 있다. 칸의 가운데 = (i + 0.5) / 5
-export const KEY_SLOTS = ['11반', '10반', '9반', '8반', '학생자치실'];
-export function keyRackTexture() {
-  const W = 1024, H = 512, [c, ctx] = canvas(W, H), rand = rng(1207), n = KEY_SLOTS.length, cw = W / n;
-  ctx.fillStyle = '#cfc8b4'; ctx.fillRect(0, 0, W, H);
-  stains(ctx, W, H, rand, 12, '112,88,48', 130, 0.2);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#33463a'; ctx.fillRect(0, 0, W, 84);
-  ctx.fillStyle = '#e6e2d4'; ctx.font = `bold 46px ${KO_FONT}`; ctx.fillText('1학년  열쇠', W / 2, 45);
-  KEY_SLOTS.forEach((name, i) => {
-    const x = i * cw;
-    if (i) { ctx.fillStyle = 'rgba(60,50,34,0.55)'; ctx.fillRect(x - 2, 84, 4, H - 84); }
-    ctx.fillStyle = '#ece8dc'; ctx.fillRect(x + 12, 104, cw - 24, 62);
-    ctx.strokeStyle = 'rgba(60,56,48,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(x + 12, 104, cw - 24, 62);
-    ctx.fillStyle = '#1f1e1b'; ctx.font = `bold ${name.length > 3 ? 33 : 42}px ${KO_FONT}`; ctx.fillText(name, x + cw / 2, 137);
-  });
-  speckle(ctx, W, H, rand, 500, '70,60,40', 0.22, 1.8);
-  return tex(c, { repeat: false });
-}
-
 // 교무실의 키 큰 아이보리색 나무 장, 전자레인지, 복합기 (office.js)
 export const OFFICE_GEAR = { size: 1024, cells: {
   leaf0: [0, 0, 172, 1024], leaf1: [176, 0, 172, 1024], ivory: [352, 0, 160, 500], inside: [352, 504, 160, 300], plastic: [352, 808, 160, 212],

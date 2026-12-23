@@ -98,11 +98,10 @@ export function keyModel() {
   const ring = new THREE.Group();                                       // 고리: 위쪽 구멍을 꿰고 비스듬히 선다
   for (const s of [-1, 1]) ring.add(piece(g('kloop', () => new THREE.TorusGeometry(0.0105, 0.0008, 8, 32)), steel, 0, 0, s * 0.0008, 1));
   ring.rotation.set(Math.PI / 2, 0.8, 0, 'ZXY');
-  ring.position.set(0, 0, KEY_RING);
+  ring.position.set(0, 0, -0.0192);
   grp.add(ring);
   return grp;
 }
-export const KEY_RING = -0.0192;         // 고리 가운데의 z (걸 때 쓴다)
 
 export const ITEMS = {
   flashlight: { label: '손전등', model: flashlightModel, icon: 'flashlight' },

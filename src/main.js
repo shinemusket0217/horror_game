@@ -990,7 +990,7 @@ function resetStory(stage) {
   shownItem = null; handLift = 0;
   for (const m of Object.values(held)) m.visible = false;
   for (const it of interactables) {
-    if (it.kind === 'pickup') { it.taken = !first && !it.later; it.object.visible = !it.taken; }      // later: 뒤에 얻는 물건은 늘 제자리에
+    if (it.kind === 'pickup') { it.taken = !first && !it.later; it.object.visible = !it.taken; it.scatter?.(); }      // later: 뒤에 얻는 물건은 늘 다시 놓는다
     if (it.kind === 'swing') { it.set(false); it.locked = it.lock; }
     if (it.kind === 'open') it.set();
     if (it.kind === 'fuseBox' && it.lit) it.powered = !first;
@@ -1026,12 +1026,14 @@ const SCENES = {
     player.yaw = Math.PI; player.pitch = 0;
     officeKey.taken = true; officeKey.object.visible = false; quickbar.add('councilKey');      // 열쇠를 챙긴 다음이다
   },
-  keys() {                                                // 교무실 열쇠 걸이 앞
+  keys() {                                                // 교무실 열쇠가 든 서랍(장) 앞. 누를 때마다 바뀐다
     SCENES.gone();
     const it = officeKey;
     if (!it) return;
-    player.pos.set(it.position.x - 0.25, 0, it.position.z - 1.05);
-    player.yaw = Math.atan2(player.pos.x - it.position.x, player.pos.z - it.position.z); player.pitch = 0.08;
+    const { stand, look } = it.stand(player.eye);
+    player.pos.set(stand.x, 0, stand.z);
+    player.yaw = Math.atan2(stand.x - look.x, stand.z - look.z);
+    player.pitch = Math.atan2(look.y - stand.y, Math.hypot(stand.x - look.x, stand.z - look.z));
   },
   tile() {                                                // 복도 서쪽 끝 가까이: 앞으로 걸어가면 떨어진다
     SCENES.gone();
@@ -1108,11 +1110,12 @@ function updateAim() {
     }
     _to.copy(it.position).sub(camera.position);
     const dist = _to.length();
-    if (dist > (it.kind === 'pickup' ? 2.0 : 1.7) || !it.inside(player.pos.x, player.pos.z)) continue;
+    if (dist > (it.kind === 'pickup' ? 2.0 : 1.7) || !it.inside(player.pos.x, player.pos.z) || (it.sees && !it.sees(camera.position))) continue;
     const along = _to.dot(_fwd);
     if (along <= 0) continue;
     const off = Math.sqrt(Math.max(0, dist * dist - along * along));   // 시선에서 벗어난 거리
-    if (off < 0.16 + dist * 0.06 && off < best) { best = off; near = 0; aimed = it; }
+    const score = it.kind === 'pickup' ? off * 0.4 : off;               // 열린 서랍 속 물건은 서랍보다 먼저 잡힌다
+    if (off < 0.16 + dist * 0.06 && score < best) { best = score; near = 0; aimed = it; }
   }
   // 등이 있는 교실의 스위치는 등 상태를 따라간다 (1키로 켜고 꺼도 맞게)
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);

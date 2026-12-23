@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="build" content="72e7653" />
+  <meta name="build" content="bc1a0ad" />
   <title>공포 분위기 테스트 — 교실</title>
   <link rel="stylesheet" href="src/style.css?v=8aa96964" />
   <script type="importmap">
@@ -24,10 +24,10 @@
         "./src/glasskit.js": "./src/glasskit.js?v=397ad392",
         "./src/hideout.js": "./src/hideout.js?v=fd335f7e",
         "./src/intruder.js": "./src/intruder.js?v=21537649",
-        "./src/items.js": "./src/items.js?v=151fd945",
+        "./src/items.js": "./src/items.js?v=0f49cdb0",
         "./src/lamps.js": "./src/lamps.js?v=90a9fcaa",
-        "./src/main.js": "./src/main.js?v=7e760e77",
-        "./src/office.js": "./src/office.js?v=cf7a8eb6",
+        "./src/main.js": "./src/main.js?v=ceb3fa12",
+        "./src/office.js": "./src/office.js?v=77f4b0ca",
         "./src/officefront.js": "./src/officefront.js?v=0d710c86",
         "./src/optimize.js": "./src/optimize.js?v=436da5be",
         "./src/peel.js": "./src/peel.js?v=9c215180",
@@ -38,7 +38,7 @@
         "./src/school.js": "./src/school.js?v=ec3f024c",
         "./src/settings.js": "./src/settings.js?v=a057c1a5",
         "./src/story.js": "./src/story.js?v=f6629f01",
-        "./src/textures.js": "./src/textures.js?v=40dff0d9",
+        "./src/textures.js": "./src/textures.js?v=a00b9a43",
         "./src/tvstatic.js": "./src/tvstatic.js?v=b564f254",
         "./vendor/three/three.module.js": "./vendor/three/three.module.js?v=5c545450",
         "./vendor/three/three.core.js": "./vendor/three/three.core.js?v=3cdffe23"
@@ -104,7 +104,7 @@
       <h3>점프 스퀘어만</h3>
       <div class="buttons">
         <button data-scene="ceiling">열쇠 찾고 교무실에서 나와 오른쪽 보기: 천장의 손</button>
-        <button data-scene="keys">교무실 열쇠 걸이</button>
+        <button data-scene="keys">교무실 열쇠가 든 곳 앞 (누를 때마다 바뀜)</button>
         <button data-scene="tile">복도 천장 타일 떨어지기 (앞으로 걸어가기)</button>
         <button data-scene="grab">달려와서 덮치기</button>
         <button data-scene="grabHidden">불이 꺼지고 틈새로 덮치기</button>
@@ -126,6 +126,7 @@
       <summary>소리 출처</summary>
       <p class="note">잠긴 문: "WoodenDoorBudge", <a href="https://github.com/Regalis11/scpcb" target="_blank" rel="noopener">SCP - Containment Breach</a>, Joonas Rikkonen (Regalis) and contributors. 바꾼 점: 자르기, 음량 줄임, 끝을 서서히 줄임, MP3 변환</p>
       <p class="note">유리 밟는 소리: glass_crack1-4, <a href="https://github.com/Baystation12/Baystation12" target="_blank" rel="noopener">Baystation 12</a> (<a href="https://github.com/space-wizards/space-station-14" target="_blank" rel="noopener">Space Station 14</a>를 거쳐). 바꾼 점: MP3 변환, 재생할 때 음량과 높낮이가 조금씩 달라짐</p>
+      <p class="note">교무실 장 문 닫는 소리: "doorcreaky", <a href="https://github.com/Baystation12/Baystation12" target="_blank" rel="noopener">Baystation 12</a>. 바꾼 점: 자르기, 음량 키움, 끝을 서서히 줄임, MP3 변환</p>
       <p class="note">TV 떨어지는 소리: modified from sounds by CM-SS13 and OpenSourceWeb (via <a href="https://github.com/space-wizards/space-station-14" target="_blank" rel="noopener">Space Station 14</a>). 바꾼 점: 원본을 고침, MP3 변환, 음량 줄임</p>
       <p class="note">TV가 철제 상자에 부딪히는 소리: metal slam, <a href="https://github.com/Open-SourceWeb/OpenSourceWeb" target="_blank" rel="noopener">OpenSourceWeb</a>, edited by mirrorcult (via <a href="https://github.com/space-wizards/space-station-14" target="_blank" rel="noopener">Space Station 14</a>). 바꾼 점: MP3 변환, 음량 줄임</p>
       <p class="note">천장 타일이 떨어져 깨지는 소리: glass break sound, <a href="https://github.com/cmss13-devs/cmss13" target="_blank" rel="noopener">CM-SS13</a> (via <a href="https://github.com/space-wizards/space-station-14" target="_blank" rel="noopener">Space Station 14</a>). 바꾼 점: MP3 변환, 음량 줄임</p>
@@ -143,6 +144,6 @@
   <div id="prompt"></div>
   <div id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=7e760e77"></script>
+  <script type="module" src="./src/main.js?v=ceb3fa12"></script>
 </body>
 </html>
