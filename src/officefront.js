@@ -164,7 +164,7 @@ export function buildOfficeFront(parent, { W, D, H, wall, skirting }) {
   spill(mid0 + 0.05, mid0 + 1.35, D + 0.14, D + 1.25, 20, 75);        // 복도 쪽
   spill(mid0 + 0.05, see - 0.05, D - 0.7, D - 0.05, 6, 26);           // 교무실 안쪽
   spill(door1 - 0.55, door1, D - 0.6, D - 0.1, 3, 22);                // 유리문 구멍 아래
-  spill(right0 + 0.2, right1, D + 0.6, D + 0.85, 3, 22);              // 수납장 앞
+  spill(right0 + 0.2, right1, D + 0.81, D + 1.06, 3, 22);              // 수납장 앞
   for (const [x, s, t] of [[mid0 + 0.22, 0.42, 1.2], [mid0 + 1.05, 0.34, 1.9]]) {      // 틀에 기대선 큰 조각
     chunk(s, matrix(x, s * 0.42, D + 0.14, -0.2, 0, 0).multiply(new THREE.Matrix4().makeRotationZ(t)), false);
   }
@@ -207,7 +207,7 @@ export function buildOfficeFront(parent, { W, D, H, wall, skirting }) {
   }
 
   // ── 복도에 놓인 낡은 수납장 두 개 ──
-  const CW = 0.98, CH = 1.05, c0 = D + 0.13, c1 = D + 0.55;
+  const CW = 0.98, CH = 1.05, c0 = D + 0.13, c1 = D + 0.76;
   const cabs = [right1 + 0.03 - CW * 2, right1 + 0.03 - CW];
   const worn = (name, w, h) => {                                      // 낡은 판 한 면 (가운데가 원점)
     const [sx, sy, sw, sh] = CABINET_SHEET.cells[name], g = pane(-w / 2, w / 2, -h / 2, h / 2, 0), uv = g.attributes.uv;

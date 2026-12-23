@@ -97,15 +97,11 @@ export function pickupSound() {
   setTimeout(() => noiseBurst(0.12, 1500, 0.7, 0.12), 70);
 }
 
-// 닫힌 미닫이문을 당겨 볼 때: 레일에 걸려 '덜컥 덜컥'
+// 잠긴 미닫이문을 당겨 볼 때 (녹음)
 export function doorRattleSound(pos) {
   const a = ac();
-  if (!a) return;
-  const out = place(a, pos, { ref: 1.2, life: 0.5 });
-  [0, 120, 230].forEach((t, i) => setTimeout(() => {
-    noiseBurst(0.07, 260 + Math.random() * 60, 1.4, 0.55 - i * 0.12, out);
-    noiseBurst(0.03, 1300 + Math.random() * 400, 2, 0.12, out);
-  }, t));
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.01, place(a, pos, { ref: 2.6, max: 1, life: 0.8 }), 'locked', { gain: 0.5 });
 }
 
 // 퓨즈 끼우기: 금속이 맞물리는 '딸깍' 두 번

@@ -113,6 +113,7 @@ html, body {
 #scenes .buttons button { text-align: left; padding: 6px 9px; }
 
 .note { color: #777; font-size: 11px; margin-top: 10px; }
+.note a { color: #b9a08a; }
 
 #toast {
   position: fixed;

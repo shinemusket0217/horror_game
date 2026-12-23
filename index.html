@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="build" content="abcb4a5" />
+  <meta name="build" content="7cd226a" />
   <title>공포 분위기 테스트 — 교실</title>
-  <link rel="stylesheet" href="src/style.css?v=3d82a851" />
+  <link rel="stylesheet" href="src/style.css?v=f890151b" />
   <script type="importmap">
     {
       "imports": {
         "three": "./vendor/three/three.module.js?v=5c545450",
-        "./src/audio.js": "./src/audio.js?v=84b38e80",
-        "./src/classroom.js": "./src/classroom.js?v=434fe0c5",
+        "./src/audio.js": "./src/audio.js?v=047bf593",
+        "./src/classroom.js": "./src/classroom.js?v=fc5b0e97",
         "./src/corridor.js": "./src/corridor.js?v=5e6eab20",
         "./src/dust.js": "./src/dust.js?v=5ea06f82",
         "./src/figure.js": "./src/figure.js?v=332fdab7",
@@ -21,11 +21,11 @@
         "./src/lamps.js": "./src/lamps.js?v=90a9fcaa",
         "./src/main.js": "./src/main.js?v=31fa525a",
         "./src/office.js": "./src/office.js?v=6e149e9f",
-        "./src/officefront.js": "./src/officefront.js?v=56c7f507",
+        "./src/officefront.js": "./src/officefront.js?v=ed694219",
         "./src/optimize.js": "./src/optimize.js?v=436da5be",
         "./src/player.js": "./src/player.js?v=bfd1fb9a",
         "./src/post.js": "./src/post.js?v=435eeba8",
-        "./src/samples.js": "./src/samples.js?v=b9f5e3f0",
+        "./src/samples.js": "./src/samples.js?v=d228e209",
         "./src/school.js": "./src/school.js?v=ef37c564",
         "./src/settings.js": "./src/settings.js?v=a057c1a5",
         "./src/story.js": "./src/story.js?v=db455edd",
@@ -63,6 +63,7 @@
         <tr><td>G</td><td>밝게 보기 켜기 / 끄기 (맵 둘러보기)</td></tr>
         <tr><td>Esc</td><td>마우스 풀기 (패널 조작)</td></tr>
       </table>
+      <p class="note">소리 출처: H 패널 맨 아래</p>
     </div>
   </div>
 
@@ -108,6 +109,12 @@
       <input type="file" id="file-load" accept=".json,application/json" hidden />
     </div>
     <p class="note">저장한 settings.json을 이 폴더에 덮어쓰면 다음 실행 때 자동으로 불러옵니다.</p>
+    <details id="credits">
+      <summary>소리 출처</summary>
+      <p class="note">잠긴 문: "WoodenDoorBudge", <a href="https://github.com/Regalis11/scpcb" target="_blank" rel="noopener">SCP - Containment Breach</a>, Joonas Rikkonen (Regalis) and contributors. 바꾼 점: 자르기, 음량 줄임, 끝을 서서히 줄임, MP3 변환</p>
+      <p class="note">유리 밟는 소리: glass_crack1-4, <a href="https://github.com/Baystation12/Baystation12" target="_blank" rel="noopener">Baystation 12</a> (<a href="https://github.com/space-wizards/space-station-14" target="_blank" rel="noopener">Space Station 14</a>를 거쳐). 바꾼 점: MP3 변환, 재생할 때 음량과 높낮이가 조금씩 달라짐</p>
+      <p class="note">위 소리는 모두 <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>을 따릅니다.</p>
+    </details>
     <p class="note" id="build"></p>
   </aside>
 

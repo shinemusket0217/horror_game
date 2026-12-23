@@ -165,7 +165,7 @@ npx serve .
 | `maps/school-map.json` | 학교 맵 (층별 바깥벽·방·문·계단 등) |
 | `src/optimize.js` | 같은 재질 모으기, 인스턴스·정적 메시 합치기로 그리기 호출 수를 줄임 |
 | `tools/stamp.mjs` | 캐시 무효화: 각 파일 해시를 `index.html`의 import map에 `?v=…`로 붙임 |
-| `src/samples.js` | `sounds/` 폴더의 녹음된 효과음을 받아 재생한다 (모두 CC0, 출처는 `sounds/README.md`) |
+| `src/samples.js` | `sounds/` 폴더의 녹음된 효과음을 받아 재생한다 (출처는 `sounds/README.md`, 표기해야 하는 것은 `CREDITS.md`) |
 | `src/audio.js` | 손전등 딸깍, 등 켜지는 소리, 스파크 소리, 내 발소리와 교실 울림 (합성), 그 사람 발소리·심장·사망 소리 (녹음) |
 
 ## 참고

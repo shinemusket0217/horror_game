@@ -400,7 +400,7 @@ export function buildClassroom(scene, { story = true } = {}) {
     // 막힌 자리는 둘로 나눈다: 열면 비는 앞벽 쪽(gate)과 늘 막힌 쪽
     const OPEN = 0.82, gate = { x: pc, z: o0 + OPEN / 2, hx: 0.07, hz: OPEN / 2, rot: 0 };
     colliders.push(gate, { x: pc, z: (o0 + OPEN + o1) / 2, hx: 0.07, hz: (o1 - o0 - OPEN) / 2, rot: 0 });
-    let shake = 0, open = 0, moving = null;                  // moving: 플레이어가 여닫는 중 { t, sec, to: 1 열기 / 0 닫기, done }
+    let shake = 1, open = 0, moving = null;                  // moving: 플레이어가 여닫는 중 { t, sec, to: 1 열기 / 0 닫기, done }
     const box = new THREE.Box3(new THREE.Vector3(pc - 0.08, 0, o0), new THREE.Vector3(pc + 0.08, doorH, o1));
     const slide = (k) => {
       open = OPEN * k;
@@ -415,9 +415,10 @@ export function buildClassroom(scene, { story = true } = {}) {
         slide(k === 1 ? m.to : m.to ? k * k * (3 - 2 * k) : 1 - (k < 0.3 ? k * k / 0.51 : (k - 0.15) / 0.85));
         if (k === 1) { moving = null; m.done(); }
       }
-      if (shake <= 0) return;
-      shake = Math.max(0, shake - dt);
-      const k = shake > 0 ? Math.sin(shake * 70) * 0.006 * Math.min(1, shake * 4) : 0;
+      if (shake >= 1) return;
+      shake = Math.min(1, shake + dt);                          // 덜컹거리기 시작한 뒤 흐른 시간. 녹음에서 걸리는 때마다 문짝이 튄다
+      let k = 0;
+      if (shake < 1) for (const [at, m] of [[0.03, 0.006], [0.2, 0.005], [0.29, 0.008]]) if (shake > at) k += m * Math.exp((at - shake) * 14) * Math.sin((shake - at) * 70);
       leaves.forEach((l, i) => { l.mesh.position.z = l.z + (i ? -k : k + open); });
     });
     interactables.push({
@@ -430,7 +431,7 @@ export function buildClassroom(scene, { story = true } = {}) {
       // 바라보는 판정은 점이 아니라 문 전체 사각형으로 (지역 좌표, frame = 교실을 담은 부모)
       box,
       frame: scene,
-      rattle() { shake = 0.45; },
+      rattle() { shake = 0; },
       slide,                            // 앞벽 쪽 문짝을 옆 문짝 뒤로 밀어 연다 (0..1)
       // 플레이어가 여닫는다 (sec초 동안). 자물쇠가 풀려 있을 때만 다시 여닫을 수 있다
       open(sec) { this.enabled = false; moving = { t: 0, sec, to: 1, done: () => { this.enabled = !!this.unlocked; } }; },

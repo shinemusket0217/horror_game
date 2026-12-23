@@ -1,6 +1,6 @@
 // 녹음된 효과음 (sounds/ 폴더). 미리 받아 풀어 두고, 원하는 시각에 재생한다. 출처와 허가 조건은 sounds/README.md
 const NAMES = ['throat', 'lub', 'dub', 'stomp1', 'stomp2', 'stomp3', 'walk1', 'walk2', 'walk3', 'glass1', 'glass2', 'glass3', 'glass4',
-  'door_open', 'door_fast', 'door_close', 'door_slam', 'door_shut', 'creak1', 'creak2', 'creak3'];
+  'door_open', 'door_fast', 'door_close', 'door_slam', 'door_shut', 'creak1', 'creak2', 'creak3', 'locked'];
 const buffers = new Map();
 
 export async function loadSamples() {
