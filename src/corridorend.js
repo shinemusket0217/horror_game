@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { part, tube, merge, matrix } from './classroom.js';
-import { END_SHEET, END_WALL, endSheetTexture, endWallTexture } from './textures.js';
+import { END_SHEET, END_WALL, endSheetTexture, endWallTexture, hydrantDent } from './textures.js';
 import { wallUV } from './corridor.js';
 import { railWindow, railWindowMaterials } from './railwindow.js';
 
@@ -17,6 +17,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
   const M = {
     sheet: std({ map, roughness: 0.55 }),                                       // 색칠한 물건은 전부 이 한 장에서 색을 가져온다 (그리기 호출 하나)
     print: std({ map, roughness: 0.6, ...front }),                               // 앞면 그림과 안내문
+    metal: std({ map, metalness: 0.35, roughness: 0.42, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -10 }),      // 소화전함 앞면
     art: std({ map: endWallTexture(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
     steel: std({ color: 0x8b8a86, metalness: 0.5, roughness: 0.4 }),
     lamp: std({ color: 0xb01a12, emissive: 0xff1808, emissiveIntensity: 0.9, roughness: 0.3 }),       // 소화전 위치표시등: 비상 전원이라 아직 켜져 있다
@@ -80,16 +81,19 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     put('alu', new THREE.TorusGeometry(0.02, 0.005, 6, 18).scale(1, 3.1, 1).translate(u, y, d + 0.002));
     put('sheet', paint(new THREE.CircleGeometry(0.019, 16).scale(1, 3.1, 1).translate(u, y, d + 0.003), 'black'));
   };
-  {                                                                                // 소화전함
-    const u = at(2.66), w = 0.8, y0 = 0.28, y1 = 1.56, d = 0.014, y = 1.385;
-    frame(u - w / 2, u + w / 2, y0, y1, 0.036, 0.024);
-    put('print', print('hydrant', w - 0.07, y1 - y0 - 0.07, u, (y0 + y1) / 2, d));
+  {                                                                                // 소화전함: 문 가운데가 세게 부딪혀 안으로 우그러졌다
+    const u = at(2.66), w = 0.8, y0 = 0.28, y1 = 1.56, d = 0.046, y = 1.385;
+    frame(u - w / 2, u + w / 2, y0, y1, 0.036, 0.052);
+    const g = cellUV(new THREE.PlaneGeometry(w - 0.07, y1 - y0 - 0.07, 44, 70), 'hydrant', (i, p, uv) => [uv.getX(i), uv.getY(i)]), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setZ(i, -hydrantDent(p.getX(i) / (w - 0.07) + 0.5, 0.5 - p.getY(i) / (y1 - y0 - 0.07)));
+    g.computeVertexNormals();
+    put('metal', g.translate(u, (y0 + y1) / 2, d));
     handle(u - 0.29, y, d); handle(u - 0.31, 0.8, d);
     put('sheet', paint(disc(0.082, 0.03, u - 0.14, y, d), 'red')); put('sheet', paint(dome(0.08, 0.3, u - 0.14, y, d + 0.03), 'red'));       // 경종
     put('sheet', paint(disc(0.02, 0.006, u - 0.14, y - 0.045, d + 0.045), 'white'));
     put('sheet', paint(disc(0.054, 0.018, u + 0.045, y + 0.025, d), 'white')); put('lamp', dome(0.043, 0.75, u + 0.045, y + 0.025, d + 0.018));
     put('sheet', paint(disc(0.018, 0.012, u + 0.04, y - 0.062, d), 'red'));
-    put('print', print('tag', 0.075, 0.032, u, y1 - 0.018, 0.026));
+    put('print', print('tag', 0.075, 0.032, u, y1 - 0.018, 0.054));
     put('print', print('plan', 0.54, 0.394, u - 0.03, y1 + 0.205, 0.012, -0.035));   // 피난안내도: 한쪽이 처졌다
     put('sheet', paint(part(0.17, 0.17, 0.02, u - 0.07, 2.33, 0.01), 'red'));         // 시각경보기
     put('sheet', paint(new THREE.CapsuleGeometry(0.024, 0.05, 4, 10).translate(u - 0.065, 2.335, 0.026), 'white'));
@@ -212,7 +216,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
   put('sheet', paint(part(0.03, 0.05, 0.03, 1.88, CH - 0.025, 0.86), 'white')); put('sheet', paint(part(0.07, 0.12, 0.055, 1.88, CH - 0.1, 0.87, 0.25), 'white'));
   put('alu', tube(0.03, 0.008, 1.66, CH - 0.004, 1.75)); put('alu', tube(0.008, 0.04, 1.66, CH - 0.025, 1.75));
 
-  const NO_CAST = new Set(['print', 'art', 'night', 'stone', 'crack', 'lamp']);
+  const NO_CAST = new Set(['print', 'metal', 'art', 'night', 'stone', 'crack', 'lamp']);
   for (const [k, list] of Object.entries(bins)) {
     const m = new THREE.Mesh(merge(list), M[k]);
     m.position.y = Y;
