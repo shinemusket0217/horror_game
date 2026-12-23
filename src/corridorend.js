@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { part, tube, merge, matrix } from './classroom.js';
-import { END_SHEET, END_WALL, endSheetTexture, endWallTexture, HYDRANT_LEAF, hydrantLeaf } from './textures.js';
+import { END_SHEET, END_WALL, endSheetTexture, endWallTexture } from './textures.js';
 import { wallUV } from './corridor.js';
+import { tornPlane } from './torn.js';
 import { railWindow, railWindowMaterials } from './railwindow.js';
 
 // 4층 복도 끝 (1-11 앞): 계단 방화문 옆 벽부터 막다른 벽의 창까지. 실제 복도 사진을 보고 만들었다. (맵의 "corridorEnd")
@@ -10,10 +11,6 @@ import { railWindow, railWindowMaterials } from './railwindow.js';
 // 두 벽 모두 u = 벽을 마주 볼 때 왼쪽에서 오른쪽, d = 벽에서 복도 쪽으로 나온 만큼.
 //   N: u = 월드 x, E: u = 월드 z - 계단 쪽 벽면
 const PILLAR = { w: 0.4, d: 0.5 };
-// 소화전함: u = 방화문틀에서 가운데까지, 틀의 폭과 높이, 틀 두께, 벽 속으로 들어간 깊이
-const HYDRANT = { u: 2.66, w: 0.8, y0: 0.28, y1: 1.56, t: 0.036, deep: 0.18 };
-// 벽에 뚫을 구멍 (school.js). 틀이 가장자리를 덮도록 틀보다 조금 작다. x1: 방화문틀
-export const hydrantHole = (x1) => ({ L: x1 + HYDRANT.u - HYDRANT.w / 2 + 0.012, R: x1 + HYDRANT.u + HYDRANT.w / 2 - 0.012, y0: HYDRANT.y0 + 0.012, y1: HYDRANT.y1 - 0.012 });
 
 export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skirtingMat, colliders }) {
   const std = (o) => new THREE.MeshStandardMaterial(o), Z = door.z1;
@@ -21,7 +18,6 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
   const M = {
     sheet: std({ map, roughness: 0.55 }),                                       // 색칠한 물건은 전부 이 한 장에서 색을 가져온다 (그리기 호출 하나)
     print: std({ map, roughness: 0.6, ...front }),                               // 앞면 그림과 안내문
-    metal: std({ map, metalness: 0.35, roughness: 0.42 }),                    // 소화전함 문짝
     art: std({ map: endWallTexture(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
     steel: std({ color: 0x8b8a86, metalness: 0.5, roughness: 0.4 }),
     lamp: std({ color: 0xb01a12, emissive: 0xff1808, emissiveIntensity: 0.9, roughness: 0.3 }),       // 소화전 위치표시등: 비상 전원이라 아직 켜져 있다
@@ -55,7 +51,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     const { min, max } = geo.boundingBox, wx = Math.max(1e-6, max.x - min.x + max.z - min.z), wy = Math.max(1e-6, max.y - min.y);
     return cellUV(geo, name, (i, p) => [(p.getX(i) - min.x + p.getZ(i) - min.z) / wx, (p.getY(i) - min.y) / wy]);
   };
-  const print = (name, w, h, u, y, d, tilt = 0) => cellUV(new THREE.PlaneGeometry(w, h), name, (i, p, uv) => [uv.getX(i), uv.getY(i)]).applyMatrix4(matrix(u, y, d, 0, 0, tilt));
+  const print = (name, w, h, u, y, d, tilt = 0, torn = null) => cellUV(torn ? tornPlane(w, h, torn) : new THREE.PlaneGeometry(w, h), name, (i, p, uv) => [uv.getX(i), uv.getY(i)]).applyMatrix4(matrix(u, y, d, 0, 0, tilt));
   const rod = (a, b, r, seg = 8) => {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), dir = B.clone().sub(A), len = dir.length();
     const g = new THREE.CylinderGeometry(r, r, len, seg);
@@ -71,8 +67,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
   // ════ N: 계단 쪽 벽 ════
   const end = x1 - PILLAR.d;
   // 칠한 벽: 그림 한 장이 문 왼쪽 끝부터 기둥까지 덮는다
-  const hole = hydrantHole(door.x1);
-  for (const [a, b, y0, y1] of [[door.x0, door.x1 + 0.001, door.H + 0.001, CH], [door.x1 + 0.001, hole.L, 0, CH], [hole.R, end, 0, CH], [hole.L, hole.R, 0, hole.y0], [hole.L, hole.R, hole.y1, CH]]) {
+  for (const [a, b, y0, y1] of [[door.x0, door.x1 + 0.001, door.H + 0.001, CH], [door.x1 + 0.001, end, 0, CH]]) {
     const g = new THREE.PlaneGeometry(b - a, y1 - y0).translate((a + b) / 2, (y0 + y1) / 2, 0.008), p = g.attributes.position;
     for (let i = 0; i < 4; i++) g.attributes.uv.setXY(i, (p.getX(i) - door.x1 + END_WALL.door) / END_WALL.w, p.getY(i) / END_WALL.h);
     put('art', g);
@@ -82,44 +77,20 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     put('steel', slab(u0, u1, y0, y0 + t, 0, d)); put('steel', slab(u0, u1, y1 - t, y1, 0, d));
     put('steel', slab(u0, u0 + t, y0 + t, y1 - t, 0, d)); put('steel', slab(u1 - t, u1, y0 + t, y1 - t, 0, d));
   };
-  const handle = (u, y, d, m) => {                                                 // 세로로 긴 매립 손잡이
-    put('alu', new THREE.TorusGeometry(0.02, 0.005, 6, 18).scale(1, 3.1, 1).translate(u, y, d + 0.002), m);
-    put('sheet', paint(new THREE.CircleGeometry(0.019, 16).scale(1, 3.1, 1).translate(u, y, d + 0.003), 'black'), m);
+  const handle = (u, y, d) => {                                                    // 세로로 긴 매립 손잡이
+    put('alu', new THREE.TorusGeometry(0.02, 0.005, 6, 18).scale(1, 3.1, 1).translate(u, y, d + 0.002));
+    put('sheet', paint(new THREE.CircleGeometry(0.019, 16).scale(1, 3.1, 1).translate(u, y, d + 0.003), 'black'));
   };
-  {                                                                                // 소화전함: 반듯한 틀 / 어두운 속 / 세게 부딪혀 우그러진 채 틀에서 떨어진 문짝
-    const { u: from, w, y0, y1, t, deep } = HYDRANT, u = at(from), a = u - w / 2, b = u + w / 2, mid = (y0 + y1) / 2, D = 0.026;
-    for (const s of [[a, b, y0, y0 + t], [a, b, y1 - t, y1], [a, a + t, y0 + t, y1 - t], [b - t, b, y0 + t, y1 - t]]) {
-      put('steel', slab(...s, -0.012, 0.052));
-      put('steel', slab(s[0] - (s[0] === a ? 0.012 : 0), s[1] + (s[1] === b ? 0.012 : 0), s[2] - (s[2] === y0 ? 0.012 : 0), s[3] + (s[3] === y1 ? 0.012 : 0), 0.004, 0.016));      // 벽에 닿는 얇은 테
-    }
-    const dark = (...s) => put('sheet', paint(slab(...s), 'black')), c = t - 0.006;       // 속: 벽 안으로 들어간 상자
-    dark(a + c - 0.02, b - c + 0.02, y0 + c - 0.02, y1 - c + 0.02, -deep, -deep + 0.01);
-    dark(a + c - 0.02, a + c, y0 + c, y1 - c, -deep + 0.01, -0.012); dark(b - c, b - c + 0.02, y0 + c, y1 - c, -deep + 0.01, -0.012);
-    dark(a + c - 0.02, b - c + 0.02, y0 + c - 0.02, y0 + c, -deep + 0.01, -0.012); dark(a + c - 0.02, b - c + 0.02, y1 - c, y1 - c + 0.02, -deep + 0.01, -0.012);
-    const { w: lw, h: lh } = HYDRANT_LEAF, spot = (X, Y) => { const m = hydrantLeaf(X / lw + 0.5, 0.5 - Y / lh); return new THREE.Vector3(u + X + m[0], mid + Y + m[1], D + m[2]); };
-    const g = cellUV(new THREE.PlaneGeometry(lw, lh, 56, 92), 'hydrant', (i, p, uv) => [uv.getX(i), uv.getY(i)]), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, ...spot(p.getX(i), p.getY(i)));
-    g.computeVertexNormals();
-    put('metal', g);
-    const rim = [], n = 40, L = lw / 2, H = lh / 2;                                      // 문짝 둘레의 접힌 테: 뒤로 14 mm
-    for (const [x0, h0, x2, h2] of [[-L, H, -L, -H], [-L, -H, L, -H], [L, -H, L, H], [L, H, -L, H]]) for (let i = 0; i < n; i++) {
-      const e = (k) => spot(x0 + (x2 - x0) * k / n, h0 + (h2 - h0) * k / n), A = e(i), B = e(i + 1), back = (q) => [q.x, q.y, q.z - 0.014];
-      rim.push(...A, ...back(A), ...B, ...B, ...back(A), ...back(B));
-    }
-    const edge = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(rim, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(rim.length / 3 * 2), 2));
-    edge.setIndex([...Array(rim.length / 3).keys()]); edge.computeVertexNormals();
-    put('steel', edge);
-    const on = (X, y) => {                                                             // 문짝에 달린 것: 우그러진 면을 따라 기운다
-      const Y = y - mid, e = 0.03, o = spot(X, Y), ex = spot(X + e, Y).sub(spot(X - e, Y)).normalize(), ey = spot(X, Y + e).sub(spot(X, Y - e)), ez = ex.clone().cross(ey).normalize();
-      return new THREE.Matrix4().makeBasis(ex, ez.clone().cross(ex), ez).setPosition(o);
-    };
-    const y = 1.385;
-    handle(0, 0, 0.001, on(-0.29, y)); handle(0, 0, 0.001, on(-0.31, 0.8));
-    let m = on(-0.14, y);                                                              // 경종
-    put('sheet', paint(disc(0.082, 0.036, 0, 0, -0.006), 'red'), m); put('sheet', paint(dome(0.08, 0.3, 0, 0, 0.03), 'red'), m); put('sheet', paint(disc(0.02, 0.006, 0, -0.045, 0.045), 'white'), m);
-    m = on(0.045, y + 0.025); put('sheet', paint(disc(0.054, 0.024, 0, 0, -0.006), 'white'), m); put('lamp', dome(0.043, 0.75, 0, 0, 0.018), m);
-    put('sheet', paint(disc(0.018, 0.018, 0, 0, -0.006), 'red'), on(0.04, y - 0.062));
-    put('print', print('tag', 0.075, 0.032, u, y1 - 0.018, 0.054));
+  {                                                                                // 소화전함
+    const u = at(2.66), w = 0.8, y0 = 0.28, y1 = 1.56, d = 0.014, y = 1.385;
+    frame(u - w / 2, u + w / 2, y0, y1, 0.036, 0.024);
+    put('print', print('hydrant', w - 0.07, y1 - y0 - 0.07, u, (y0 + y1) / 2, d));
+    handle(u - 0.29, y, d); handle(u - 0.31, 0.8, d);
+    put('sheet', paint(disc(0.082, 0.03, u - 0.14, y, d), 'red')); put('sheet', paint(dome(0.08, 0.3, u - 0.14, y, d + 0.03), 'red'));       // 경종
+    put('sheet', paint(disc(0.02, 0.006, u - 0.14, y - 0.045, d + 0.045), 'white'));
+    put('sheet', paint(disc(0.054, 0.018, u + 0.045, y + 0.025, d), 'white')); put('lamp', dome(0.043, 0.75, u + 0.045, y + 0.025, d + 0.018));
+    put('sheet', paint(disc(0.018, 0.012, u + 0.04, y - 0.062, d), 'red'));
+    put('print', print('tag', 0.075, 0.032, u, y1 - 0.018, 0.026));
     put('print', print('plan', 0.54, 0.394, u - 0.03, y1 + 0.205, 0.012, -0.035));   // 피난안내도: 한쪽이 처졌다
     put('sheet', paint(part(0.17, 0.17, 0.02, u - 0.07, 2.33, 0.01), 'red'));         // 시각경보기
     put('sheet', paint(new THREE.CapsuleGeometry(0.024, 0.05, 4, 10).translate(u - 0.065, 2.335, 0.026), 'white'));
@@ -131,7 +102,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     frame(u - w / 2, u + w / 2, y0, y1, 0.026, 0.022);
     put('print', print('extinguisher', w - 0.05, y1 - y0 - 0.05, u, (y0 + y1) / 2, 0.013));
     handle(u - 0.075, 0.6, 0.013);
-    put('print', print('extsign', 0.15, 0.2, u, 1.17, 0.013, 0.03));
+    put('print', print('extsign', 0.15, 0.2, u, 1.17, 0.013, 0.03, 'extsign'));
   }
   {                                                                                // 비상등: 한쪽 머리가 꺾여 처졌다
     const u = at(1.78), y = 2.3;
@@ -242,7 +213,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
   put('sheet', paint(part(0.03, 0.05, 0.03, 1.88, CH - 0.025, 0.86), 'white')); put('sheet', paint(part(0.07, 0.12, 0.055, 1.88, CH - 0.1, 0.87, 0.25), 'white'));
   put('alu', tube(0.03, 0.008, 1.66, CH - 0.004, 1.75)); put('alu', tube(0.008, 0.04, 1.66, CH - 0.025, 1.75));
 
-  const NO_CAST = new Set(['print', 'metal', 'art', 'night', 'stone', 'crack', 'lamp']);
+  const NO_CAST = new Set(['print', 'art', 'night', 'stone', 'crack', 'lamp']);
   for (const [k, list] of Object.entries(bins)) {
     const m = new THREE.Mesh(merge(list), M[k]);
     m.position.y = Y;

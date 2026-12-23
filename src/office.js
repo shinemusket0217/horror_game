@@ -299,7 +299,7 @@ export function buildOffice(parent, { W, D, H }) {
     for (const [name, x, y, z, tilt, r] of [['exam', 0.09, 0.2, 0.09, 0.12, 0.03], ['letter', 0.1, 0.212, 0.2, 0.32, -0.1]]) put('sheet', print(name, 0.21, 0.297), copier.clone().multiply(matrix(x, y, z, tilt, r, 0)));      // 나오다 만 종이
   }
 
-  // ── 키 큰 아이보리 장 ── 오른쪽 벽, 문 쪽 구석. 두 짝 문 장 세 개가 나란히 서 있고, 가운데 장은 문 한 짝이 조금 열려 있다
+  // ── 키 큰 아이보리색 나무 장 ── 오른쪽 벽, 문 쪽 구석. 두 짝 문 장 세 개가 나란히 서 있고, 가운데 장은 문 한 짝이 조금 열려 있다
   {
     const CH = 2.2, CD = 0.58, z1 = D - FRONT_WALL - 0.012, z0 = 3.3, N = 3, w = (z1 - z0) / N, t = 0.018, FOOT = 0.07;
     for (let i = 0; i < N; i++) {                                                 // 장의 좌표: 원점 = 벽 쪽 바닥 가운데, +z = 문짝 쪽(방 안), x = 월드 z
@@ -323,7 +323,9 @@ export function buildOffice(parent, { W, D, H }) {
       for (const s of [-1, 1]) {                                                  // 문짝: 원점 = 경첩 쪽 아래
         const lw = iw / 2 - 0.002, h = CH - FOOT - t - 0.006, m = at.clone().multiply(matrix(s * iw / 2, FOOT + 0.003, CD - 0.018, 0, s < 0 ? -open : 0, 0)), c = -s * lw / 2;
         gear(part(lw, h, t, c, h / 2, t / 2), 'ivory', m);
-        gear(plane(lw - 0.002, h - 0.002, c, h / 2, t + 0.0012), open && s < 0 ? 'leaf1' : 'leaf0', m);
+        const face = plane(lw - 0.002, h - 0.002, c, h / 2, t + 0.0012), uv = face.attributes.uv;
+        if (s > 0) for (let k = 0; k < 4; k++) uv.setX(k, 1 - uv.getX(k));                          // 문짝마다 까진 자리가 다르게 뒤집는다
+        gear(face, open && s < 0 ? 'leaf1' : 'leaf0', m);
         put('dark', part(0.022, 0.15, 0.004, -s * (lw - 0.035), 0.98, t + 0.002), m); put('alu', part(0.012, 0.13, 0.014, -s * (lw - 0.035), 0.98, t + 0.008), m);      // 손잡이
         if (s > 0) put('alu', tube(0.008, 0.006, -s * (lw - 0.035), 1.1, t + 0.003, Math.PI / 2), m);                                                              // 열쇠 구멍
       }

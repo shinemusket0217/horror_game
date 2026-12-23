@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tornClip, tornInk } from './torn.js';
 
 // 외부 이미지 없이 캔버스로 만드는 질감들.
 // 손전등이 닿았을 때 결과 얼룩이 보여야 어둠이 '빈 화면'이 아니라 '보이지 않는 공간'으로 느껴진다.
@@ -668,6 +669,7 @@ export function officeFrontTexture() {
   at('sign', '#b9c93a', (w, h) => {
     ctx.fillStyle = '#23260f'; ctx.font = `bold 47px ${KO_FONT}`;
     ['관계자외', '출입금지'].forEach((t, r) => [...t].forEach((ch, i) => ctx.fillText(ch, w / 2 + (i - 1.5) * 59, h * (0.34 + r * 0.34))));
+    tornInk(ctx, w, h, 'office', rand);
   });
   at('box', '#cfcbd4', (w, h) => {                      // 복사용지 상자
     ctx.strokeStyle = 'rgba(40,36,50,0.35)'; ctx.lineWidth = 2;
@@ -679,6 +681,7 @@ export function officeFrontTexture() {
   at('paper', '#7fa3ad', (w, h) => {
     ctx.fillStyle = 'rgba(230,240,240,0.75)'; ctx.fillRect(14, 18, w - 28, 30);
     for (let i = 0; i < 11; i++) { ctx.fillStyle = 'rgba(30,50,60,0.45)'; ctx.fillRect(16, 66 + i * 16, (w - 32) * (0.55 + rand() * 0.45), 5); }
+    tornInk(ctx, w, h, 'notice', rand);
   });
   at('sheet', '#d2cdbd', (w, h) => {                    // 바닥에 떨어진 복사용지: 밟힌 자국
     for (let i = 0; i < 13; i++) { ctx.fillStyle = 'rgba(60,58,54,0.3)'; ctx.fillRect(14, 20 + i * 9, (w - 28) * (0.4 + rand() * 0.6), 2.5); }
@@ -1325,7 +1328,7 @@ export function keyRackTexture() {
   return tex(c, { repeat: false });
 }
 
-// 교무실의 키 큰 아이보리 장, 전자레인지, 복합기 (office.js)
+// 교무실의 키 큰 아이보리색 나무 장, 전자레인지, 복합기 (office.js)
 export const OFFICE_GEAR = { size: 1024, cells: {
   leaf0: [0, 0, 172, 1024], leaf1: [176, 0, 172, 1024], ivory: [352, 0, 160, 500], inside: [352, 504, 160, 300], plastic: [352, 808, 160, 212],
   oven: [516, 0, 508, 300], tray: [516, 304, 508, 170], panel: [516, 478, 400, 130], charcoal: [516, 612, 200, 200], glass: [720, 612, 300, 200], shirt: [516, 816, 200, 204],
@@ -1340,17 +1343,31 @@ export function officeGearTexture() {
     for (let i = 0; i < w * h / 6000; i++) { ctx.strokeStyle = rand() < 0.6 ? 'rgba(58,48,32,0.3)' : 'rgba(255,250,232,0.25)'; ctx.lineWidth = 0.5 + rand(); const x = rand() * w, y = rand() * h; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 34, y + (rand() - 0.5) * 34); ctx.stroke(); }
     speckle(ctx, w, h, rand, w * h / 110, '40,30,16', 0.22, 1.2);
   };
-  const IVORY = '#d6cfb9';
-  for (const i of [0, 1]) at(`leaf${i}`, IVORY, (w, h) => {                        // 장 문짝: 둘레가 살짝 들어간 철판, 아래위 환기 구멍. leaf1은 긁힌 문
-    dirt(w, h, 0.72);
-    ctx.strokeStyle = 'rgba(70,58,36,0.55)'; ctx.lineWidth = 2.5; ctx.strokeRect(11, 14, w - 22, h - 28);
-    ctx.strokeStyle = 'rgba(255,250,232,0.4)'; ctx.lineWidth = 1.5; ctx.strokeRect(14, 17, w - 28, h - 34);
-    for (const y of [54, h - 92]) for (let k = 0; k < 4; k++) { ctx.fillStyle = 'rgba(32,26,18,0.85)'; ctx.fillRect(w * 0.28, y + k * 11, w * 0.44, 3.4); ctx.fillStyle = 'rgba(255,250,232,0.35)'; ctx.fillRect(w * 0.28, y + k * 11 + 3.4, w * 0.44, 1.4); }
-    for (let k = 0; k < 10; k++) { const x = rand() < 0.5 ? rand() * 14 : w - rand() * 14, y = h * (0.45 + rand() * 0.55), r = 2 + rand() * 6; ctx.fillStyle = `rgba(96,46,16,${0.35 + rand() * 0.4})`; ctx.beginPath(); ctx.ellipse(x, y, r * 0.6, r, 0, 0, 7); ctx.fill(); shade(x - 1.5, y, 3, 26 + rand() * 40, x, y + 60, 'rgba(96,46,16,0.35)', 'rgba(96,46,16,0)'); }
-    if (i) for (const [x0, y0, n, len] of [[62, 0.4, 4, 300], [40, 0.5, 3, 150]]) for (let k = 0; k < n; k++) { const x = x0 + k * (17 + rand() * 5), y = h * y0 + rand() * 46, l = len * (0.6 + rand() * 0.5); for (const [o, col, lw] of [[1.6, 'rgba(255,250,232,0.4)', 1], [0, 'rgba(46,38,28,0.7)', 1 + rand() * 1.8]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x + o, y); ctx.bezierCurveTo(x + o + 7, y + l * 0.3, x + o - 16, y + l * 0.6, x + o - 22, y + l); ctx.stroke(); } }      // 긁힌 자국
+  // 아이보리색 나무: 세로로 흐르는 옅은 나뭇결. 모서리와 아래쪽은 칠이 벗겨져 갈색 속이 드러난다
+  const wood = (w, h, doors) => {
+    for (let k = 0; k < w * 1.5; k++) {
+      const x = rand() * w, sway = (rand() - 0.5) * 5, y = rand() * h * 1.2 - h * 0.2, l = h * (0.15 + rand() * 0.7);
+      ctx.strokeStyle = rand() < 0.68 ? `rgba(136,108,68,${0.04 + rand() * 0.13})` : `rgba(255,250,234,${0.05 + rand() * 0.16})`; ctx.lineWidth = 0.5 + rand() * 1.5;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x + sway, y + l * 0.3, x - sway, y + l * 0.7, x + sway * 0.4, y + l); ctx.stroke();
+    }
+    for (const [cx, cy, a] of doors ? [[w * (0.35 + rand() * 0.3), h * (0.18 + rand() * 0.16), 1], [w * (0.35 + rand() * 0.3), h * (0.62 + rand() * 0.18), 0.8]] : []) for (let k = 1; k < 9; k++) {      // 산 모양 무늬결
+      ctx.strokeStyle = `rgba(136,102,56,${0.26 * a * (1 - k / 11)})`; ctx.lineWidth = 1.3; const r = k * 6.2, t = k * 34;
+      ctx.beginPath(); ctx.moveTo(cx - r - 6, cy + 190 + t * 0.4); ctx.bezierCurveTo(cx - r, cy + 40, cx - r * 0.5, cy - t, cx, cy - t - 8); ctx.bezierCurveTo(cx + r * 0.5, cy - t, cx + r, cy + 40, cx + r + 6, cy + 190 + t * 0.4); ctx.stroke();
+    }
+    dirt(w, h, 0.6);
+    const chip = (x, y, rx, ry) => { raggedPath(ctx, x, y, rx, ry, rand, 0.3); ctx.fillStyle = '#75583a'; ctx.fill(); ctx.strokeStyle = 'rgba(44,30,16,0.7)'; ctx.lineWidth = 1.2; ctx.stroke(); };
+    for (let k = 0; k < (doors ? 7 : 4); k++) chip(rand() < 0.5 ? 0 : w, h * (0.35 + rand() * 0.65), 2 + rand() * 4, 6 + rand() * 20);
+    for (let k = 0; k < 5; k++) chip(rand() * w, h, 8 + rand() * 22, 3 + rand() * 12);
+    shade(0, h * 0.93, w, h * 0.07, 0, h, 'rgba(52,36,18,0)', 'rgba(52,36,18,0.6)');                 // 물을 먹은 아래쪽
+  };
+  const IVORY = '#dad3c0';
+  for (const i of [0, 1]) at(`leaf${i}`, IVORY, (w, h) => {                        // 장 문짝. leaf1은 긁힌 문
+    wood(w, h, true);
+    ctx.strokeStyle = 'rgba(70,50,26,0.5)'; ctx.lineWidth = 3; ctx.strokeRect(1, 1, w - 2, h - 2);
+    if (i) for (const [x0, y0, n, len] of [[62, 0.4, 4, 300], [40, 0.5, 3, 150]]) for (let k = 0; k < n; k++) { const x = x0 + k * (17 + rand() * 5), y = h * y0 + rand() * 46, l = len * (0.6 + rand() * 0.5); for (const [o, col, lw] of [[1.6, 'rgba(255,250,232,0.4)', 1.2], [0, 'rgba(84,56,28,0.85)', 1.2 + rand() * 2]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x + o, y); ctx.bezierCurveTo(x + o + 7, y + l * 0.3, x + o - 16, y + l * 0.6, x + o - 22, y + l); ctx.stroke(); } }      // 긁힌 자국
   });
-  at('ivory', IVORY, (w, h) => dirt(w, h));
-  at('inside', '#2a2720', (w, h) => dirt(w, h, 0.6));
+  at('ivory', IVORY, (w, h) => wood(w, h, false));
+  at('inside', '#2f271b', (w, h) => dirt(w, h, 0.6));
   at('plastic', '#b9b6aa', (w, h) => dirt(w, h, 0.7));
   at('charcoal', '#2b2b2c', (w, h) => speckle(ctx, w, h, rand, 900, '190,186,176', 0.14));
   at('glass', '#0b0c0e', (w, h) => { stains(ctx, w, h, rand, 5, '120,116,100', 90, 0.12); speckle(ctx, w, h, rand, 500, '200,196,184', 0.18); });
@@ -1436,6 +1453,7 @@ export function fireLeafTexture() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#a8382c'; ctx.font = `bold 62px ${KO_FONT}`; ctx.fillText('CCTV', 278, 96, 170);
     ctx.fillStyle = '#1b1b1c'; ctx.font = `bold 58px ${KO_FONT}`; ctx.fillText('녹화중입니다', w / 2, 192, w - 76);
+    tornInk(ctx, w, h, 'cctv', rand);
     stains(ctx, w, h, rand, 5, '128,98,48', 130, 0.24);
     speckle(ctx, w, h, rand, 200, '70,56,34', 0.2, 1.4);
   });
@@ -1505,25 +1523,6 @@ export const END_SHEET = { w: 1536, h: 1024, cells: {
   bin_green: [668, 504, 204, 210], bin_white: [876, 504, 204, 210], bin_blue: [668, 718, 204, 210], bin_red: [876, 718, 204, 210],
   ...Object.fromEntries(Object.keys(END_COLORS).map((k, i) => [k, [1088 + (i % 4) * 110, 544 + Math.floor(i / 4) * 150, 106, 146]])),
 } };
-// 소화전함 문짝: 세게 부딪혀 통째로 우그러진 철판. 반듯한 판의 한 점(u, v: 0~1, 왼쪽 위가 0)이 어디로 밀렸는지 [오른쪽, 위, 앞] (m).
-// 도형(corridorend.js)과 그림의 명암이 같은 값을 쓴다
-export const HYDRANT_LEAF = { w: 0.7, h: 1.182 };
-export function hydrantLeaf(u, v) {
-  const { w, h } = HYDRANT_LEAF, X = (u - 0.5) * w, Y = (0.5 - v) * h, smin = (a, b, k) => { const t = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - t * t * k / 4; };
-  // 구덩이: 부딪힌 점에서 여러 방향으로 비스듬히 올라오는 면들이 만난다. 면과 면 사이가 꺾인 줄이 된다. [방향, 면이 끝나는 거리]
-  const pit = (cx, cy, d, faces) => faces.reduce((m, [a, r]) => smin(m, d * (1 - ((X - cx) * Math.cos(a) + (Y - cy) * Math.sin(a)) / r), 0.007), d);
-  const main = Math.max(0, pit(0.03, -0.1, 0.088, [[0.15, 0.46], [0.95, 0.62], [1.75, 0.56], [2.6, 0.5], [3.35, 0.5], [4.2, 0.6], [5.2, 0.68]]));
-  const second = Math.max(0, pit(0.17, 0.3, 0.03, [[0.4, 0.2], [1.7, 0.24], [2.9, 0.2], [4.1, 0.26], [5.3, 0.22]]));
-  const third = Math.max(0, pit(-0.2, -0.36, 0.022, [[0.2, 0.17], [1.5, 0.16], [2.8, 0.2], [4, 0.16], [5.1, 0.15]]));
-  const wave = 0.004 * Math.sin(X * 13 + Y * 5) * Math.sin(Y * 9 + 1);
-  const curl = 0.42 * Math.max(0, -X * 0.75 - Y * 0.66 - 0.5) + 0.3 * Math.max(0, X * 0.8 + Y * 0.6 - 0.55);     // 왼쪽 아래, 오른쪽 위 모서리는 앞으로 접혀 나왔다
-  const mid = (t, c, s) => Math.exp(-(((t - c) / s) ** 2)), side = 2 * X / w, up = 2 * Y / h;
-  // 가운데로 끌려가며 가장자리가 안쪽으로 휜다. 손잡이가 있는 왼쪽이 더 많이 빠졌다
-  const dx = (side < 0 ? 0.034 * mid(Y, -0.08, 0.34) + 0.006 : -0.016 * mid(Y, -0.12, 0.3) - 0.003) * side * side;
-  const dy = (up > 0 ? -0.014 * mid(X, 0.1, 0.22) - 0.004 : 0.026 * mid(X, 0.02, 0.24) + 0.004) * up * up;
-  const turn = 0.011;                                                              // 통째로 조금 돌아가 있다
-  return [dx + turn * (Y - 0.5) * -1 - 0.006, dy + turn * (X - 0.3), curl + wave - main - second - third];
-}
 export function endSheetTexture() {
   const { w: W, h: H, cells } = END_SHEET, rand = rng(4112), [c, ctx] = canvas(W, H);
   const at = (name, draw) => { const [x, y, w, h] = cells[name]; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); draw(w, h); ctx.restore(); };
@@ -1548,23 +1547,13 @@ export function endSheetTexture() {
     ctx.fillStyle = '#1a1918';                                                   // 스피커 구멍
     for (let k = 0; k < 5; k++) for (let i = 0, n = k ? k * 7 : 1; i < n; i++) { const a = i / n * Math.PI * 2; ctx.beginPath(); ctx.arc(382 + Math.cos(a) * k * 9, 88 + Math.sin(a) * k * 9, 2.2, 0, 7); ctx.fill(); }
     // 소화전 사용방법
-    ctx.save(); ctx.translate(26, 196); ctx.fillStyle = '#cfc9b8'; ctx.fillRect(0, 0, 160, 124); ctx.fillStyle = '#9c2620'; ctx.fillRect(3, 3, 154, 26); text('소화전 사용방법', 80, 17, 18, '#e2dccb', 140);
+    ctx.save(); ctx.translate(26, 196); ctx.fillStyle = 'rgba(58,50,36,0.3)'; ctx.fillRect(0, 0, 160, 124); tornClip(ctx, 160, 124, 'howto'); ctx.fillStyle = '#cfc9b8'; ctx.fillRect(0, 0, 160, 124); ctx.fillStyle = '#9c2620'; ctx.fillRect(3, 3, 154, 26); text('소화전 사용방법', 80, 17, 18, '#e2dccb', 140);
     for (let i = 0; i < 4; i++) { const y = 33 + i * 22; ctx.fillStyle = '#9c2620'; ctx.fillRect(3, y, 20, 20); text(i + 1, 13, y + 11, 17, '#e2dccb'); ctx.fillStyle = 'rgba(50,46,40,0.75)'; for (let k = 0; k < 3; k++) ctx.fillRect(28, y + 3 + k * 6, 70 + rand() * 24, 2.4); ctx.strokeStyle = 'rgba(90,40,34,0.8)'; ctx.lineWidth = 1.5; ctx.strokeRect(131, y + 2, 22, 16); ctx.beginPath(); ctx.arc(142, y + 10, 5, 0, 7); ctx.stroke(); }
+    tornInk(ctx, 160, 124, 'howto', rand);
     ctx.restore();
     brass('소', 250, 372, 56); brass('화', 250, 500, 56); brass('전', 250, 628, 56);
     brass('방', 140, 712, 48); brass('수', 246, 712, 48); brass('구', 352, 712, 48);
     grime(w, h, 0.8); rust(w, h, 26);
-    ctx.lineCap = 'round';                                                       // 부딪힌 자리의 긁힌 자국
-    for (let i = 0; i < 26; i++) { const x = w * (0.42 + rand() * 0.32), y = h * (0.5 + rand() * 0.28), l = 12 + rand() * 60, a = -0.5 + rand() * 0.5; ctx.strokeStyle = rand() < 0.5 ? 'rgba(222,218,206,0.4)' : 'rgba(24,21,17,0.5)'; ctx.lineWidth = 0.7 + rand() * 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke(); }
-    const deep = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) deep[y * w + x] = -hydrantLeaf(x / w, y / h)[2];
-    const [X, Y] = cells.hydrant, img = ctx.getImageData(X, Y, w, h), p = img.data;      // 우그러진 면의 명암: 위를 보는 면은 밝고 아래를 보는 면은 어둡다
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const a = Math.max(1, Math.min(w - 2, x)), b = Math.max(1, Math.min(h - 2, y));
-      const gx = (deep[b * w + a + 1] - deep[b * w + a - 1]) / (2 / w * HYDRANT_LEAF.w), gy = (deep[(b + 1) * w + a] - deep[(b - 1) * w + a]) / (2 / h * HYDRANT_LEAF.h);
-      const k = Math.max(0.35, Math.min(1.6, 1.06 - gy * 1.35 - gx * 0.75 - deep[y * w + x] * 1.2)), i = (y * w + x) * 4;
-      if (k !== 1) for (let c = 0; c < 3; c++) p[i + c] *= k;
-    }
-    ctx.putImageData(img, X, Y);
   });
   at('extinguisher', (w, h) => { steel(w, h); seam(8, 8, w - 16, h - 16); brass('소', 112, 90, 44); brass('화', 112, 208, 44); brass('기', 112, 326, 44); grime(w, h, 0.8); rust(w, h, 9); });
   at('extsign', (w, h) => {
@@ -1572,6 +1561,7 @@ export function endSheetTexture() {
     text('소화기', w / 2, 42, 44, '#99261f', w - 24); ctx.fillStyle = '#99261f'; ctx.fillRect(12, 78, w - 24, 108);
     ctx.fillStyle = '#cdc6b4'; ctx.beginPath(); ctx.moveTo(63, 88); ctx.lineTo(87, 88); ctx.lineTo(87, 138); ctx.lineTo(104, 138); ctx.lineTo(75, 178); ctx.lineTo(46, 138); ctx.lineTo(63, 138); ctx.closePath(); ctx.fill();
     for (const x of [28, 122]) { ctx.beginPath(); ctx.ellipse(x, 124, 11, 22, 0, 0, 7); ctx.fill(); ctx.fillRect(x - 5, 92, 10, 12); }
+    tornInk(ctx, w, h, 'extsign', rand);
     grime(w, h, 0.7);
   });
   at('label', (w, h) => { ctx.fillStyle = '#4a4b4c'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = 'rgba(190,190,184,0.6)'; for (let i = 0; i < 7; i++) ctx.fillRect(8, 10 + i * 7, 90 + rand() * 30, 2); for (let i = 0; i < 4; i++) ctx.fillRect(12 + i * 28, 66, 22, 24); ctx.fillStyle = '#23261f'; ctx.beginPath(); ctx.arc(154, 26, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#c4c0b2'; ctx.fillRect(148, 50, 12, 38); grime(w, h, 0.6); });

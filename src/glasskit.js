@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TEX as T, part, tube, merge, matrix } from './classroom.js';
+import { tornPlane } from './torn.js';
 import { FRONT_SHEET } from './textures.js';
 
 // 스테인리스 틀에 끼운 유리벽과 유리문에 쓰는 도구. 교무실(officefront.js)과 1학년부·학생자치실(glassfront.js)이 같이 쓴다.
@@ -47,9 +48,9 @@ export function glassKit({ Z, wall, skirting, rand }) {
   };
   const slab = (x0, x1, y0, y1, z0, z1) => part(x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   const pane = (x0, x1, y0, y1, z) => new THREE.PlaneGeometry(x1 - x0, y1 - y0).translate((x0 + x1) / 2, (y0 + y1) / 2, z);
-  const print = (name, w, h, x, y, z) => {
-    const [sx, sy, sw, sh] = FRONT_SHEET.cells[name], S = FRONT_SHEET.size, g = pane(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z), uv = g.attributes.uv;
-    for (let i = 0; i < 4; i++) uv.setXY(i, (sx + 1 + uv.getX(i) * (sw - 2)) / S, 1 - (sy + 1 + (1 - uv.getY(i)) * (sh - 2)) / S);
+  const print = (name, w, h, x, y, z, torn) => {             // torn: 찢어진 모양의 이름 (torn.js)
+    const [sx, sy, sw, sh] = FRONT_SHEET.cells[name], S = FRONT_SHEET.size, g = torn ? tornPlane(w, h, torn).translate(x, y, z) : pane(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (sx + 1 + uv.getX(i) * (sw - 2)) / S, 1 - (sy + 1 + (1 - uv.getY(i)) * (sh - 2)) / S);
     return g;
   };
   // 유리 한 장. backed: 뒤가 벽이라 안이 안 보인다
@@ -148,8 +149,8 @@ export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign
   }
   // 손잡이 옆이 깨져 있다 (누가 손을 넣어 열려고 한 듯한 구멍)
   shatter(0.055, LW - 0.055, 0.11, HEAD - 0.088, [LW - 0.2, 1.1], { spokes: 12, hole: 0.11, seed, regions: [[0.055, LW - 0.055, false]], z: 0, line: 0.0024 });
-  if (sign) put('sheet', print('sign', 0.31, 0.24, 0.47, 1.5, 0.006));
-  if (sign) put('white', pane(-0.155, 0.155, -0.12, 0.12, 0).rotateY(Math.PI).translate(0.47, 1.5, -0.002));
+  if (sign) put('sheet', print('sign', 0.31, 0.24, 0.47, 1.5, 0.006, 'office'));
+  if (sign) put('white', tornPlane(0.31, 0.24, 'office', true).translate(0.47, 1.5, -0.002));
   for (const s of [-1, 1]) {
     put('steel', tube(0.014, 0.6, LW - 0.1, 0.98, s * 0.062));
     for (const y of [0.76, 1.2]) put('steel', tube(0.009, 0.05, LW - 0.085, y, s * 0.038, Math.PI / 2));

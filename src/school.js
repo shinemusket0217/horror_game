@@ -4,8 +4,8 @@ import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, M
 import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildGlassFront } from './glassfront.js';
-import { buildStairDoors, stairDoorEdge } from './firedoors.js';
-import { buildCorridorEnd, hydrantHole } from './corridorend.js';
+import { buildStairDoors } from './firedoors.js';
+import { buildCorridorEnd } from './corridorend.js';
 import { bayWindows, buildBayWindows } from './railwindow.js';
 import { FALL_SPOT } from './falltile.js';
 import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoardedWindow } from './corridor.js';
@@ -463,10 +463,6 @@ export function buildFloor(scene, map, floorNo) {
   for (const w of boarded) holes.push({ orient: w.side === 'n' || w.side === 's' ? 'x' : 'z', x: w.x, z: w.z, half: w.width / 2, h: w.y1 ?? BOARD.y1, sill: w.y0 ?? BOARD.y0 });
   const bays = plain ? [] : (F.corridorBays || []);
   for (const w of bays.flatMap(bayWindows)) holes.push({ orient: 'x', x: (w.L + w.R) / 2, z: w.z - T / 2, half: (w.R - w.L) / 2, h: w.y1, sill: w.y0 });
-  if (F.corridorEnd && !plain) {      // 소화전함이 들어갈 자리. 방화문의 x, w가 맵에 벽과 꼭 맞게 적혀 있어야 한다 (fitWalls가 늘리면 어긋난다)
-    const b = F.barriers.find((k) => k.type === 'stairDoors'), k = hydrantHole(stairDoorEdge(b));
-    holes.push({ orient: 'x', x: (k.L + k.R) / 2, z: b.z + b.d - T / 2, half: (k.R - k.L) / 2, h: k.y1, sill: k.y0 });
-  }
   for (const d of F.innerDoors || []) holes.push({ orient: null, x: d.x, z: d.z, half: d.width / 2, h: opt.doorHeight });
 
   // 엘리베이터: 통로 벽 + 문 자리에 구멍, 문짝은 닫힌 채로
