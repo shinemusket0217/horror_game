@@ -19,7 +19,7 @@ const NEAR_Z = -5.2;                // 컷신이 끝날 때 있는 곳 (창으�
 const HOLD_Z = -4.3;                // 숨기 전까지 여기를 넘지 않는다 (앞문 바로 앞)
 const DOOR = { x: 5.15, z: -3.38 }; // 숨은 뒤 멈춰 서는 앞문 앞 (손전등이 문짝 창 바로 앞에 오는 자리)
 const PANE = { x: 4.62, y: 1.5, z: -3.62 };   // 안을 비추는 문짝 창
-const SHOULDER = new THREE.Vector3(-0.196, 1.39, -0.01);
+const SHOULDER = new THREE.Vector3(-0.25, 1.388, -0.024);
 const SPEED = 0.55;                 // 걷는 속도 (m/s)
 const STEP = 0.8;                   // 한 걸음 (m). 느리고 무겁게
 const CADENCE = SPEED / STEP;       // 1초에 몇 걸음
@@ -213,7 +213,7 @@ export class Intruder {
     mesh(headGeometry(), head, 0, 0, 0).material = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1, metalness: 1 });
     this.legs = [-1, 1].map((s) => {
       const leg = new Leg(s, mat);
-      leg.mesh.position.set(s * 0.082, 0.9, 0);
+      leg.mesh.position.set(s * 0.09, 0.9, 0);
       body.add(leg.mesh);
       return leg;
     });
@@ -582,6 +582,7 @@ export class Intruder {
 
     // ── 왼손 ── 평소에는 늘어뜨린다 (숙여도 아래로). 달려들 때는 플레이어 쪽으로 뻗고, 문틀을 잡고, 스위치를 누른다
     const swing = sw * 0.3 - bend, S = armL.mesh.position;
+    S.x = -SHOULDER.x - 0.055 * grip;                 // 팔을 치켜들면 어깨가 안쪽으로 모인다 (넓은 어깨가 문틀에 걸리지 않게)
     const wrist = this._v1.set(0.015, -0.794, 0.08).applyAxisAngle(_X, swing), pole = this._v3.set(0.35, 0, -1);
     let w = 0;
     this.tuck = grip;                                 // 문을 지날 때는 오른쪽 팔꿈치도 몸 쪽으로 붙인다
@@ -592,7 +593,7 @@ export class Intruder {
       f.set(way, 0.1, 0).normalize(); p.set(-way * 0.1, 1, 0).normalize();
       w = grip; curl = 0.1 + 0.62 * ease((grip - 0.8) / 0.2);
       this._target.set(LINTEL.x + way * 0.015, LINTEL.y - 0.028, GATE + (way < 0 ? 0.2 : -0.2)).addScaledVector(f, WRIST * PALM * 1.2);
-      pole.lerp(_v.set(0.4, -1, -0.5), grip);            // 긴 팔꿈치가 옆 문짝을 뚫지 않게 아래로
+      pole.lerp(_v.set(-0.15, -1, -0.5), grip);            // 긴 팔꿈치가 옆 문짝을 뚫지 않게 아래로
     } else if (press > 0) {
       f.set(0.1, -0.55, -0.83).normalize(); p.set(0, -0.83, 0.55);
       w = press; curl = 0.12;

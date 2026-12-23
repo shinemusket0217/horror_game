@@ -688,20 +688,21 @@ function updateHidden(dt) {
   updateRegret(hunted ? intruder.h : null);
 }
 
-// ── 심장 소리 ── 숨어 있는 동안 뛴다. 느리고 작게 시작해, 그 사람이 가까울수록 빨라지면서 커진다. 가고 나면 천천히 가라앉는다
+// ── 심장 소리 ── 숨어 있는 동안 뛴다. 느리고 작게 시작해, 그 사람이 가까울수록 빨라지면서 커진다. 가고 나면 천천히 가라앉다가 멎는다
 // 들켜서 불이 다 꺼진 동안에도 뛰다가, 손이 뻗어 오는 순간 끊긴다
 let fear = 0;
 function updateHeart(dt) {
   if (!hide.on || dead || !player.locked || (grab && grab.k > 0)) { stopHeartbeat(); if (!hide.on || dead) fear = 0; return; }
   let to = 0;
-  if (intruder.active) {
+  // 문을 닫고 나간 뒤에는 (멀어지는 발소리가 남아 있어도) 무서울 것이 없다
+  if (intruder.active && !(intruder.mode === 'visit' && intruder.v >= SHUT)) {
     intruder.root.localToWorld(_heart.set(intruder.x, 0, intruder.z));
     const d = Math.hypot(_heart.x - camera.position.x, _heart.z - camera.position.z);
     const inside = intruder.mode === 'visit' && intruder.v > 3 && intruder.v < SHUT, low = inside ? 0.55 : 0.25;      // 자물쇠 소리부터 문이 닫힐 때까지는 특히
     to = grab || intruder.mode === 'hunt' ? 1 : low + (0.95 - low) * THREE.MathUtils.clamp((7 - d) / 5, 0, 1);
   }
   fear += (to - fear) * (1 - Math.exp(-dt * (to <= fear ? 0.22 : to === 1 ? 1.2 : 0.35)));
-  heartbeat(fear);
+  if (to === 0 && fear < 0.06) stopHeartbeat(); else heartbeat(fear);      // 다 가라앉으면 멎는다. 떠난 뒤 다시 숨으면 처음부터 안 뛴다
 }
 const _heart = new THREE.Vector3();
 
