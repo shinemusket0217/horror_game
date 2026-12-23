@@ -9,6 +9,7 @@ import { FIRE_LEAF, fireLeafTexture } from './textures.js';
 // 벽에는 열린 문짝이 들어가는 얕은 틀이 둘러져 있다. 닫히면 복도 쪽으로 보이는 면에 CCTV 안내문이 붙어 있다.
 // b: 막을 자리 { x, z, w, d, open }, z + d = 복도 쪽 벽면. 벽 두께는 문틀 깊이(LINE)와 같고, 문틀은 복도 쪽 벽면에 맞춘다. open: 문이 열려 있는지
 const F = 0.06, H = 2.18, THICK = 0.045, LINE = 0.3;      // 틀 폭, 문 높이, 문짝 두께, 문틀 깊이 = 벽 두께
+export const stairDoorEdge = (b) => b.x + F + (b.w - F * 2) * 2 / 3;      // 통로 오른쪽 문틀의 x
 let mats;
 
 export function buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall, colliders }) {

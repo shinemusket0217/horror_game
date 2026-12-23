@@ -1447,20 +1447,24 @@ export const END_SHEET = { w: 1536, h: 1024, cells: {
   bin_green: [668, 504, 204, 210], bin_white: [876, 504, 204, 210], bin_blue: [668, 718, 204, 210], bin_red: [876, 718, 204, 210],
   ...Object.fromEntries(Object.keys(END_COLORS).map((k, i) => [k, [1088 + (i % 4) * 110, 544 + Math.floor(i / 4) * 150, 106, 146]])),
 } };
-// 소화전함 앞면이 안으로 우그러진 깊이 (m). u, v: 앞면의 0~1 (왼쪽 위가 0). 도형(corridorend.js)과 그림의 명암이 같은 값을 쓴다
-export function hydrantDent(u, v) {
-  const X = u * 0.73, Y = v * 1.21, soft = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-  let deep = 0;
-  for (const [cx, cy, rx, ry, turn, d] of [[0.43, 0.74, 0.3, 0.38, 0.5, 0.024], [0.5, 0.6, 0.15, 0.19, -0.4, 0.012], [0.3, 0.92, 0.16, 0.13, 0.3, 0.009]]) {      // 넓고 완만하게 눌린 자리 (m)
-    const c = Math.cos(turn), n = Math.sin(turn), x = ((X - cx) * c + (Y - cy) * n) / rx, y = ((Y - cy) * c - (X - cx) * n) / ry;
-    deep += d * soft(1 - Math.hypot(x, y));
-  }
-  for (const [x0, y0, x1, y1, r0, r1, d] of [[0.17, 0.84, 0.43, 0.73, 0.06, 0.12, 0.009], [0.41, 0.75, 0.62, 0.45, 0.055, 0.11, 0.009], [0.42, 0.72, 0.55, 1.0, 0.1, 0.05, 0.008]]) {      // 철판이 꺾인 줄: 한 점에서 세 갈래. r0, r1은 줄 양쪽의 폭
-    const l = Math.hypot(x1 - x0, y1 - y0), ax = (x1 - x0) / l, ay = (y1 - y0) / l, t = ((X - x0) * ax + (Y - y0) * ay) / l, q = (Y - y0) * ax - (X - x0) * ay;
-    const k = Math.min(soft(t * 1.7 + 0.1), soft((1.1 - t) * 1.7)), b = q + 0.012 * Math.sin(t * 7 + x0 * 20);      // 끝으로 갈수록 얕고 가늘다. 줄은 조금 휘었다
-    if (k > 0) deep += d * k * Math.max(0, 1 - Math.abs(b) / ((b < 0 ? r0 : r1) * (0.4 + 0.6 * k)));
-  }
-  return deep * Math.min(1, u * 12, (1 - u) * 12, (1 - v) * 12, Math.max(0, (v - 0.235) * 14));      // 틀과, 위쪽 경종 칸은 멀쩡하다
+// 소화전함 문짝: 세게 부딪혀 통째로 우그러진 철판. 반듯한 판의 한 점(u, v: 0~1, 왼쪽 위가 0)이 어디로 밀렸는지 [오른쪽, 위, 앞] (m).
+// 도형(corridorend.js)과 그림의 명암이 같은 값을 쓴다
+export const HYDRANT_LEAF = { w: 0.7, h: 1.182 };
+export function hydrantLeaf(u, v) {
+  const { w, h } = HYDRANT_LEAF, X = (u - 0.5) * w, Y = (0.5 - v) * h, smin = (a, b, k) => { const t = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - t * t * k / 4; };
+  // 구덩이: 부딪힌 점에서 여러 방향으로 비스듬히 올라오는 면들이 만난다. 면과 면 사이가 꺾인 줄이 된다. [방향, 면이 끝나는 거리]
+  const pit = (cx, cy, d, faces) => faces.reduce((m, [a, r]) => smin(m, d * (1 - ((X - cx) * Math.cos(a) + (Y - cy) * Math.sin(a)) / r), 0.007), d);
+  const main = Math.max(0, pit(0.03, -0.1, 0.088, [[0.15, 0.46], [0.95, 0.62], [1.75, 0.56], [2.6, 0.5], [3.35, 0.5], [4.2, 0.6], [5.2, 0.68]]));
+  const second = Math.max(0, pit(0.17, 0.3, 0.03, [[0.4, 0.2], [1.7, 0.24], [2.9, 0.2], [4.1, 0.26], [5.3, 0.22]]));
+  const third = Math.max(0, pit(-0.2, -0.36, 0.022, [[0.2, 0.17], [1.5, 0.16], [2.8, 0.2], [4, 0.16], [5.1, 0.15]]));
+  const wave = 0.004 * Math.sin(X * 13 + Y * 5) * Math.sin(Y * 9 + 1);
+  const curl = 0.42 * Math.max(0, -X * 0.75 - Y * 0.66 - 0.5) + 0.3 * Math.max(0, X * 0.8 + Y * 0.6 - 0.55);     // 왼쪽 아래, 오른쪽 위 모서리는 앞으로 접혀 나왔다
+  const mid = (t, c, s) => Math.exp(-(((t - c) / s) ** 2)), side = 2 * X / w, up = 2 * Y / h;
+  // 가운데로 끌려가며 가장자리가 안쪽으로 휜다. 손잡이가 있는 왼쪽이 더 많이 빠졌다
+  const dx = (side < 0 ? 0.034 * mid(Y, -0.08, 0.34) + 0.006 : -0.016 * mid(Y, -0.12, 0.3) - 0.003) * side * side;
+  const dy = (up > 0 ? -0.014 * mid(X, 0.1, 0.22) - 0.004 : 0.026 * mid(X, 0.02, 0.24) + 0.004) * up * up;
+  const turn = 0.011;                                                              // 통째로 조금 돌아가 있다
+  return [dx + turn * (Y - 0.5) * -1 - 0.006, dy + turn * (X - 0.3), curl + wave - main - second - third];
 }
 export function endSheetTexture() {
   const { w: W, h: H, cells } = END_SHEET, rand = rng(4112), [c, ctx] = canvas(W, H);
@@ -1494,11 +1498,12 @@ export function endSheetTexture() {
     grime(w, h, 0.8); rust(w, h, 26);
     ctx.lineCap = 'round';                                                       // 부딪힌 자리의 긁힌 자국
     for (let i = 0; i < 26; i++) { const x = w * (0.42 + rand() * 0.32), y = h * (0.5 + rand() * 0.28), l = 12 + rand() * 60, a = -0.5 + rand() * 0.5; ctx.strokeStyle = rand() < 0.5 ? 'rgba(222,218,206,0.4)' : 'rgba(24,21,17,0.5)'; ctx.lineWidth = 0.7 + rand() * 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke(); }
+    const deep = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) deep[y * w + x] = -hydrantLeaf(x / w, y / h)[2];
     const [X, Y] = cells.hydrant, img = ctx.getImageData(X, Y, w, h), p = img.data;      // 우그러진 면의 명암: 위를 보는 면은 밝고 아래를 보는 면은 어둡다
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const u = x / w, v = y / h, e = 0.004, d = hydrantDent(u, v);
-      const gy = (hydrantDent(u, v + e) - hydrantDent(u, v - e)) / (2 * e * 1.21), gx = (hydrantDent(u + e, v) - hydrantDent(u - e, v)) / (2 * e * 0.73);
-      const k = Math.max(0.35, Math.min(1.6, 1 - gy * 1.9 - gx * 0.9 - d * 5)), i = (y * w + x) * 4;
+      const a = Math.max(1, Math.min(w - 2, x)), b = Math.max(1, Math.min(h - 2, y));
+      const gx = (deep[b * w + a + 1] - deep[b * w + a - 1]) / (2 / w * HYDRANT_LEAF.w), gy = (deep[(b + 1) * w + a] - deep[(b - 1) * w + a]) / (2 / h * HYDRANT_LEAF.h);
+      const k = Math.max(0.35, Math.min(1.6, 1.06 - gy * 1.35 - gx * 0.75 - deep[y * w + x] * 1.2)), i = (y * w + x) * 4;
       if (k !== 1) for (let c = 0; c < 3; c++) p[i + c] *= k;
     }
     ctx.putImageData(img, X, Y);
