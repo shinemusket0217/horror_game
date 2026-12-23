@@ -13,7 +13,8 @@ const SKEW = 0.07;              // 오른쪽 끝이 앞으로 나온 각도
 const LEFT = -4.0;              // 떨어진 TV의 왼쪽 끝
 const TIP_END = Math.PI - TILT; // 화면 쪽으로 넘어간 각도: 0 = 걸려 있을 때, 바닥에 닿으면 TIP_END
 const G = 9.8;
-const CREAK_EVERY = 3.4;        // 바라보기 전까지 삐걱거리는 간격 (초)
+const CREAK_EVERY = 4.8;        // 바라보기 전까지 삐걱거리는 간격 (초): 녹음 한 바퀴
+const CREAKS = [0.17, 1.39, 2.6, 3.86];     // 그 안에서 '삐걱' 소리가 나는 때. 그때마다 흔들린다
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
@@ -129,8 +130,12 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
         t += dt;
         if (Math.floor(t / CREAK_EVERY) !== before) this.onCreak();
         const s = t % CREAK_EVERY, sag = Math.min(3, before + ease(s / 0.5));
-        const shake = s < 1 ? Math.sin(t * 55) * 0.006 * (1 - s) : 0;
-        g.rotation.set(0.02, 0, 0.03 + 0.012 * sag + shake);
+        let shake = 0, sway = 0;
+        for (const at of CREAKS) {
+          const k = s - at;
+          if (k > 0 && k < 0.7) { shake += Math.sin(k * 55) * 0.006 * (1 - k / 0.7); sway += Math.sin(k / 0.7 * Math.PI) * 0.014; }
+        }
+        g.rotation.set(0.02 + sway, 0, 0.03 + 0.012 * sag + shake);
         g.position.set(home.x, home.y - 0.01 * sag, home.z + 0.02);
         return;
       }

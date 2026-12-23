@@ -121,46 +121,31 @@ export class Letterbox {
   }
 }
 
-const pathLength = (path) => path.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - path[i].x, p.z - path[i].z), 0);
-// 꺾은선 길을 d미터 갔을 때의 자리
-function along(path, d) {
-  let { x, z } = path[0];
-  for (let i = 0; i + 1 < path.length && d > 0; i++) {
-    const a = path[i], b = path[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z), k = Math.min(1, d / len);
-    x = lerp(a.x, b.x, k);
-    z = lerp(a.z, b.z, k);
-    d -= len;
-  }
-  return { x, z };
-}
-
 // ── 방 조사 뒤 컷신의 카메라 ──
-// 바라보던 TV가 떨어지고(1초쯤에 쾅) → 5초쯤 조용한 채로 TV를 보다가 → 멀리서 발소리가 나자 제자리에서 앞문 쪽을 보고
+// TV가 떨어지고 난 뒤 시작한다: 떨어진 TV 쪽으로 고개를 돌려 조용히 보다가 → 멀리서 발소리가 나자 제자리에서 앞문 쪽을 보고
 // → 다가오는 사람이 창으로 보이기 직전에 끝난다. (복도의 사람은 intruder.js, TV는 hideout.js)
 export class RoomCutscene {
-  static LOOK_TV = [0, 0.45];       // 떨어지는 TV를 화면 가운데로 잡는 구간 (초)
-  static LOOK_DOOR = [6.8, 8.2];    // 앞문 쪽으로 돌리는 구간
-  static STEPS_AT = 6.0;            // 복도에서 발소리와 불빛이 시작되는 때
-  static END = 12.4;
+  static LOOK_DOOR = [5.1, 6.5];    // 앞문 쪽으로 돌리는 구간 (초)
+  static STEPS_AT = 4.3;            // 복도에서 발소리와 불빛이 시작되는 때
+  static END = 10.7;
   constructor({ onDone } = {}) { this.active = false; this.onDone = onDone; }
 
-  // path: [지금 자리] 또는 떨어지는 TV를 피해 얼른 비켜서는 길 [지금 자리, 비켜선 자리]. tv, door: 바라볼 곳 (tv는 움직인다)
-  start({ yaw, pitch, tv, door, path }) {
+  // at: 서 있는 자리. tv, door: 바라볼 곳
+  start({ yaw, pitch, tv, door, at }) {
     this.from = { yaw, pitch };
     this.seen = {};
     this.tv = tv; this.door = door;
-    this.path = path;
-    this.length = pathLength(path);
-    // 화면 구석에 걸친 TV로 고개를 돌릴 때는 돌리는 각도만큼 더 걸린다 (바닥에 부딪히는 1초 전까지)
-    const at = path[0], turn = Math.atan2(-(tv.x - at.x), -(tv.z - at.z)) - yaw;
-    this.look = Math.min(0.85, RoomCutscene.LOOK_TV[1] + 0.45 * Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))));
+    this.at = at;
+    // TV 쪽으로 고개를 돌리는 시간: 많이 돌릴수록 더 걸린다
+    const turn = Math.atan2(-(tv.x - at.x), -(tv.z - at.z)) - yaw;
+    this.look = 0.6 + 0.4 * Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
     this.t = 0;
     this.active = true;
   }
 
   // 지금 자리에서 p를 보는 각도. 짧은 쪽으로 돌도록 지난 프레임(없으면 ref)과 이어지는 값을 고른다
-  _aim(key, p, x, eyeY, z, ref) {
-    const dx = p.x - x, dz = p.z - z, raw = Math.atan2(-dx, -dz), last = this.seen[key] ?? ref;
+  _aim(key, p, eyeY, ref) {
+    const dx = p.x - this.at.x, dz = p.z - this.at.z, raw = Math.atan2(-dx, -dz), last = this.seen[key] ?? ref;
     const yaw = this.seen[key] = last + Math.atan2(Math.sin(raw - last), Math.cos(raw - last));
     return { yaw, pitch: Math.atan2(p.y - eyeY, Math.hypot(dx, dz)) };
   }
@@ -169,12 +154,11 @@ export class RoomCutscene {
   update(dt, eyeY) {
     this.t += dt;
     const C = RoomCutscene;
-    const { x, z } = along(this.path, this.length * span(this.t, 0, 0.2 + this.length / 2.5));
-    const tv = this._aim('tv', this.tv, x, eyeY, z, this.from.yaw);
-    const door = this._aim('door', this.door, x, eyeY, z, tv.yaw);
-    const a = span(this.t, C.LOOK_TV[0], this.look), b = span(this.t, ...C.LOOK_DOOR);
+    const tv = this._aim('tv', this.tv, eyeY, this.from.yaw);
+    const door = this._aim('door', this.door, eyeY, tv.yaw);
+    const a = span(this.t, 0, this.look), b = span(this.t, ...C.LOOK_DOOR);
     const pose = {
-      x, z,
+      x: this.at.x, z: this.at.z,
       yaw: lerp(lerp(this.from.yaw, tv.yaw, a), door.yaw, b),
       pitch: lerp(lerp(this.from.pitch, tv.pitch, a), door.pitch, b) + Math.sin(this.t * 1.6) * 0.004 * a,   // 가만히 볼 때도 숨 쉬는 만큼 흔들린다
       zoomTv: span(this.t, 0, 1.3) * (1 - b), zoom: b,

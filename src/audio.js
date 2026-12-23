@@ -297,11 +297,20 @@ export function distantStep(pos, run = false) {
 }
 
 // 벽에 걸린 TV: 나사가 빠지며 '끼이익 드득'
+// 거치대가 흔들리며 네 번 삐걱이는 녹음(4.8초)을 함께 튼다. TV가 떨어지면 끊는다
+let creakOut = null;
 export function tvCreakSound(pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime, p = place(a, pos, { ref: 3.5, life: 1.2 });
+  const t = a.currentTime, p = place(a, pos, { ref: 3.5, life: 5 });
   for (let i = 0; i < 12; i++) burst(a, t + i * 0.08 + Math.random() * 0.03, p, { dur: 0.05, type: 'bandpass', freq: 500 + i * 45 + Math.random() * 300, q: 7, gain: 0.4 });
+  creakOut = a.createGain();
+  creakOut.connect(p);
+  sample(a, t, creakOut, 'tvcreak', { gain: 0.38 });
+}
+export function stopCreak() {
+  if (creakOut) creakOut.gain.setTargetAtTime(0, creakOut.context.currentTime, 0.03);
+  creakOut = null;
 }
 
 // TV 모서리가 충전함(속이 빈 철제 상자)에 부딪히는 '텅' (k: 세기)
@@ -314,22 +323,11 @@ export function tvHitSound(k, pos) {
   burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 2100, q: 1, gain: 0.5 * k });
 }
 
-// 넘어간 TV가 바닥에 부딪힐 때: '쾅' + 유리 깨지는 소리
+// 넘어간 TV가 바닥에 부딪힐 때 (녹음)
 export function tvCrashSound(pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 4, life: 1.2 }), r = Math.random;
-  const o = a.createOscillator(), og = a.createGain();
-  o.frequency.setValueAtTime(110, t);
-  o.frequency.exponentialRampToValueAtTime(42, t + 0.25);
-  og.gain.setValueAtTime(0.9, t);
-  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
-  o.connect(og).connect(out);
-  o.start(t);
-  o.stop(t + 0.42);
-  burst(a, t, out, { dur: 0.3, type: 'lowpass', freq: 700, gain: 1.1 });
-  burst(a, t, out, { dur: 0.16, type: 'bandpass', freq: 1500, q: 0.7, gain: 0.7 });
-  for (let i = 0; i < 26; i++) burst(a, t + 0.02 + r() * r() * 0.8, out, { dur: 0.02 + r() * 0.05, type: 'bandpass', freq: 3000 + r() * 5000, q: 4, gain: 0.12 + r() * 0.25, attack: 0.001 });
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 4, life: 2.4 }), 'tvfall', { gain: 0.65 });
 }
 
 // ── 잡혀서 죽을 때 ── 목이 끓는 녹음을 그대로 튼다. 앞에 0.1초쯤 비어 있어서, 손이 뻗기 시작할 때 틀면 얼굴에 닿는 순간 터진다
