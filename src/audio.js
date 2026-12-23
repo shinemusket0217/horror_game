@@ -323,20 +323,11 @@ export function tileCrackSound(pos) {
     burst(a, t + at, out, { dur: 0.07, type: 'lowpass', freq: 380, gain: 0.8 * k });
   }
 }
-// 석고 타일이 바닥에 떨어져 깨진다: '퍽' + 조각이 달그락 + 부스러기가 흩어지는 소리
+// 천장 타일이 바닥에 떨어져 깨진다 (녹음: 시작하자마자 부딪힌다)
 export function tileCrashSound(pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 3.4, max: 1.5, life: 2, boom: 0.35 }), r = Math.random;
-  burst(a, t, out, { dur: 0.2, type: 'lowpass', freq: 260, gain: 2.7 });
-  burst(a, t, out, { dur: 0.12, type: 'bandpass', freq: 750, q: 0.8, gain: 1.9 });
-  burst(a, t, out, { dur: 0.16, type: 'bandpass', freq: 2300, q: 0.6, gain: 1.3 });
-  for (const [at, k] of [[0.09, 0.8], [0.17, 0.6], [0.24, 0.7], [0.33, 0.35], [0.41, 0.3], [0.52, 0.18]]) {
-    const u = at + r() * 0.03;
-    burst(a, t + u, out, { dur: 0.05, type: 'bandpass', freq: 850 + r() * 700, q: 2, gain: 1.7 * k });
-    burst(a, t + u, out, { dur: 0.05, type: 'lowpass', freq: 350, gain: 1.0 * k });
-  }
-  for (let i = 0; i < 26; i++) burst(a, t + 0.05 + r() * r() * 0.9, out, { dur: 0.012 + r() * 0.02, type: 'bandpass', freq: 2500 + r() * 3000, q: 2, gain: 0.12 + r() * 0.35 });
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 3.4, max: 1.5, life: 2, boom: 0.35 }), 'tilebreak', { gain: 0.8 });
 }
 
 // 천장 구멍으로 손이 끌려 들어간다: 마른 살이 타일을 '스윽' 스치고, 위에서 '톡, 드득' 하고 멀어진다

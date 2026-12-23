@@ -1,6 +1,6 @@
 # 녹음된 효과음
 
-`glass1`~`glass4`, `locked`, `tvfall`, `tvslam`은 **CC BY-SA 3.0**이라 출처를 밝혀야 하고, 고친 것도 같은 조건으로 나눠야 한다 (표기는 `CREDITS.md`와 게임의 H 패널 '소리 출처'). `tvcreak`은 출처를 밝히지 않아도 되는 소리다. 나머지는 모두 CC0 1.0(출처를 밝히지 않아도 되고, 고치거나 배포해도 된다)이다. 재생은 `src/samples.js`, 쓰는 곳은 `src/audio.js`.
+`glass1`~`glass4`, `locked`, `tvfall`, `tvslam`, `tilebreak`은 **CC BY-SA 3.0**이라 출처를 밝혀야 하고, 고친 것도 같은 조건으로 나눠야 한다 (표기는 `CREDITS.md`와 게임의 H 패널 '소리 출처'). `tvcreak`은 출처를 밝히지 않아도 되는 소리다. 나머지는 모두 CC0 1.0(출처를 밝히지 않아도 되고, 고치거나 배포해도 된다)이다. 재생은 `src/samples.js`, 쓰는 곳은 `src/audio.js`.
 
 | 파일 | 내용 | 출처 |
 | --- | --- | --- |
@@ -15,3 +15,4 @@
 | `tvfall.mp3` | TV가 바닥에 떨어질 때 | CM-SS13과 OpenSourceWeb의 소리를 고친 것 (Space Station 14를 거쳐) https://github.com/space-wizards/space-station-14 (CC BY-SA 3.0) |
 | `tvcreak.mp3` | 벽에 걸린 TV가 삐걱거릴 때 | 받은 파일 swing_loop1 (출처 표기 필요 없음) |
 | `tvslam.mp3` | 떨어지던 TV가 흰 충전함에 부딪힐 때 | metal_slam2, OpenSourceWeb, mirrorcult가 편집 (Space Station 14를 거쳐) https://github.com/Open-SourceWeb/OpenSourceWeb (CC BY-SA 3.0) |
+| `tilebreak.mp3` | 복도 천장 타일이 떨어져 깨질 때 | glass_break1, CM-SS13 (Space Station 14를 거쳐) https://github.com/cmss13-devs/cmss13 (CC BY-SA 3.0) |

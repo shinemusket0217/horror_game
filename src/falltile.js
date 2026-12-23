@@ -3,12 +3,12 @@ import { SparkShower } from './lamps.js';
 import { TEX as T, merge, tube } from './classroom.js';
 import { rng } from './textures.js';
 
-// 복도 천장에 겨우 걸려 있던 타일. 다가가면 떨어져 바닥에서 깨지고, 그 구멍에서 전선이 툭 늘어져 흔들리며 스파크가 튄다.
+// 복도 천장의 타일 한 장. 떨어지기 전에는 천장과 똑같아서 비스듬히 비춰도 티가 나지 않는다. 다가가면 떨어져 바닥에서 깨지고, 그 구멍에서 전선이 툭 늘어져 흔들리며 스파크가 튄다.
 // 떨어진 뒤에는 조각과 전선이 그대로 남고, 가끔 약하게 스파크가 튄다. (구멍과 그 속은 school.js, corridor.js가 만든다)
 // 원점 = 구멍 가운데의 천장 면, +x = 1-11 쪽(보통 걸어오는 쪽)
 export const FALL_SPOT = { x: 81.3, z: 59.1 };    // 이 좌표를 덮는 빠진 타일 자리를 쓴다
 const G = 9.8, TIP = 0.16, REACH = 1.1, LEAD = 0.6;  // TIP: 한쪽이 처졌다가 떨어지기까지(초), REACH: 이만큼 다가가면(m), LEAD: 걷는 빠르기만큼 미리(초)
-const SAG = 0.035, S = 0.292, THICK = 0.014, LIVE = 14;     // 처음 처진 각도, 타일 반 폭, 두께, 스파크가 튀는 거리(m)
+const S = 0.292, CELL = 0.3, THICK = 0.014, LIVE = 14;     // 타일 반 폭, 구멍 반 폭, 두께, 스파크가 튀는 거리(m)
 const HUNG = 0.62;                                          // 전선이 늘어진 길이
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 // 깨지는 모양: 갈라진 금을 따라 세 조각 (x, z)
@@ -33,6 +33,15 @@ export class FallTile {
       root.add(mesh);
       return { mesh, home: new THREE.Vector3(c[0], 0, c[1]), pos: mesh.position, rot: mesh.quaternion, vel: new THREE.Vector3(), spin: new THREE.Vector3(), flat: new THREE.Quaternion().setFromAxisAngle(UP, [0.25, -0.5, 0.9][n]).multiply(_q.setFromAxisAngle(Z, n === 1 ? Math.PI : 0)), lift: n === 1 ? THICK + 0.002 : 0.002, down: false };
     });
+    // ── 떨어지기 전의 천장 ── 구멍을 천장(school.js)과 같은 재질, 같은 무늬로 메운 판
+    // 가장자리를 4 mm 겹쳐서 덮는다: 딱 맞추면 모서리 틈으로 구멍 옆면이 흰 줄처럼 비친다
+    const C = CELL + 0.004, lid = new THREE.PlaneGeometry(C * 2, C * 2).rotateX(Math.PI / 2).translate(0, -0.001, 0), lp = lid.attributes.position;
+    for (let i = 0; i < lp.count; i++) lid.attributes.uv.setXY(i, lp.getX(i) + at.x, lp.getZ(i) + at.z);
+    const front = ceiling.clone();                            // 구멍 옆면보다 늘 앞에 그려지게 (같은 셰이더를 쓴다)
+    Object.assign(front, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -16 });
+    this.lid = new THREE.Mesh(lid, front);
+    this.lid.receiveShadow = true;
+    root.add(this.lid);
     // ── 부스러기 ── 한 덩어리로 그리고 자리만 옮긴다
     this.bits = Array.from({ length: 46 }, (_, i) => {
       const s = 0.007 + r() * r() * 0.035;
@@ -70,8 +79,10 @@ export class FallTile {
     this.shower.life.fill(0); this.shower.alive = 0;
     this.flashes = 0; this.blink = 0; this.next = Infinity; this.lit = false;
     this.fall = null;
-    this._hinge(SAG);
+    this._hinge(0);
+    this._cover(true);
   }
+  _cover(on) { this.lid.visible = on; for (const p of this.pieces) p.mesh.visible = !on; }
   get fallen() { return this.t >= 0; }
 
   // 먼 쪽 모서리를 걸고 가까운 쪽(+x)이 angle만큼 처진 자세
@@ -93,6 +104,7 @@ export class FallTile {
   drop() {
     if (this.t >= 0) return;
     this.t = 0;
+    this._cover(false);
     this.crumbs.visible = true;
     for (const b of this.bits) if (b.early) { b.pos.set(b.u * S, -0.01, b.w * S); b.vel.set(0, 0, 0); b.on = true; } else { b.on = false; b.pos.set(0, 0.1, 0); }
     this.onCrack?.(this.at);
@@ -107,7 +119,7 @@ export class FallTile {
 
   _step(dt) {
     const t = this.t += dt, floor = -this.H;
-    if (t < TIP) { this._hinge(SAG + 0.42 * (t / TIP) ** 2); return; }
+    if (t < TIP) { this._hinge(0.45 * (t / TIP) ** 2); return; }
     if (!this.fall) {                                      // 걸린 모서리가 빠진다: 전선이 같이 끌려 나온다
       this.fall = { v: -0.7, w: 1.5 };
       this.wire.visible = true;
