@@ -841,24 +841,21 @@ function startGrab() {
 // ── 교무실 앞 천장의 손 ── 교무실에서 열쇠를 챙겨 나와서 오른쪽을 보면, 천장 구멍에 늘어져 있던 손이 쓱 들어간다 (한 번만)
 const PEEK = { x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍 근처의 좌표 (패널에 뜨는 좌표), angle: 화면 가운데에서 이 각도(라디안) 안에 들어오면
 const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, h.z - PEEK.z) < 1);
-const officeBox = room.extras?.find((e) => e.name === '2교무실');
 const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing' && it.room === '2교무실');
 const officeKey = (room.interactables || []).find((it) => it.item === 'councilKey');
-const ceilingHand = peekHole && officeDoor && officeBox && officeKey
+const ceilingHand = peekHole && officeDoor && officeKey
   ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), officeDoor.position.x > peekHole.x ? 0 : Math.PI, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
 let peeked = false, seenHand = 0;      // 이미 봤는지, 손이 눈에 들어온 시간
 const _hand = new THREE.Vector3(), _view = new THREE.Vector3();
 function updatePeek(dt) {
   const hand = ceilingHand, p = player.pos;
   hand.update(dt);
-  if (peeked || !officeKey.taken) return;
-  if (p.x > officeBox.x0 && p.x < officeBox.x1 && p.z > officeBox.z0 && p.z < Math.min(officeBox.z1, officeDoor.position.z - 0.5)) return;      // 아직 교무실 안
-  if (intruder.active || hide.on) return;
+  if (peeked || !officeKey.taken || intruder.active || hide.on) return;
   const to = _hand.copy(hand.at).sub(camera.position), far = Math.hypot(to.x, to.z), off = to.angleTo(camera.getWorldDirection(_view));
-  // 화면 밖에 있을 때 미리 늘어뜨려 둔다 (눈앞에서 갑자기 나타나지 않게)
-  if (!hand.hanging) { if (off > 0.98) hand.hang(); return; }
+  // 열쇠를 챙기면 바로 늘어뜨려 둔다. 눈앞에서 갑자기 나타나지 않게, 화면 밖이거나 벽에 가려 있을 때만
+  if (!hand.hanging) { if (off > 0.98 || player.blocked(camera.position, hand.at)) hand.hang(); return; }
   const outside = p.z > officeDoor.position.z + 0.15;
-  const raised = _view.y > -0.005;                       // 손전등이 수평이거나 그보다 위를 향할 때만 (바닥 쪽을 비추고 있으면 기다린다)
+  const raised = _view.y > -0.05;                        // 손전등이 수평이거나 그보다 위를 향할 때만 (3도까지는 수평으로 친다) (바닥 쪽을 비추고 있으면 기다린다)
   seenHand = outside && lightOn && raised && far < PEEK.near && off < PEEK.angle && !player.blocked(camera.position, hand.at) ? seenHand + dt : 0;
   if (seenHand > 0.12) { peeked = true; hand.slip(); }
 }
