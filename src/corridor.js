@@ -181,13 +181,14 @@ export function buildCorridor(scene, { spots, wired = [], cells, faces, keepOut,
       const c = u + half, y = Math.min(H - hv, Math.max(0.08 + hv, 0.4 + rand() * 2.1));
       const hit = keepOut.some((k) => k.alongX === f.alongX && Math.abs(k.face - f.face) < 0.3 && c + half > k.s && c - half < k.e && y + hv > k.y0 && y - hv < k.y1);
       const v = f.face + f.dir * 0.004;
-      if (!hit) sticker(crack(), size, f.alongX ? c : v, Y + y, f.alongX ? v : c, 0, f.alongX ? (f.dir > 0 ? 0 : Math.PI) : f.dir * Math.PI / 2, sy);
+      if (!hit && f.gone) { crack(); rand(); }           // 창이 들어서서 없어진 벽: 난수만 똑같이 써서 다른 곳의 금은 그대로 둔다
+      else if (!hit) sticker(crack(), size, f.alongX ? c : v, Y + y, f.alongX ? v : c, 0, f.alongX ? (f.dir > 0 ? 0 : Math.PI) : f.dir * Math.PI / 2, sy);
       u = c + half + 0.4 + rand() * rand() * 5;
     }
   }
-  // ── 교실 칸막이 아래쪽 벽 (복도 쪽 면) ── panels: 교실마다 (u) => 월드 좌표 { x, z }, ry
+  // ── 교실 칸막이 아래쪽 벽 (복도 쪽 면) ── panels: 교실마다 at(u) = 월드 좌표 { x, z }, ry. us: 금이 갈 자리들 (교실보다 긴 칸막이)
   for (const p of panels) {
-    for (const u of [-1.9 + rand() * 1.4, 0.5 + rand() * 1.4]) {
+    for (const u of p.us?.(rand) || [-1.9 + rand() * 1.4, 0.5 + rand() * 1.4]) {
       if (rand() < 0.25) continue;
       const { x, z } = p.at(u);
       sticker(crack(), 0.5 + rand() * 0.12, x, Y + 0.44 + rand() * 0.06, z, 0, p.ry);

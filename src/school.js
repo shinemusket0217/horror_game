@@ -4,6 +4,7 @@ import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, M
 import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildGlassFront } from './glassfront.js';
+import { buildClassFront } from './classfront.js';
 import { buildStairDoors } from './firedoors.js';
 import { buildCorridorEnd } from './corridorend.js';
 import { bayWindows, buildBayWindows } from './railwindow.js';
@@ -26,7 +27,8 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //                  같은 비율로 키운다. (문 너비·벽 두께·높이는 그대로) 교실의 복도 쪽 칸막이가 방의
 //                  문 쪽 벽 자리에 오게 돌려서 붙이고, 옆으로 남는 틈은 벽으로 채운다.
 //   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js)
-//   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (교무실은 officefront.js, 나머지는 glassfront.js)
+//   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (교무실은 officefront.js, 나머지는 glassfront.js).
+//                  "classroom"이면 교실과 같은 칸막이(창·미닫이문)를 방 길이에 맞춰 세운다 (classfront.js)
 //   lock           유리문이 잠겨 있다: 여는 열쇠의 이름(items.js). sign: 문에 '관계자외 출입금지'
 //   windows        판자로 막은 창 { x, z, side, width } (바깥벽 위의 점)
 //   pillars        "late": true면 나중에 세운 기둥. 천장 타일과 금의 자리를 고를 때 세지 않아서 다른 곳은 그대로 남는다
@@ -375,10 +377,11 @@ export function buildFloor(scene, map, floorNo) {
   // ── 회색 상자 방 안 채우기 ──
   let fallTile = null;         // 다가가면 떨어지는 천장 타일의 자리 (falltile.js)
   const ceilingHoles = [];     // 타일이 아예 빠진 구멍의 가운데 (ceilinghand.js가 쓴다)
+  const longFronts = [];       // 교실처럼 생긴 긴 칸막이 (아래쪽 벽에 금을 붙인다)
   const extras = [];     // 교실이 아닌 채운 방: 가까울 때만 그린다 (main.js)
   for (const r of plain ? [] : F.rooms) {
     const make = { office: buildOffice }[r.interior];
-    if (!make && r.front !== 'glass') continue;
+    if (!make && !r.front) continue;
     const side = r.doors?.[0]?.side ?? 's', rot = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[side], [ox, oz] = [-Math.sin(rot), -Math.cos(rot)];
     const across = side === 's' || side === 'n';
     const W = (across ? r.w : r.d) - T, D = (across ? r.d : r.w) - T;
@@ -391,10 +394,15 @@ export function buildFloor(scene, map, floorNo) {
     const parts = make ? [make(g, { W, D, H: CH })] : [];
     const front = { W, D, H: CH, wall: M.wall, skirting: M.skirting };
     if (r.front === 'glass' && make) parts.push(buildOfficeFront(g, front));
-    else if (r.front === 'glass') {                     // 문과 유리 구간의 자리를 이 방의 좌표(x)로 바꾼다
+    else if (r.front) {                     // 문과 유리 구간의 자리를 이 방의 좌표(x)로 바꾼다
       const lx = (x, z) => g.worldToLocal(new THREE.Vector3(x, Y, z)).x, { lo, hi } = frontRange(r);
       const ends = (across ? [lx(lo, 0), lx(hi, 0)] : [lx(0, lo), lx(0, hi)]).sort((a, b) => a - b);
-      parts.push(buildGlassFront(g, { ...front, doors: r.doors.map((d) => lx(d.x, d.z)), span: ends, seed: 40 + r.name.length * 3, lock: r.lock ?? false, sign: r.sign }));
+      const doors = r.doors.map((d) => lx(d.x, d.z));
+      if (r.front === 'classroom') {
+        const f = buildClassFront(g, { ...front, doors, span: ends }), [a, b] = f.crackable;
+        parts.push(f);
+        longFronts.push({ ry: rot, at: (u) => new THREE.Vector3(u, 0, f.face).applyMatrix4(g.matrixWorld), us: (rnd) => Array.from({ length: Math.round((b - a) / 2.1) }, (_, i, n = Math.round((b - a) / 2.1)) => a + (b - a) * (i + 0.15 + rnd() * 0.7) / n) });
+      } else parts.push(buildGlassFront(g, { ...front, doors, span: ends, seed: 40 + r.name.length * 3, lock: r.lock ?? false, sign: r.sign }));
     }
     const toLocal = g.matrixWorld.clone().invert();
     for (const p of parts) {
@@ -448,7 +456,8 @@ export function buildFloor(scene, map, floorNo) {
       const horiz = d.side === 'n' || d.side === 's';
       if (r.front && !plain) {           // 벽을 통째로 비운다
         const { lo, hi } = frontRange(r);
-        holes.push({ orient: horiz ? 'x' : 'z', x: horiz ? (lo + hi) / 2 : d.x, z: horiz ? d.z : (lo + hi) / 2, half: (hi - lo) / 2, h: CH });
+        holes.push({ orient: horiz ? 'x' : 'z', x: horiz ? (lo + hi) / 2 : d.x, z: horiz ? d.z : (lo + hi) / 2, half: (hi - lo) / 2, h: CH, was: r.front === 'classroom' && r.doors.map((k) => [(horiz ? k.x : k.z) - k.width / 2, (horiz ? k.x : k.z) + k.width / 2]).sort((a, b) => a[0] - b[0]) });
+        if (r.front === 'classroom') break;
         continue;
       }
       holes.push({ orient: horiz ? 'x' : 'z', x: d.x, z: d.z, half: d.width / 2, h: opt.doorHeight });
@@ -535,7 +544,7 @@ export function buildFloor(scene, map, floorNo) {
       const line = alongX ? h.z : h.x, c = alongX ? h.x : h.z;
       if (line < p0 - TOL || line > p1 + TOL) continue;
       const s = Math.max(a0, c - h.half), e = Math.min(a1, c + h.half);
-      if (e - s > 0.01) cuts.push([s, e, h.h, h.sill]);
+      if (e - s > 0.01) cuts.push([s, e, h.h, h.sill, h.was]);
     }
     cuts.sort((a, b) => a[0] - b[0]);
     const piece = (s, e, y0, y1, collide) => {
@@ -545,20 +554,25 @@ export function buildFloor(scene, map, floorNo) {
       if (alongX) skirting(s, e, w.z0, w.z1); else skirting(w.x0, w.x1, s, e);
       if (plain) return;
       if (w.inward) windows(w, alongX, s, e);
-      if (y1 < CH || e - s < 1) return;
+      if (y1 < CH) return;
+      gather(s, e);
+    };
+    const gather = (s, e, gone = false) => {                     // 금을 붙일 복도 쪽 면
+      if (e - s < 1) return;
       for (const dir of [-1, 1]) {
         const face = dir < 0 ? p0 : p1, n = Math.ceil((e - s) / 0.5);
         // 복도와 맞닿은 구간만 모은다
         for (let i = 0, from = null; i <= n; i++) {
           const u = s + (e - s) * i / n, open = i < n && [0.05, 0.95].every((k) => { const v = u + (e - s) / n * k; return alongX ? corridorAt(v, face + dir * 0.3) : corridorAt(face + dir * 0.3, v); });
           if (open && from === null) from = u;
-          if (!open && from !== null) { if (u - from > 1) faces.push({ alongX, s: from, e: u, face, dir }); from = null; }
+          if (!open && from !== null) { if (u - from > 1) faces.push({ alongX, s: from, e: u, face, dir, gone }); from = null; }
         }
       }
     };
     let at = a0;
-    for (const [s, e, hh, sill] of cuts) {
+    for (const [s, e, hh, sill, was] of cuts) {
       if (s > at) piece(at, s, 0, CH, true);
+      if (was) for (let i = 0; i <= was.length; i++) gather(i ? was[i - 1][1] : s, i < was.length ? was[i][0] : e, true);      // 창이 들어선 자리에 있던 벽
       if (hh < CH) piece(Math.max(s, at), e, hh, CH, false);    // 문 위 막음
       if (sill) piece(Math.max(s, at), e, 0, sill, true);       // 창 아래 벽
       at = Math.max(at, e);
@@ -589,6 +603,7 @@ export function buildFloor(scene, map, floorNo) {
     const wired = (F.ceilingDamage || []).filter((o) => o.type === 'wires').map((o) => tileAt(o.x, o.z));      // 뒤에 따로 넣어서 다른 자리는 그대로
     for (const o of [...plan.spots, ...wired]) shapeC.holes.push(new THREE.Path([[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]].map(([x, z]) => new THREE.Vector2(x, z))));
     const panels = prefabs.map((p) => ({ ry: p.rot + Math.PI / 2, at: (u) => new THREE.Vector3(FOOTPRINT.x1 + 0.013, 0, u).applyMatrix4(p.group.matrixWorld) }));
+    panels.push(...longFronts);
     // 교실 칸막이의 복도 쪽 면: 아래 벽과 양 끝 기둥벽에 복도와 같은 낡은 벽을 덧댄다
     prefabs.forEach((p, i) => {
       const side = Math.abs(Math.sin(p.rot)) > 0.5, k = p.footprint, z = p.zone;

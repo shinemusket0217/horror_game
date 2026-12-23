@@ -144,7 +144,7 @@ function backpackGeometry() {
 }
 
 // 문짝: 세로로 긴 창이 실제로 뚫려 있어 복도 불빛이 새어 들어온다 (창 자리는 textures.js doorTexture와 같다)
-function doorLeaf(w, h, d) {
+export function doorLeaf(w, h, d) {
   const s = new THREE.Shape([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) => new THREE.Vector2(x, y)));
   const x0 = -w / 2 + w * 112 / 256, x1 = -w / 2 + w * 144 / 256, y0 = h / 2 - h * 220 / 576, y1 = h / 2 - h * 70 / 576;
   s.holes.push(new THREE.Path([[x0, y0], [x0, y1], [x1, y1], [x1, y0]].map(([x, y]) => new THREE.Vector2(x, y))));
