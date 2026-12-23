@@ -17,5 +17,10 @@ Changes: converted to MP3; volume and pitch vary slightly during playback
 https://github.com/space-wizards/space-station-14
 Changes: modified from the originals, converted to MP3, volume lowered during playback
 
+**Metal slam** (`sounds/tvslam.mp3`): OpenSourceWeb, edited by mirrorcult (via Space Station 14)
+https://github.com/Open-SourceWeb/OpenSourceWeb
+https://github.com/space-wizards/space-station-14
+Changes: converted to MP3, volume lowered during playback
+
 These sound files, including the changed versions, remain under CC BY-SA 3.0.
 Unless noted otherwise in `sounds/README.md`, all other recorded sounds are CC0 1.0; their sources are listed in `sounds/README.md`.

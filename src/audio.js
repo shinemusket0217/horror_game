@@ -313,7 +313,14 @@ export function stopCreak() {
   creakOut = null;
 }
 
-// TV 모서리가 충전함(속이 빈 철제 상자)에 부딪히는 '텅' (k: 세기)
+// 떨어지던 TV의 모서리가 충전함(흰 철제 상자)에 부딪힐 때 (녹음)
+export function tvSlamSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 4, life: 2 }), 'tvslam', { gain: 0.5 });
+}
+
+// 바닥에 닿은 TV가 몇 번 덜컹거리는 '텅' (k: 세기)
 export function tvHitSound(k, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;

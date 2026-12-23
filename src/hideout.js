@@ -81,7 +81,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
         vy = -0.2 * vy;                   // 살짝 튀어 오르며
         vTip = 1.7;                       // 윗부분이 앞으로 쏠린다
         vRoll += 0.55;
-        hideout.onHit(1);
+        hideout.onSlam();
       }
     } else {                              // 모서리를 축으로 넘어간다 (막대가 쓰러지는 운동)
       vTip += 1.5 * G / TV.h * Math.sin(tip) * dt;
@@ -103,7 +103,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
   const hideout = {
     group: g,
     collider: { x: rest.x, z: rest.z, hx: TV.w / 2, hz: 0.24, rot: -SKEW },
-    onCreak: () => {}, onHit: () => {}, onCrash: () => {},
+    onCreak: () => {}, onSlam: () => {}, onHit: () => {}, onCrash: () => {},
     get mode() { return mode; },
     loosen() { if (mode === 'hung') { mode = 'loose'; t = 0; this.onCreak(); } },
     fall() {
