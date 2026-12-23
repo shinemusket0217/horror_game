@@ -400,18 +400,20 @@ export function buildClassroom(scene, { story = true } = {}) {
     // 막힌 자리는 둘로 나눈다: 열면 비는 앞벽 쪽(gate)과 늘 막힌 쪽
     const OPEN = 0.82, gate = { x: pc, z: o0 + OPEN / 2, hx: 0.07, hz: OPEN / 2, rot: 0 };
     colliders.push(gate, { x: pc, z: (o0 + OPEN + o1) / 2, hx: 0.07, hz: (o1 - o0 - OPEN) / 2, rot: 0 });
-    let shake = 0, open = 0, opening = 0, openFor = 1;      // opening: 플레이어가 연 뒤 흐른 시간
+    let shake = 0, open = 0, moving = null;                  // moving: 플레이어가 여닫는 중 { t, sec, to: 1 열기 / 0 닫기, done }
+    const box = new THREE.Box3(new THREE.Vector3(pc - 0.08, 0, o0), new THREE.Vector3(pc + 0.08, doorH, o1));
     const slide = (k) => {
       open = OPEN * k;
       leaves[0].mesh.position.z = leaves[0].z + open;
       const c = gate.world || gate, passable = k >= 1;          // 다 열린 동안만 지나갈 수 있다
       c.hx = passable ? -1 : 0.07; c.hz = passable ? -1 : OPEN / 2;
+      box.min.z = passable ? o0 + OPEN : o0;                    // 열려 있으면 겹친 문짝을 봐야 닫을 수 있다 (빈 문간을 지날 때는 안 뜨게)
     };
     updaters.push((dt) => {
-      if (opening > 0 && opening < openFor) {
-        opening = Math.min(openFor, opening + dt);
-        const k = opening / openFor;
-        slide(k * k * (3 - 2 * k));
+      if (moving) {
+        const m = moving, k = m.t = Math.min(1, m.t + dt / m.sec), e = k * k * (3 - 2 * k);
+        slide(k === 1 ? m.to : m.to ? e : 1 - e);
+        if (k === 1) { moving = null; m.done(); }
       }
       if (shake <= 0) return;
       shake = Math.max(0, shake - dt);
@@ -421,17 +423,21 @@ export function buildClassroom(scene, { story = true } = {}) {
     interactables.push({
       kind: 'door',
       which,
-      label: '문 열기',
+      get label() { return open ? '문 닫기' : '문 열기'; },
+      get opened() { return open > 0; },
       message: which === 'front' ? '(잠겨있는 듯 하다)' : '(열리지 않는다)',
       position: new THREE.Vector3(pc - 0.03, 1.02, mid),
       // 바라보는 판정은 점이 아니라 문 전체 사각형으로 (지역 좌표, frame = 교실을 담은 부모)
-      box: new THREE.Box3(new THREE.Vector3(pc - 0.08, 0, o0), new THREE.Vector3(pc + 0.08, doorH, o1)),
+      box,
       frame: scene,
       rattle() { shake = 0.45; },
       slide,                            // 앞벽 쪽 문짝을 옆 문짝 뒤로 밀어 연다 (0..1)
-      // 플레이어가 연다 (sec초 동안). 열린 뒤에는 그대로 둔다
-      open(sec) { opening = 1e-6; openFor = sec; this.enabled = false; },
-      shut() { opening = 0; this.enabled = true; this.unlocked = false; slide(0); },   // 처음 상태로 (죽고 다시 할 때)
+      // 플레이어가 여닫는다 (sec초 동안). 자물쇠가 풀려 있을 때만 다시 여닫을 수 있다
+      open(sec) { this.enabled = false; moving = { t: 0, sec, to: 1, done: () => { this.enabled = !!this.unlocked; } }; },
+      close(sec) { this.enabled = false; moving = { t: 0, sec, to: 0, done: () => { this.enabled = true; } }; },
+      // 자물쇠가 풀린 문은 복도에서도 여닫는다. 열린 문간에 서 있을 때는 안 된다 (문에 끼지 않게)
+      near: (x, z) => x > -HX && x < pc + 1.8 && z > -HZ && z < HZ && !(open && Math.abs(x - pc) < 0.3 && z < o0 + OPEN + 0.25 && z > o0 - 0.25),
+      shut() { moving = null; this.enabled = true; this.unlocked = false; slide(0); },   // 처음 상태로 (죽고 다시 할 때)
       inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
     });
   }

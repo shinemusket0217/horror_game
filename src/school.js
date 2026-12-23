@@ -300,7 +300,8 @@ export function buildFloor(scene, map, floorNo) {
     // E키로 쓰는 것들: 세계 좌표로 옮기고, 어느 교실 것인지(등이 있는 교실인지) 붙인다
     const toLocal = new THREE.Matrix4().copy(g.matrixWorld).invert();
     for (const it of built.interactables) {
-      const inside = it.inside;
+      const { inside, near } = it;
+      if (near) it.near = (x, z) => { const v = new THREE.Vector3(x, Y, z).applyMatrix4(toLocal); return near(v.x, v.z); };
       interactables.push(Object.assign(it, {
         position: g.localToWorld(it.position.clone()),
         room: r.name,

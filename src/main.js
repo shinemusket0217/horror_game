@@ -1026,7 +1026,7 @@ function updateAim() {
     if (it.taken || it.enabled === false || (it.kind === 'fuseBox' && it.powered)) continue;
     if (it.kind === 'lightSwitch' && it.lit && lamps.anyOn) continue;      // 한번 켠 불은 끌 수 없다
     if (it.box) {                      // 문처럼 넓은 것: 시선이 그 상자에 닿는지
-      if (!it.inside(player.pos.x, player.pos.z)) continue;
+      if (!(it.unlocked ? it.near : it.inside)(player.pos.x, player.pos.z)) continue;
       it.toLocal ||= it.frame.matrixWorld.clone().invert();
       _ray.set(camera.position, _fwd).applyMatrix4(it.toLocal);
       const hit = _ray.intersectBox(it.box, _hit);
@@ -1070,7 +1070,11 @@ function interact() {
     return;
   }
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실 유리문
-  if (aimed.kind === 'door' && aimed.unlocked) { aimed.open(1.4); doorOpenSound(1.4, doorSpot(aimed)); return; }
+  if (aimed.kind === 'door' && aimed.unlocked) {      // 그 사람이 나간 뒤: 마음대로 여닫는다
+    if (aimed.opened) { aimed.close(1.4); doorCloseSound(1.4, doorSpot(aimed)); }
+    else { aimed.open(1.4); doorOpenSound(1.4, doorSpot(aimed)); }
+    return;
+  }
   if (aimed === frontDoor && intruder.outside) {      // 잠그지 않고 나갔다. 하지만 아직 바로 밖에 있다
     aimed.open(0.6);
     doorOpenSound(0.6, doorSpot(aimed));
