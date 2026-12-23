@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { keyTagTexture } from './textures.js';
+import { knurlTexture } from './textures.js';
 
 // 주울 수 있는 물건의 모양 (교실에 놓인 것과 손에 든 것이 같은 모양을 쓴다).
 // 모두 +z 방향으로 길게 만든다 (손전등은 +z 끝이 렌즈).
@@ -54,31 +54,55 @@ export function fuseModel() {
   return grp;
 }
 
-// 열쇠: 놋쇠 열쇠 + 이름이 적힌 노란 꼬리표. 날 끝이 +z, 납작한 면이 +y를 본다
+// 열쇠: 니켈 도금한 납작한 현관 열쇠 + 두 겹으로 감긴 고리. 날 끝이 +z, 납작한 면이 ±y를 본다. 치수는 mm로 적는다
+const mm = (pts) => pts.map(([x, z]) => new THREE.Vector2(x / 1000, z / 1000));
+// 모서리를 r(mm)만큼 둥글린 다각형
+function rounded(pts, r, Kind = THREE.Shape) {
+  const path = new Kind(), v = mm(pts), n = v.length;
+  v.forEach((p, i) => {
+    const toward = (q) => p.clone().add(q.clone().sub(p).setLength(Math.min(r / 1000, p.distanceTo(q) * 0.48))), a = toward(v[(i + n - 1) % n]), b = toward(v[(i + 1) % n]);
+    if (i) path.lineTo(a.x, a.y); else path.moveTo(a.x, a.y);
+    path.quadraticCurveTo(p.x, p.y, b.x, b.y);
+  });
+  path.closePath();
+  return path;
+}
+// 모양을 두께 t(mm)로 세운다 (가운데가 y = 0). 가장자리는 살짝 깎는다
+const plate = (shape, t, bevel = 0.25) => new THREE.ExtrudeGeometry(shape, { depth: (t - bevel * 2) / 1000, bevelEnabled: true, bevelThickness: bevel / 1000, bevelSize: bevel / 1000, bevelOffset: -bevel / 1000, bevelSegments: 2, curveSegments: 5 })
+  .translate(0, 0, -(t / 2 - bevel) / 1000).rotateX(Math.PI / 2);
 export function keyModel() {
   const grp = new THREE.Group();
-  const brass = mat('brass', { color: 0xb38b3e, metalness: 0.8, roughness: 0.35 });
-  const ring = mat('fmetal', { color: 0x4a4e54, metalness: 0.65, roughness: 0.35 });
-  const tag = mat('keytag', { color: 0xd8b23a, roughness: 0.5 });
-  const box = (w, h, d) => g(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
-  const hoop = (key, r, t, flat) => g(key, () => new THREE.TorusGeometry(r, t, 8, 20).rotateX(Math.PI / 2).scale(1, flat, 1));
+  const nickel = mat('nickel', { color: 0xb9b2a4, metalness: 0.4, roughness: 0.32 });
+  const knurl = mat('knurl', { map: knurlTexture(), color: 0xd2ccc0, metalness: 0.35, roughness: 0.42 });
+  const steel = mat('keyring', { color: 0xc6c6c4, metalness: 0.45, roughness: 0.2 });
+  const HEAD = [[-7.5, -13], [7.5, -13], [13, -7], [13, 4], [7, 11.5], [-7, 11.5], [-13, 4], [-13, -7]];
+  const inner = HEAD.map(([x, z]) => [x * 0.83, (z + 0.8) * 0.83 - 0.8]);
+  const rim = g('krim', () => { const s = rounded(HEAD, 3.4); s.holes.push(rounded(inner, 2.6, THREE.Path)); return plate(s, 2.5, 0.4); });
+  // 테두리 안의 오톨도톨한 판: 세 군데가 뚫려 있고, 위쪽 구멍에 고리를 건다
+  const web = g('kweb', () => {
+    const s = rounded(HEAD.map(([x, z]) => [x * 0.88, (z + 0.8) * 0.88 - 0.8]), 2.8);
+    s.holes.push(rounded([[-5.4, -10.2], [5.4, -10.2], [0, -3.6]], 1.2, THREE.Path), rounded([[-9.6, -6.4], [-3.3, -0.2], [-9.6, 1.2]], 1, THREE.Path), rounded([[9.6, -6.4], [9.6, 1.2], [3.3, -0.2]], 1, THREE.Path));
+    return plate(s, 1.5, 0.15);
+  });
+  // 날: 등 쪽과 이 쪽이 도톰하고 그 사이에 긴 홈이 파여 있다
+  const TEETH = [[4.2, 16.5], [4.2, 19.5], [3.1, 20.8], [3.1, 22], [3.9, 23.2], [2.2, 25.3], [2.2, 26.6], [3.4, 28], [1.7, 30.2], [1.7, 31.5], [3.2, 33.3], [2.4, 34.6], [2.4, 36], [3.5, 37.6], [2.7, 39.4], [2.7, 40.4], [0.6, 43.2], [-1.6, 43.6], [-4.2, 41.2]];
+  const shape = (pts) => new THREE.Shape(mm(pts));
   grp.add(
-    piece(hoop('kbow', 0.012, 0.0042, 0.45), brass, 0, 0, 0, 2),
-    piece(box(0.007, 0.0032, 0.045), brass, 0, 0, 0.037, 2),
-    piece(box(0.007, 0.003, 0.004), brass, 0.005, 0, 0.056, 3),
-    piece(box(0.006, 0.003, 0.004), brass, 0.0045, 0, 0.048, 3),
-    piece(box(0.004, 0.003, 0.004), brass, 0.0045, 0, 0.041, 3),
-    piece(hoop('kring', 0.011, 0.001, 1), ring, 0, 0.001, -0.02, 1),
+    piece(rim, nickel, 0, 0, 0, 2),
+    piece(web, knurl, 0, 0, 0, 1),
+    piece(g('kneck', () => plate(rounded([[-6.2, 9.5], [6.2, 9.5], [6.2, 15], [4.4, 17], [-4.4, 17], [-6.2, 15]], 1), 2.3, 0.3)), nickel, 0, 0, 0, 2),
+    piece(g('kblade', () => plate(shape([[-4.2, 13], [4.2, 13], ...TEETH]), 1.3, 0.15)), nickel, 0, 0, 0, 2),
+    piece(g('kspine', () => plate(shape([[-4.2, 13], [-2, 13], [-2, 43], [-4.2, 41.2]]), 2.1, 0.3)), nickel, 0, 0, 0, 3),
+    piece(g('kbite', () => plate(shape([[-0.6, 13], [4.2, 13], ...TEETH.slice(0, 17), [-0.6, 43.1]]), 1.9, 0.2)), nickel, 0, 0, 0, 3),
   );
-  const label = new THREE.Group();                                     // 꼬리표는 고리에서 비스듬히 늘어진다
-  label.add(piece(box(0.026, 0.0024, 0.058), tag, 0, 0, 0.034, 1));
-  const face = piece(g('ktagface', () => new THREE.PlaneGeometry(0.05, 0.021).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2)), mat('ktag', { map: keyTagTexture('학생자치실'), roughness: 0.6 }), 0, 0.0014, 0.036, 2);
-  label.add(face);
-  label.position.set(-0.004, 0.0045, -0.012);
-  label.rotation.y = -0.42;
-  grp.add(label);
+  const ring = new THREE.Group();                                       // 고리: 위쪽 구멍을 꿰고 비스듬히 선다
+  for (const s of [-1, 1]) ring.add(piece(g('kloop', () => new THREE.TorusGeometry(0.0105, 0.0008, 8, 32)), steel, 0, 0, s * 0.0008, 1));
+  ring.rotation.set(Math.PI / 2, 0.8, 0, 'ZXY');
+  ring.position.set(0, 0, KEY_RING);
+  grp.add(ring);
   return grp;
 }
+export const KEY_RING = -0.0192;         // 고리 가운데의 z (걸 때 쓴다)
 
 export const ITEMS = {
   flashlight: { label: '손전등', model: flashlightModel, icon: 'flashlight' },

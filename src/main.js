@@ -135,8 +135,8 @@ flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)))
 const LENS = flash.position.clone();
 held.fuse.position.set(0.2, -0.15, -0.42);
 held.fuse.rotation.set(0.25, -1.25, 0.15);
-held.councilKey.position.set(0.15, -0.12, -0.36);
-held.councilKey.rotation.set(-1.05, 0.25, 2.75, 'YXZ');      // 납작한 면과 꼬리표를 이쪽으로
+held.councilKey.position.set(0.13, -0.105, -0.29);
+held.councilKey.rotation.set(-1.05, 0.25, 2.75, 'YXZ');      // 납작한 면을 이쪽으로
 let shownItem = null;    // 지금 손에 보이는 물건
 let handLift = 0;        // 0 = 화면 아래로 내림, 1 = 들어 올림
 function updateHand(dt, want) {
@@ -838,21 +838,21 @@ function startGrab() {
     if (lamps.anyOn) lamps.toggleSequence();
   }
 }
-// ── 교무실 앞 천장의 손 ── 교무실에 5초 넘게 있다가 나와서 오른쪽을 보면, 천장 구멍에 늘어져 있던 손이 쓱 들어간다 (한 번만)
-const PEEK = { stay: 5, x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍 근처의 좌표 (패널에 뜨는 좌표), angle: 화면 가운데에서 이 각도(라디안) 안에 들어오면
+// ── 교무실 앞 천장의 손 ── 교무실에서 열쇠를 챙겨 나와서 오른쪽을 보면, 천장 구멍에 늘어져 있던 손이 쓱 들어간다 (한 번만)
+const PEEK = { x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍 근처의 좌표 (패널에 뜨는 좌표), angle: 화면 가운데에서 이 각도(라디안) 안에 들어오면
 const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, h.z - PEEK.z) < 1);
 const officeBox = room.extras?.find((e) => e.name === '2교무실');
 const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing' && it.room === '2교무실');
-const ceilingHand = peekHole && officeDoor && officeBox
+const officeKey = (room.interactables || []).find((it) => it.item === 'councilKey');
+const ceilingHand = peekHole && officeDoor && officeBox && officeKey
   ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), officeDoor.position.x > peekHole.x ? 0 : Math.PI, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
-let stayed = 0, peeked = false, seenHand = 0;      // 교무실에 머문 시간, 이미 봤는지, 손이 눈에 들어온 시간
+let peeked = false, seenHand = 0;      // 이미 봤는지, 손이 눈에 들어온 시간
 const _hand = new THREE.Vector3(), _view = new THREE.Vector3();
 function updatePeek(dt) {
   const hand = ceilingHand, p = player.pos;
   hand.update(dt);
-  if (peeked) return;
-  if (p.x > officeBox.x0 && p.x < officeBox.x1 && p.z > officeBox.z0 && p.z < officeBox.z1) { stayed += dt; if (stayed < PEEK.stay || p.z < officeDoor.position.z - 0.5) return; }
-  else if (stayed < PEEK.stay) { stayed = 0; return; }
+  if (peeked || !officeKey.taken) return;
+  if (p.x > officeBox.x0 && p.x < officeBox.x1 && p.z > officeBox.z0 && p.z < Math.min(officeBox.z1, officeDoor.position.z - 0.5)) return;      // 아직 교무실 안
   if (intruder.active || hide.on) return;
   const to = _hand.copy(hand.at).sub(camera.position), far = Math.hypot(to.x, to.z), off = to.angleTo(camera.getWorldDirection(_view));
   // 화면 밖에 있을 때 미리 늘어뜨려 둔다 (눈앞에서 갑자기 나타나지 않게)
@@ -862,7 +862,7 @@ function updatePeek(dt) {
   seenHand = outside && lightOn && raised && far < PEEK.near && off < PEEK.angle && !player.blocked(camera.position, hand.at) ? seenHand + dt : 0;
   if (seenHand > 0.12) { peeked = true; hand.slip(); }
 }
-function resetPeek() { stayed = seenHand = 0; peeked = false; ceilingHand?.off(); }
+function resetPeek() { seenHand = 0; peeked = false; ceilingHand?.off(); }
 
 // ── 복도 천장에서 떨어지는 타일 ── 바로 앞 타일쯤 다가가면 떨어지고, 전선이 늘어지며 스파크가 튄다 (한 번만)
 const fallTile = room.fallTile ? new FallTile(scene, room.fallTile.at, room.fallTile.height, room.fallTile.ceiling, { onCrack: tileCrackSound, onCrash: tileCrashSound }) : null;
@@ -1026,13 +1026,13 @@ const SCENES = {
     const { x, z } = officeDoor.position;
     player.pos.set(x, 0, z + 0.75);
     player.yaw = Math.PI; player.pitch = 0;
-    stayed = PEEK.stay;
+    officeKey.taken = true; officeKey.object.visible = false; quickbar.add('councilKey');      // 열쇠를 챙긴 다음이다
   },
   keys() {                                                // 교무실 열쇠 걸이 앞
     SCENES.gone();
-    const it = interactables.find((o) => o.item === 'councilKey');
+    const it = officeKey;
     if (!it) return;
-    player.pos.set(it.position.x + 1.05, 0, it.position.z + 0.25);
+    player.pos.set(it.position.x - 1.05, 0, it.position.z + 0.25);
     player.yaw = Math.atan2(player.pos.x - it.position.x, player.pos.z - it.position.z); player.pitch = 0.08;
   },
   tile() {                                                // 복도 서쪽 끝 가까이: 앞으로 걸어가면 떨어진다
@@ -1386,4 +1386,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get stayed() { return stayed; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

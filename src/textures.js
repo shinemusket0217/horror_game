@@ -1291,14 +1291,18 @@ export function crackedPanelTexture(seed = 131) {
   return tex(c, { repeat: false });
 }
 
-// 열쇠 꼬리표의 이름 칸
-export function keyTagTexture(text) {
-  const [c, ctx] = canvas(256, 108), rand = rng(77);
-  ctx.fillStyle = '#ded9c8'; ctx.fillRect(0, 0, 256, 108);
-  stains(ctx, 256, 108, rand, 4, '110,92,50', 60, 0.2);
-  ctx.fillStyle = '#23211e'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `bold 44px ${KO_FONT}`; ctx.fillText(text, 128, 57);
-  return tex(c, { repeat: false });
+// 열쇠 머리의 오톨도톨한 면: 0.9 mm 간격의 마름모 무늬
+export function knurlTexture() {
+  const [c, ctx] = canvas(64);
+  ctx.fillStyle = '#a9a9a9'; ctx.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) {
+    const x = i * 16, y = k * 16;
+    ctx.fillStyle = '#6e6e6e'; ctx.fillRect(x, y, 16, 3); ctx.fillRect(x, y, 3, 16);
+    ctx.fillStyle = '#ececec'; ctx.fillRect(x + 5, y + 5, 7, 7);
+  }
+  const t = tex(c);
+  t.repeat.set(280, 280); t.rotation = Math.PI / 4;
+  return t;
 }
 
 // 열쇠 걸이 판의 앞면: 칸마다 이름표가 붙어 있다. 칸의 가운데 = (i + 0.5) / 5
@@ -1316,11 +1320,6 @@ export function keyRackTexture() {
     ctx.fillStyle = '#ece8dc'; ctx.fillRect(x + 12, 104, cw - 24, 62);
     ctx.strokeStyle = 'rgba(60,56,48,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(x + 12, 104, cw - 24, 62);
     ctx.fillStyle = '#1f1e1b'; ctx.font = `bold ${name.length > 3 ? 33 : 42}px ${KO_FONT}`; ctx.fillText(name, x + cw / 2, 137);
-    // 오래 걸려 있던 열쇠가 남긴 자국: 판이 덜 바랜 열쇠 모양 + 긁힌 자국
-    const kx = x + cw / 2, dark = 'rgba(96,82,54,0.26)';
-    ctx.strokeStyle = dark; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(kx, 262, 17, 0, 6.3); ctx.stroke();
-    ctx.fillStyle = dark; ctx.fillRect(kx - 5, 282, 10, 88); ctx.fillRect(kx + 5, 344, 11, 8); ctx.fillRect(kx + 5, 358, 11, 8);
-    for (let k = 0; k < 7; k++) { ctx.strokeStyle = `rgba(70,60,40,${0.1 + rand() * 0.2})`; ctx.lineWidth = 1.5; ctx.beginPath(); const a = kx + (rand() - 0.5) * 60, b = 300 + rand() * 110; ctx.moveTo(a, b); ctx.lineTo(a + (rand() - 0.5) * 26, b + 20 + rand() * 50); ctx.stroke(); }
   });
   speckle(ctx, W, H, rand, 500, '70,60,40', 0.22, 1.8);
   return tex(c, { repeat: false });

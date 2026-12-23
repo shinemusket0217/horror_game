@@ -157,7 +157,7 @@ npx serve .
 | `src/corridor.js` | 복도 꾸미기 (낡은 벽·바닥·천장, 금, 빠진 천장 타일, 판자로 막은 창). 맵의 층에 적는 `windows`, `noWindows`, `ceilingDamage`를 읽음 |
 | `maps/school-map.json`의 `ceilingDamage` | 천장 타일이 꼭 빠져 있을 자리. `"type": "wires"`는 타일이 이미 떨어져 깨져 있고 전선 두 가닥이 나온 자리 (`corridor.js`) |
 | `src/falltile.js` | 복도(x 81.3, z 59.1)에서 다가가면 떨어져 깨지는 천장 타일, 늘어지는 전선과 스파크 (자리는 `FALL_SPOT`, 거리는 `REACH`) |
-| `src/ceilinghand.js` | 교무실 앞 복도 천장 구멍에 늘어져 있다가 끌려 들어가는 손. 교무실에 5초 넘게 있다가 나와서 (손전등을 켜고 수평이나 그 위로) 그쪽을 보면 한 번 나온다 (`main.js`의 `PEEK`) |
+| `src/ceilinghand.js` | 교무실 앞 복도 천장 구멍에 늘어져 있다가 끌려 들어가는 손. 교무실에서 학생자치실 열쇠를 챙겨 나와서 (손전등을 켜고 수평이나 그 위로) 그쪽을 보면 한 번 나온다 (`main.js`의 `PEEK`) |
 | `src/lamps.js` | 천장 등: 차례로 켜기, 깜빡임, 깨진 등, 스파크 |
 | `src/figure.js` | 복도의 사람 몸 모양 (단면을 이어 만든 살이 관절에서 굽는다) |
 | `src/hideout.js` | 떨어지는 TV와 그 뒤의 숨는 자리 |
