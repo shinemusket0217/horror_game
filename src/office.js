@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TEX as T, part, tube, merge, matrix, boxUV } from './classroom.js';
-import { OFFICE_SHEET, KEY_SLOTS } from './textures.js';
+import { OFFICE_SHEET, OFFICE_GEAR, KEY_SLOTS } from './textures.js';
 import { placePickup, KEY_RING } from './items.js';
 
 // 교무실 안. 맵의 방에 "interior": "office"가 있으면 school.js가 부른다.
@@ -11,6 +11,7 @@ import { placePickup, KEY_RING } from './items.js';
 const DW = 1.4, DD = 0.7, TOP = 0.73;          // 책상 하나의 폭, 자리 좌표의 기준 깊이(가운데 칸막이 = -DD/2), 높이
 // 책상은 ㄱ자: 앉는 쪽은 얕고, 가운데 칸막이 쪽 끝은 앞으로 둥글게 튀어나와 있다
 const SLIM = 0.58, WING = 0.87;                // 앉는 쪽 깊이, 튀어나온 쪽 깊이 (칸막이도 여기까지)
+const FRONT_WALL = 0.255;                         // 앞면 유리 뒤에 선 벽의 안쪽 면까지 (문 쪽 끝에서)
 const PT = 0.036, PH = 1.2;                    // 칸막이 두께, 높이
 
 // 모서리가 둥근 상자 (의자 방석, 등받이)
@@ -42,6 +43,7 @@ export function buildOffice(parent, { W, D, H }) {
     pages: std({ color: 0xd9d4c4, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1 }),
     sheet: std({ map: T.officeSheetTexture(), roughness: 0.8 }),
     rack: std({ map: T.keyRackTexture(), roughness: 0.7 }),
+    gear: std({ map: T.officeGearTexture(), roughness: 0.5 }),                // 장, 전자레인지, 복합기
     // 아래는 교실과 똑같은 재질이라 하나로 합쳐진다
     alu: std({ color: 0xa8aaa8, metalness: 0.6, roughness: 0.5 }),
     dark: std({ color: 0x262626, roughness: 0.6 }),
@@ -261,9 +263,78 @@ export function buildOffice(parent, { W, D, H }) {
     put('sheet', print(names[i % 3], 0.21, 0.297), matrix(x, 0.0045 + i * 0.0004, z, 0, rand() * 6.28, 0));
   }
 
-  // ── 열쇠 걸이 ── 들어가서 오른쪽 벽. 다섯 칸 가운데 학생자치실 열쇠만 걸려 있다
-  const RW = 0.72, RH = 0.36, ry = 1.3, rz = D - 1.62, face = W / 2 - 0.026;
-  const onWall = matrix(face, ry, rz, 0, -Math.PI / 2, 0);                 // 판 앞면 가운데
+  // ── 책상 끝의 탁자, 전자레인지, 복합기 ── 칸막이에 붙어 문 쪽을 본다
+  const gear = (geo, name, at) => {              // 면마다 그림의 한 칸을 펼친다
+    const [x, y, w, h] = OFFICE_GEAR.cells[name], S = OFFICE_GEAR.size, uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + 2 + uv.getX(i) * (w - 4)) / S, 1 - (y + 2 + (1 - uv.getY(i)) * (h - 4)) / S);
+    put('gear', geo, at);
+  };
+  const plane = (w, h, x, y, z) => new THREE.PlaneGeometry(w, h).translate(x, y, z);
+  {
+    const TW = 1.6, TD = 0.49, TH = 0.72, at = matrix(0.02, 0, LEN + 0.012 + TD / 2);
+    put('top', tiled(TW, 0.028, TD, 0, TH - 0.014, 0, 1.4), at);
+    for (const [w, d, x, z] of [[TW, 0.005, 0, TD / 2], [0.005, TD, -TW / 2, 0], [0.005, TD, TW / 2, 0]]) put('dark', part(w + 0.004, 0.026, d, x, TH - 0.014, z), at);
+    for (const s of [-1, 1]) {
+      for (const e of [-1, 1]) { put('alu', part(0.032, TH - 0.028, 0.032, s * (TW / 2 - 0.05), (TH - 0.028) / 2, e * (TD / 2 - 0.045)), at); put('dark', part(0.038, 0.015, 0.038, s * (TW / 2 - 0.05), 0.008, e * (TD / 2 - 0.045)), at); }
+      put('alu', part(0.022, 0.03, TD - 0.12, s * (TW / 2 - 0.05), 0.16, 0), at);
+    }
+    for (const e of [-1, 1]) put('alu', part(TW - 0.13, 0.04, 0.022, 0, TH - 0.05, e * (TD / 2 - 0.045)), at);
+    colliders.push({ x: 0.02, z: LEN + 0.012 + TD / 2, hx: TW / 2, hz: TD / 2, rot: 0, low: true });
+
+    const oven = at.clone().multiply(matrix(-0.28, TH, -0.035, 0, 0.05, 0));                        // 전자레인지
+    gear(part(0.45, 0.262, 0.325, 0, 0.143, 0), 'plastic', oven);
+    gear(plane(0.446, 0.258, 0, 0.143, 0.1632), 'oven', oven);
+    put('alu', part(0.016, 0.19, 0.02, 0.092, 0.143, 0.182), oven);                               // 문 손잡이
+    for (const y of [0.075, 0.211]) put('alu', part(0.014, 0.014, 0.02, 0.092, y, 0.172), oven);
+    for (const a of [-0.19, 0.19]) for (const b of [-0.13, 0.13]) put('dark', part(0.03, 0.013, 0.03, a, 0.006, b), oven);
+
+    const copier = at.clone().multiply(matrix(0.42, TH, -0.012, 0, -0.03, 0));                      // 복합기: 용지함 / 종이가 나오는 틈 / 스캐너
+    gear(part(0.56, 0.17, 0.43, 0, 0.093, 0), 'plastic', copier); gear(plane(0.556, 0.166, 0, 0.093, 0.2157), 'tray', copier);
+    gear(part(0.56, 0.1, 0.16, 0, 0.228, -0.135), 'charcoal', copier); gear(part(0.15, 0.1, 0.27, -0.205, 0.228, 0.08), 'plastic', copier);
+    gear(part(0.41, 0.006, 0.26, 0.075, 0.186, 0.075, 0.12), 'charcoal', copier);
+    gear(part(0.56, 0.075, 0.43, 0, 0.3155, 0), 'plastic', copier);
+    gear(part(0.56, 0.036, 0.4, 0, 0.382, -0.012, -0.055), 'charcoal', copier);                    // 덜 닫힌 스캐너 덮개
+    gear(part(0.4, 0.016, 0.1, -0.06, 0.318, 0.246, 0.5), 'charcoal', copier); gear(plane(0.396, 0.096, 0, 0, 0).applyMatrix4(matrix(-0.06, 0.3255, 0.2505, 0.5 - Math.PI / 2)), 'panel', copier);
+    for (const a of [-0.24, 0.24]) for (const b of [-0.17, 0.17]) put('dark', part(0.035, 0.012, 0.035, a, 0.005, b), copier);
+    for (const [name, x, y, z, tilt, r] of [['exam', 0.09, 0.2, 0.09, 0.12, 0.03], ['letter', 0.1, 0.212, 0.2, 0.32, -0.1]]) put('sheet', print(name, 0.21, 0.297), copier.clone().multiply(matrix(x, y, z, tilt, r, 0)));      // 나오다 만 종이
+  }
+
+  // ── 키 큰 아이보리 장 ── 오른쪽 벽, 문 쪽 구석. 두 짝 문 장 세 개가 나란히 서 있고, 가운데 장은 문 한 짝이 조금 열려 있다
+  {
+    const CH = 2.2, CD = 0.58, z1 = D - FRONT_WALL - 0.012, z0 = 3.3, N = 3, w = (z1 - z0) / N, t = 0.018, FOOT = 0.07;
+    for (let i = 0; i < N; i++) {                                                 // 장의 좌표: 원점 = 벽 쪽 바닥 가운데, +z = 문짝 쪽(방 안), x = 월드 z
+      const at = matrix(W / 2 - 0.004, 0, z0 + (i + 0.5) * w, 0, -Math.PI / 2, 0), iw = w - 0.004, open = i === 1 ? 0.42 : 0;
+      for (const s of [-1, 1]) gear(part(t, CH - FOOT, CD - 0.02, s * (iw / 2 - t / 2), FOOT + (CH - FOOT) / 2, (CD - 0.02) / 2), 'ivory', at);
+      gear(part(iw, t, CD, 0, CH - t / 2, CD / 2), 'ivory', at);
+      put('dark', part(iw - 0.02, FOOT, CD - 0.05, 0, FOOT / 2, (CD - 0.05) / 2), at);
+      gear(part(iw - t * 2, CH - FOOT - t, 0.01, 0, FOOT + (CH - FOOT - t) / 2, 0.006), 'inside', at); gear(part(iw - t * 2, 0.01, CD - 0.03, 0, FOOT + 0.006, (CD - 0.03) / 2), 'inside', at);
+      if (open) {                                                                 // 열린 틈으로 보이는 속: 어두운 안벽, 선반, 옷걸이 봉, 걸린 옷 두 벌
+        for (const s of [-1, 1]) gear(part(0.004, CH - FOOT - t, CD - 0.04, s * (iw / 2 - t - 0.003), FOOT + (CH - FOOT - t) / 2, (CD - 0.04) / 2), 'inside', at);
+        gear(part(iw - t * 2, 0.016, CD - 0.05, 0, 1.86, (CD - 0.05) / 2), 'inside', at);
+        put('alu', tube(0.011, iw - t * 2, 0, 1.78, CD / 2, 0, 0, Math.PI / 2), at);
+        for (const [x, name, len] of [[-0.17, 'shirt', 0.78], [0.02, 'charcoal', 1.1]]) {
+          const g = cushion(0.44, len, 0.09, 0.044), p = g.attributes.position;
+          for (let k = 0; k < p.count; k++) { const v = p.getY(k) / len + 0.5; p.setX(k, p.getX(k) * (v > 0.86 ? 1 - (v - 0.86) * 3.6 : 0.92 + 0.08 * Math.sin(v * 9))); p.setZ(k, p.getZ(k) * (1 + 0.25 * Math.sin(p.getX(k) * 40))); }
+          g.computeVertexNormals();
+          const m = at.clone().multiply(matrix(x, 1.7 - len / 2, CD / 2, 0, Math.PI / 2 - 0.25, 0));
+          gear(g, name, m); put('alu', tube(0.0025, 0.1, 0, len / 2 + 0.04, 0), m);
+        }
+      }
+      for (const s of [-1, 1]) {                                                  // 문짝: 원점 = 경첩 쪽 아래
+        const lw = iw / 2 - 0.002, h = CH - FOOT - t - 0.006, m = at.clone().multiply(matrix(s * iw / 2, FOOT + 0.003, CD - 0.018, 0, s < 0 ? -open : 0, 0)), c = -s * lw / 2;
+        gear(part(lw, h, t, c, h / 2, t / 2), 'ivory', m);
+        gear(plane(lw - 0.002, h - 0.002, c, h / 2, t + 0.0012), open && s < 0 ? 'leaf1' : 'leaf0', m);
+        put('dark', part(0.022, 0.15, 0.004, -s * (lw - 0.035), 0.98, t + 0.002), m); put('alu', part(0.012, 0.13, 0.014, -s * (lw - 0.035), 0.98, t + 0.008), m);      // 손잡이
+        if (s > 0) put('alu', tube(0.008, 0.006, -s * (lw - 0.035), 1.1, t + 0.003, Math.PI / 2), m);                                                              // 열쇠 구멍
+      }
+      put('dark', part(0.004, CH - FOOT - t, 0.004, 0, FOOT + (CH - FOOT - t) / 2, CD - 0.022), at);
+    }
+    colliders.push({ x: W / 2 - CD / 2, z: (z0 + z1) / 2, hx: CD / 2, hz: (z1 - z0) / 2, rot: 0 });
+  }
+
+  // ── 열쇠 걸이 ── 유리 뒤 벽의 안쪽 면 (교무실 안에서 문 쪽을 볼 때 문 왼쪽). 다섯 칸 가운데 학생자치실 열쇠만 걸려 있다
+  const RW = 0.72, RH = 0.36, ry = 1.3;
+  const onWall = matrix(0.72, ry, D - FRONT_WALL - 0.026, 0, Math.PI, 0);               // 판 앞면 가운데
   put('dark', part(RW + 0.03, RH + 0.03, 0.02, 0, 0, -0.014), onWall);
   put('rack', new THREE.PlaneGeometry(RW, RH), onWall);
   for (const s of [-1, 1]) {
@@ -279,8 +350,8 @@ export function buildOffice(parent, { W, D, H }) {
   });
   const hang = new THREE.Vector3(slot(KEY_SLOTS.length - 1), hookY - KEY_HANG, 0.016).applyMatrix4(onWall);
   const key = placePickup(parent, 'councilKey', hang, 0, (x, z) => Math.abs(x) < W / 2 && z > 0 && z < D);
-  // 날이 아래로, 납작한 면이 방 안쪽(-x)을 보게 건다
-  key.object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)));
+  // 날이 아래로, 납작한 면이 방 안쪽(-z)을 보게 건다
+  key.object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
   key.object.scale.setScalar(SIZE);
   key.later = true;                                                          // 이야기를 처음부터 다시 해도 여기 걸려 있다
 

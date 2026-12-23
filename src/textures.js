@@ -1325,6 +1325,64 @@ export function keyRackTexture() {
   return tex(c, { repeat: false });
 }
 
+// 교무실의 키 큰 아이보리 장, 전자레인지, 복합기 (office.js)
+export const OFFICE_GEAR = { size: 1024, cells: {
+  leaf0: [0, 0, 172, 1024], leaf1: [176, 0, 172, 1024], ivory: [352, 0, 160, 500], inside: [352, 504, 160, 300], plastic: [352, 808, 160, 212],
+  oven: [516, 0, 508, 300], tray: [516, 304, 508, 170], panel: [516, 478, 400, 130], charcoal: [516, 612, 200, 200], glass: [720, 612, 300, 200], shirt: [516, 816, 200, 204],
+} };
+export function officeGearTexture() {
+  const { size, cells } = OFFICE_GEAR, rand = rng(6120), [c, ctx] = canvas(size);
+  const at = (name, col, draw) => { const [x, y, w, h] = cells[name]; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); ctx.fillStyle = col; ctx.fillRect(0, 0, w, h); draw(w, h); ctx.restore(); };
+  const shade = (x, y, w, h, x1, y1, a, b) => { const g = ctx.createLinearGradient(x, y, x1, y1); g.addColorStop(0, a); g.addColorStop(1, b); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); };
+  const dirt = (w, h, k = 1) => {
+    stains(ctx, w, h, rand, 9, '122,98,52', Math.max(w, h) * 0.3, 0.17 * k);
+    shade(0, h * 0.7, w, h * 0.3, 0, h, 'rgba(58,44,24,0)', `rgba(58,44,24,${0.42 * k})`);
+    for (let i = 0; i < w * h / 6000; i++) { ctx.strokeStyle = rand() < 0.6 ? 'rgba(58,48,32,0.3)' : 'rgba(255,250,232,0.25)'; ctx.lineWidth = 0.5 + rand(); const x = rand() * w, y = rand() * h; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 34, y + (rand() - 0.5) * 34); ctx.stroke(); }
+    speckle(ctx, w, h, rand, w * h / 110, '40,30,16', 0.22, 1.2);
+  };
+  const IVORY = '#d6cfb9';
+  for (const i of [0, 1]) at(`leaf${i}`, IVORY, (w, h) => {                        // 장 문짝: 둘레가 살짝 들어간 철판, 아래위 환기 구멍. leaf1은 긁힌 문
+    dirt(w, h, 0.72);
+    ctx.strokeStyle = 'rgba(70,58,36,0.55)'; ctx.lineWidth = 2.5; ctx.strokeRect(11, 14, w - 22, h - 28);
+    ctx.strokeStyle = 'rgba(255,250,232,0.4)'; ctx.lineWidth = 1.5; ctx.strokeRect(14, 17, w - 28, h - 34);
+    for (const y of [54, h - 92]) for (let k = 0; k < 4; k++) { ctx.fillStyle = 'rgba(32,26,18,0.85)'; ctx.fillRect(w * 0.28, y + k * 11, w * 0.44, 3.4); ctx.fillStyle = 'rgba(255,250,232,0.35)'; ctx.fillRect(w * 0.28, y + k * 11 + 3.4, w * 0.44, 1.4); }
+    for (let k = 0; k < 10; k++) { const x = rand() < 0.5 ? rand() * 14 : w - rand() * 14, y = h * (0.45 + rand() * 0.55), r = 2 + rand() * 6; ctx.fillStyle = `rgba(96,46,16,${0.35 + rand() * 0.4})`; ctx.beginPath(); ctx.ellipse(x, y, r * 0.6, r, 0, 0, 7); ctx.fill(); shade(x - 1.5, y, 3, 26 + rand() * 40, x, y + 60, 'rgba(96,46,16,0.35)', 'rgba(96,46,16,0)'); }
+    if (i) for (const [x0, y0, n, len] of [[62, 0.4, 4, 300], [40, 0.5, 3, 150]]) for (let k = 0; k < n; k++) { const x = x0 + k * (17 + rand() * 5), y = h * y0 + rand() * 46, l = len * (0.6 + rand() * 0.5); for (const [o, col, lw] of [[1.6, 'rgba(255,250,232,0.4)', 1], [0, 'rgba(46,38,28,0.7)', 1 + rand() * 1.8]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x + o, y); ctx.bezierCurveTo(x + o + 7, y + l * 0.3, x + o - 16, y + l * 0.6, x + o - 22, y + l); ctx.stroke(); } }      // 긁힌 자국
+  });
+  at('ivory', IVORY, (w, h) => dirt(w, h));
+  at('inside', '#2a2720', (w, h) => dirt(w, h, 0.6));
+  at('plastic', '#b9b6aa', (w, h) => dirt(w, h, 0.7));
+  at('charcoal', '#2b2b2c', (w, h) => speckle(ctx, w, h, rand, 900, '190,186,176', 0.14));
+  at('glass', '#0b0c0e', (w, h) => { stains(ctx, w, h, rand, 5, '120,116,100', 90, 0.12); speckle(ctx, w, h, rand, 500, '200,196,184', 0.18); });
+  at('shirt', '#a39d8c', (w, h) => { for (let k = 0; k < 9; k++) shade(k * w / 9, 0, w / 9, h, (k + 1) * w / 9, 0, 'rgba(40,36,28,0.05)', 'rgba(40,36,28,0.5)'); dirt(w, h, 1.3); });
+  at('oven', '#c3beb0', (w, h) => {                                                // 전자레인지 앞면: 왼쪽 문, 오른쪽 조작부
+    ctx.fillStyle = '#17181a'; ctx.fillRect(14, 18, 352, h - 36);
+    ctx.fillStyle = '#08090a'; ctx.fillRect(46, 54, 270, h - 108);
+    ctx.fillStyle = 'rgba(150,146,134,0.22)'; for (let y = 60; y < h - 58; y += 7) for (let x = 52; x < 312; x += 7) { ctx.beginPath(); ctx.arc(x, y, 1.5, 0, 7); ctx.fill(); }      // 문 유리의 그물 무늬
+    shade(46, 54, 270, h - 108, 316, h - 54, 'rgba(210,216,222,0.12)', 'rgba(210,216,222,0)');
+    ctx.fillStyle = '#0c0f0e'; ctx.fillRect(388, 26, 100, 40);
+    ctx.fillStyle = '#4a4a46'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `bold 15px ${KO_FONT}`;
+    ['해동', '데우기', '우유', '간편조리'].forEach((s, i) => { const x = 388 + (i % 2) * 52, y = 80 + (i >> 1) * 32; ctx.fillStyle = '#a5a195'; ctx.fillRect(x, y, 48, 26); ctx.fillStyle = '#35342f'; ctx.fillText(s, x + 24, y + 14, 44); });
+    for (const [y, r] of [[190, 28]]) { ctx.fillStyle = '#8c897e'; ctx.beginPath(); ctx.arc(438, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = '#4c4a44'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#33322e'; ctx.fillRect(436, y - r + 3, 4, 16); }
+    ctx.fillStyle = '#a5a195'; ctx.fillRect(388, 236, 100, 40); ctx.fillStyle = '#35342f'; ctx.font = `bold 19px ${KO_FONT}`; ctx.fillText('시작 / 정지', 438, 257, 92);
+    dirt(w, h, 0.9);
+  });
+  at('tray', '#b9b6aa', (w, h) => {                                                // 복합기 아래쪽: 용지함 두 칸
+    for (const [y, t] of [[8, 74], [90, 74]]) {
+      ctx.strokeStyle = 'rgba(30,28,24,0.9)'; ctx.lineWidth = 3; ctx.strokeRect(10, y, w - 20, t);
+      ctx.fillStyle = '#26262a'; ctx.fillRect(w / 2 - 70, y + t - 30, 140, 20); ctx.fillStyle = '#6d6b63'; ctx.font = `bold 20px ${KO_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('A4', w - 44, y + 24);
+    }
+    dirt(w, h, 0.8);
+  });
+  at('panel', '#2b2b2c', (w, h) => {                                               // 복합기 조작부: 꺼진 화면과 버튼
+    ctx.fillStyle = '#0a0d0e'; ctx.fillRect(16, 18, 150, 78); shade(16, 18, 150, 78, 166, 96, 'rgba(190,200,204,0.16)', 'rgba(190,200,204,0)');
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) { ctx.fillStyle = '#8f8c82'; ctx.beginPath(); ctx.ellipse(210 + k * 34, 28 + r * 24, 12, 8, 0, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#3f6b48'; ctx.beginPath(); ctx.arc(352, 44, 17, 0, 7); ctx.fill(); ctx.fillStyle = '#7c3028'; ctx.beginPath(); ctx.arc(352, 90, 13, 0, 7); ctx.fill();
+    speckle(ctx, w, h, rand, 900, '190,186,176', 0.2);
+  });
+  return tex(c, { repeat: false });
+}
+
 // 계단실 방화문(firedoors.js)의 문짝 두 개와 CCTV 안내문. east 문짝은 경첩이 오른쪽, west는 왼쪽 (복도에서 볼 때)
 export const FIRE_LEAF = { w: 1024, h: 1120, cells: { west: [0, 0, 508, 830], east: [512, 0, 508, 830], sign: [0, 836, 400, 282] } };
 export function fireLeafTexture() {

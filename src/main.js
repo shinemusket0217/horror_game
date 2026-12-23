@@ -1029,7 +1029,7 @@ const SCENES = {
     SCENES.gone();
     const it = officeKey;
     if (!it) return;
-    player.pos.set(it.position.x - 1.05, 0, it.position.z + 0.25);
+    player.pos.set(it.position.x - 0.25, 0, it.position.z - 1.05);
     player.yaw = Math.atan2(player.pos.x - it.position.x, player.pos.z - it.position.z); player.pitch = 0.08;
   },
   tile() {                                                // 복도 서쪽 끝 가까이: 앞으로 걸어가면 떨어진다
