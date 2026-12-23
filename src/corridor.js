@@ -56,9 +56,12 @@ export function planCeiling({ area, valid, rand, wish = [] }) {
   return { spots: out, cells };
 }
 
-// spots: planCeiling의 결과, faces: 복도를 향한 벽면 { alongX, s, e, face, dir }, keepOut: 창이 있는 자리
+// (x, z)를 덮는 천장 타일 한 칸
+export const tileAt = (x, z) => { const x0 = Math.floor(x / CELL) * CELL, z0 = Math.floor(z / CELL) * CELL; return { x0, z0, x1: x0 + CELL, z1: z0 + CELL }; };
+
+// spots: planCeiling의 결과, wired: 타일이 떨어지고 전선 두 가닥이 나온 자리, faces: 복도를 향한 벽면 { alongX, s, e, face, dir }, keepOut: 창이 있는 자리
 // noHang(x, z): 머리 위로 늘어지면 안 되는 자리 (복도를 걷는 사람이 지나가는 줄)
-export function buildCorridor(scene, { spots, cells, faces, keepOut, panels, rand, Y, H, ceiling, noHang }) {
+export function buildCorridor(scene, { spots, wired = [], cells, faces, keepOut, panels, rand, Y, H, ceiling, noHang }) {
   const std = (o) => new THREE.MeshStandardMaterial(o);
   const M = {
     ceiling,
@@ -66,6 +69,8 @@ export function buildCorridor(scene, { spots, cells, faces, keepOut, panels, ran
     pipe: std({ color: 0x5c5a55, roughness: 0.7 }),
     dark: std({ color: 0x262626, roughness: 0.6 }),
     crumb: std({ color: 0xb7b4aa, roughness: 0.95 }),
+    rubber: std({ color: 0x6b6358, roughness: 0.6 }),
+    copper: std({ color: 0xc07a4a, roughness: 0.4 }),
   };
   let bare = false;                        // 떨어지는 타일 자리(falltile.js): 속만 만들고 전선·조각은 넣지 않는다 (난수는 똑같이 써서 다른 곳은 그대로)
   const bins = {}, put = (k, geo, at) => { if (bare && k !== 'plenum') return; if (at) geo.applyMatrix4(at); (bins[k] ||= []).push(geo); };
@@ -87,14 +92,18 @@ export function buildCorridor(scene, { spots, cells, faces, keepOut, panels, ran
   const crack = () => cracks[Math.floor(rand() * cracks.length)];
 
   // ── 천장: 뚫린 자리의 어두운 속, 벌어지거나 매달린 타일, 바닥에 떨어진 조각 ──
-  for (const o of spots) {
-    bare = !!o.falling;
-    const w = o.x1 - o.x0, cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, y0 = Y + H + 0.013, y1 = Y + H + 0.27, ym = (y0 + y1) / 2, hh = y1 - y0;
+  const y0 = Y + H + 0.013, y1 = Y + H + 0.27, ym = (y0 + y1) / 2, hh = y1 - y0;
+  const inside = (w, cx, cz) => {                                  // 뚫린 자리의 어두운 속
     put('plenum', part(w, 0.02, CELL, cx, y1, cz));
     for (const s of [-1, 1]) {
       put('plenum', part(0.012, hh, CELL, cx + s * (w / 2 - 0.006), ym, cz));
       put('plenum', part(w, hh, 0.012, cx, ym, cz + s * (CELL / 2 - 0.006)));
     }
+  };
+  for (const o of spots) {
+    bare = !!o.falling;
+    const w = o.x1 - o.x0, cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2;
+    inside(w, cx, cz);
     if (rand() < 0.6) put('pipe', tube(0.03, CELL - 0.03, cx + (rand() - 0.5) * w * 0.5, y1 - 0.06, cz, Math.PI / 2));      // 속으로 지나가는 배관
     let type = o.type;
     if (type === 'hang' && noHang(cx, cz)) type = 'gap';
@@ -126,6 +135,31 @@ export function buildCorridor(scene, { spots, cells, faces, keepOut, panels, ran
     }
   }
   bare = false;
+  // 타일은 벌써 떨어져 바닥에 깨져 있고, 전선 두 가닥이 늘어져 있다
+  for (const o of wired) {
+    const r = T.rng(1030 + Math.round(o.x0 * 10)), cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, S = CELL - 0.012;
+    inside(CELL, cx, cz);
+    const V = (x, y, z) => new THREE.Vector3(cx + x, Y + H + y, cz + z - 0.1);      // -0.1: 그 사람이 지나가는 줄에서 비켜난다
+    for (const [pts, thick] of [
+      [[V(0.12, 0.26, 0.06), V(0.13, 0.04, 0.05), V(0.07, -0.2, 0.08), V(0.12, -0.44, 0.03), V(0.09, -0.6, 0.05)], 0.009],
+      [[V(-0.13, 0.26, -0.07), V(-0.12, 0.05, -0.06), V(-0.17, -0.12, -0.05), V(-0.1, -0.28, -0.07), V(-0.03, -0.35, -0.02)], 0.0075],
+    ]) {
+      put('rubber', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, thick, 6));
+      const end = pts.at(-1), out = end.clone().sub(pts.at(-2)).normalize();      // 벗겨진 끝: 구리선 세 가닥이 벌어져 있다
+      for (const [a, b] of [[0.25, 0.1], [-0.3, 0.2], [0.05, -0.3]]) {
+        const tip = end.clone().add(out.clone().add(new THREE.Vector3(a, 0, b)).multiplyScalar(0.04));
+        put('copper', new THREE.TubeGeometry(new THREE.LineCurve3(end, tip), 1, 0.0022, 5));
+      }
+    }
+    // 바닥: 갈라진 큰 조각 셋과 부스러기
+    put('ceiling', tile(S, S * 0.52), matrix(cx + 0.04, Y + 0.011, cz - 0.05, 0.02, 0.5, 0.012));
+    put('ceiling', tile(S * 0.56, S * 0.42), matrix(cx - 0.3, Y + 0.009, cz + 0.3, 0, 1.15, 0));
+    put('ceiling', tile(S * 0.34, S * 0.4), matrix(cx + 0.27, Y + 0.02, cz + 0.27, 0.05, 0.15, -0.06));
+    for (let i = 0; i < 26; i++) {
+      const d = 0.12 + r() * 0.62, a = r() * 6.3, s = 0.008 + r() * r() * 0.06;
+      put('crumb', part(s, 0.004 + s * 0.25, s * (0.5 + r() * 0.6), cx + Math.cos(a) * d, Y + 0.002 + s * 0.12, cz + 0.08 + Math.sin(a) * d, 0, r() * 6.3, 0));
+    }
+  }
   for (const [k, list] of Object.entries(bins)) {
     const m = new THREE.Mesh(merge(list), M[k]);
     m.castShadow = k === 'plenum' || k === 'ceiling';

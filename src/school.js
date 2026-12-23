@@ -5,7 +5,7 @@ import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildGlassFront } from './glassfront.js';
 import { FALL_SPOT } from './falltile.js';
-import { corridorMaterials, wallUV, planCeiling, buildCorridor, buildBoardedWindow } from './corridor.js';
+import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoardedWindow } from './corridor.js';
 
 // 학교 맵(maps/school-map.json)의 한 층을 회색 상자로 세운다.
 //
@@ -27,7 +27,7 @@ import { corridorMaterials, wallUV, planCeiling, buildCorridor, buildBoardedWind
 //   lock           유리문이 잠겨 있다: 여는 열쇠의 이름(items.js). sign: 문에 '관계자외 출입금지'
 //   windows        판자로 막은 창 { x, z, side, width } (바깥벽 위의 점)
 //   noWindows      이 사각형 안의 바깥벽에는 저절로 생기는 어두운 창을 내지 않는다
-//   ceilingDamage  천장 타일이 꼭 빠져 있을 자리 { x, z, type: miss | gap | hang } (나머지는 알아서 흩는다)
+//   ceilingDamage  천장 타일이 꼭 빠져 있을 자리 { x, z, type: miss | gap | hang | wires } (나머지는 알아서 흩는다. wires = 떨어져 깨진 타일과 늘어진 전선 두 가닥)
 //   벽             오래된 페인트 + 걸레받이 (corridor.js). 복도를 향한 바깥벽에는 어두운 창.
 //
 // 좌표는 전부 파일에서 읽는다. 파일에 없는 값(문 높이 등)만 아래 기본값을 쓰고,
@@ -570,10 +570,11 @@ export function buildFloor(scene, map, floorNo) {
   if (!plain) {
     const rnd = rng(7311), xs = outline.map((p) => p[0]), zs = outline.map((p) => p[1]);
     const valid = (x, z, pad) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => insidePolygon(outline, x + a * (T + pad), z + b * (T + pad)) && corridorAt(x + a * pad, z + b * pad));
-    const plan = planCeiling({ area: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], valid, rand: rnd, wish: (F.ceilingDamage || []).map((o) => [o.x, o.z, o.type, o.wide]) });
+    const plan = planCeiling({ area: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], valid, rand: rnd, wish: (F.ceilingDamage || []).filter((o) => o.type !== 'wires').map((o) => [o.x, o.z, o.type, o.wide]) });
     for (const o of plan.spots) if (o.type === 'miss' && FALL_SPOT.x > o.x0 && FALL_SPOT.x < o.x1 && FALL_SPOT.z > o.z0 && FALL_SPOT.z < o.z1) { o.falling = true; fallTile = { at: new THREE.Vector3((o.x0 + o.x1) / 2, Y + CH, (o.z0 + o.z1) / 2), height: CH, ceiling: M.ceiling }; }
     for (const o of plan.spots) if (o.type === 'miss' && !o.falling) ceilingHoles.push({ x: (o.x0 + o.x1) / 2, y: Y + CH, z: (o.z0 + o.z1) / 2, w: o.x1 - o.x0, d: o.z1 - o.z0 });
-    for (const o of plan.spots) shapeC.holes.push(new THREE.Path([[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]].map(([x, z]) => new THREE.Vector2(x, z))));
+    const wired = (F.ceilingDamage || []).filter((o) => o.type === 'wires').map((o) => tileAt(o.x, o.z));      // 뒤에 따로 넣어서 다른 자리는 그대로
+    for (const o of [...plan.spots, ...wired]) shapeC.holes.push(new THREE.Path([[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]].map(([x, z]) => new THREE.Vector2(x, z))));
     const panels = prefabs.map((p) => ({ ry: p.rot + Math.PI / 2, at: (u) => new THREE.Vector3(FOOTPRINT.x1 + 0.013, 0, u).applyMatrix4(p.group.matrixWorld) }));
     // 교실 칸막이의 복도 쪽 면: 아래 벽과 양 끝 기둥벽에 복도와 같은 낡은 벽을 덧댄다
     prefabs.forEach((p, i) => {
@@ -599,7 +600,7 @@ export function buildFloor(scene, map, floorNo) {
     }
     // 복도를 걷는 사람(intruder.js)이 지나가는 줄: 1-11 앞 복도 남쪽
     const start = prefabs.find((p) => p.room.prefab), noHang = (x, z) => start && Math.abs(z - start.group.position.z) < 6.9;
-    buildCorridor(scene, { ...plan, faces, keepOut, panels, rand: rnd, Y, H: CH, ceiling: M.ceiling, noHang });
+    buildCorridor(scene, { ...plan, wired, faces, keepOut, panels, rand: rnd, Y, H: CH, ceiling: M.ceiling, noHang });
     for (const w of boarded) {
       const [nx, nz] = { e: [-1, 0], w: [1, 0], n: [0, 1], s: [0, -1] }[w.side], g = new THREE.Group();
       g.position.set(w.x + nx * T, Y, w.z + nz * T);
