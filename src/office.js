@@ -541,12 +541,16 @@ export function buildOffice(parent, { W, D, H }) {
       const cs = Math.cos(k.rot), sn = Math.sin(k.rot), dx = x - k.x, dz = z - k.z;
       return Math.abs(dx * cs - dz * sn) < k.hx + 0.22 && Math.abs(dx * sn + dz * cs) < k.hz + 0.22;
     });
-    for (const r of [0.8, 0.65, 0.95, 1.1, 1.25]) for (let i = 0; i < 24; i++) {
-      p.set(c.x + Math.sin(i / 24 * Math.PI * 2) * r, eyeY, c.z + Math.cos(i / 24 * Math.PI * 2) * r);
+    for (const shift of [1, 0.6, 0.3, 0]) for (let r = 0.65; r < 1.3; r += 0.05) for (let i = 0; i < 48; i++) {
+      p.set(c.x + Math.sin(i / 48 * Math.PI * 2) * r, eyeY, c.z + Math.cos(i / 48 * Math.PI * 2) * r);
       if (!free(p.x, p.z)) continue;
-      look.origin.copy(p); look.direction.copy(c).sub(p).normalize();
-      const d = door.reach(look.clone());
-      if (d < 1.6 && !openables.some((o) => o !== door && o.reach(look.clone()) < d)) return { stand: parent.localToWorld(p), look: door.position };
+      // 고개가 조금 흔들려도 잡히는 자리부터 찾는다: 눈과 바라보는 점을 조금씩(shift) 옮겨 본다
+      const sure = [[0, 0, 0], [0.04, 0, 0], [-0.04, 0, 0], [0, 0.05, 0], [0, -0.05, 0], [0, 0, 0.05], [0, 0, -0.05]].every(([side, up, eye]) => {
+        look.origin.copy(p).setY(eyeY + eye * shift); look.direction.copy(c).sub(look.origin); look.direction.x += side * shift; look.direction.z += side * shift; look.direction.y += up * shift; look.direction.normalize();
+        const d = door.reach(look.clone());
+        return d < 1.66 && !openables.some((o) => o !== door && o.reach(look.clone()) < d);
+      });
+      if (sure) return { stand: parent.localToWorld(p), look: door.position };
     }
     return { stand: parent.localToWorld(p.set(-0.9, eyeY, D - 1.6)), look: door.position };
   };
