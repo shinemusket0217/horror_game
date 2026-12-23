@@ -960,6 +960,12 @@ const SCENES = {
   },
   tv() { resetStory('tv'); objective.el.className = ''; startRoomCutscene(); },
   visit() { sceneHide(); intruder.skipTo(1.2); },
+  gone() {                                                // 다 멀어지고 난 뒤: 앞문이 열리고 '교실에서 나가기'가 뜬다
+    sceneHide(); setHidden(false);
+    if (lamps.anyOn) lamps.toggleSequence();
+    placeAt(-2.2, -2.4, 4.5, 1.3, -3.4); intruder.skipTo(57.1);         // 비춰도 되돌아오지 않는 때 (LURE 뒤)
+    sceneLight();
+  },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
   light() { sceneHide(); sceneLight(); intruder.skipTo(25.1); },
