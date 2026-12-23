@@ -5,6 +5,7 @@ import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildGlassFront } from './glassfront.js';
 import { buildStairDoors } from './firedoors.js';
+import { buildCorridorEnd } from './corridorend.js';
 import { FALL_SPOT } from './falltile.js';
 import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoardedWindow } from './corridor.js';
 
@@ -27,6 +28,7 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (교무실은 officefront.js, 나머지는 glassfront.js)
 //   lock           유리문이 잠겨 있다: 여는 열쇠의 이름(items.js). sign: 문에 '관계자외 출입금지'
 //   windows        판자로 막은 창 { x, z, side, width } (바깥벽 위의 점)
+//   corridorEnd    1-11 앞 복도 끝의 칠한 벽·소화전함·창·청소도구 (corridorend.js). x + w = 막다른 벽면, z = 계단 쪽 벽면
 //   noWindows      이 사각형 안의 바깥벽에는 저절로 생기는 어두운 창을 내지 않는다
 //   ceilingDamage  천장 타일이 꼭 빠져 있을 자리 { x, z, type: miss | gap | hang | wires } (나머지는 알아서 흩는다. wires = 떨어져 깨진 타일과 늘어진 전선 두 가닥)
 //   벽             오래된 페인트 + 걸레받이 (corridor.js). 복도를 향한 바깥벽에는 어두운 창.
@@ -455,7 +457,7 @@ export function buildFloor(scene, map, floorNo) {
   }
   // 맵에 직접 적은 창: 벽에 창 높이만큼 구멍을 뚫고 판자로 막은 창을 넣는다 (side = 창이 난 바깥벽 쪽)
   const BOARD = { y0: 0.95, y1: 2.3 }, boarded = plain ? [] : (F.windows || []);
-  for (const w of boarded) holes.push({ orient: w.side === 'n' || w.side === 's' ? 'x' : 'z', x: w.x, z: w.z, half: w.width / 2, h: BOARD.y1, sill: BOARD.y0 });
+  for (const w of boarded) holes.push({ orient: w.side === 'n' || w.side === 's' ? 'x' : 'z', x: w.x, z: w.z, half: w.width / 2, h: w.y1 ?? BOARD.y1, sill: w.y0 ?? BOARD.y0 });
   for (const d of F.innerDoors || []) holes.push({ orient: null, x: d.x, z: d.z, half: d.width / 2, h: opt.doorHeight });
 
   // 엘리베이터: 통로 벽 + 문 자리에 구멍, 문짝은 닫힌 채로
@@ -480,6 +482,10 @@ export function buildFloor(scene, map, floorNo) {
   // 창 안쪽 바로 앞이 복도(어느 방에도, 기둥·벽·계단에도 걸리지 않는 곳)인지
   const corridorAt = (x, z) => !F.rooms.some((r) => r.kind !== 'open' && inRect(r, x, z)) && !solids.some((o) => inRect(o, x, z, 0.15));
   const faces = [], keepOut = [];      // 금을 붙일 복도 쪽 벽면과, 창이 있어 비켜 갈 자리 (corridor.js)
+  if (F.corridorEnd) {                 // 칠과 물건이 있는 복도 끝에는 금을 붙이지 않는다
+    const k = F.corridorEnd, all = { y0: 0, y1: CH };
+    keepOut.push({ alongX: true, face: k.z, s: k.x, e: k.x + k.w, ...all }, { alongX: false, face: k.x + k.w, s: k.z, e: k.z + k.d, ...all });
+  }
   function windows(w, alongX, s, e) {
     const len = e - s;
     const n = Math.floor((len - 2 * WIN.margin - WIN.w) / WIN.gap) + 1;
@@ -603,6 +609,7 @@ export function buildFloor(scene, map, floorNo) {
     const start = prefabs.find((p) => p.room.prefab), noHang = (x, z) => start && Math.abs(z - start.group.position.z) < 6.9;
     buildCorridor(scene, { ...plan, wired, faces, keepOut, panels, rand: rnd, Y, H: CH, ceiling: M.ceiling, noHang });
     for (const w of boarded) {
+      if (w.type === 'rails') continue;                          // 복도 끝의 창 (corridorend.js)
       const [nx, nz] = { e: [-1, 0], w: [1, 0], n: [0, 1], s: [0, -1] }[w.side], g = new THREE.Group();
       g.position.set(w.x + nx * T, Y, w.z + nz * T);
       g.rotation.y = Math.atan2(nx, nz);
@@ -715,15 +722,20 @@ export function buildFloor(scene, map, floorNo) {
     if (hi >= 0.8) hi = 0;
     return { ...b, [u]: b[u] - lo, [w]: b[w] + lo + hi };
   };
+  let stairDoor = null;
   for (const plan of F.barriers || []) {
     const b = fitWalls(plan);
     if (plain) rectBox(b, M.door);
     else if (b.type === 'shutter') shutter(b);
-    else if (b.type === 'stairDoors') buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall: M.wall, colliders });
+    else if (b.type === 'stairDoors') stairDoor = buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall: M.wall, colliders });
     else {
       fireDoor(b);
       box(b.x, b.x + b.w, opt.doorHeight, CH, b.z, b.z + b.d, M.wall);
     }
+  }
+  if (F.corridorEnd && stairDoor) {
+    const win = F.windows.find((w) => w.type === 'rails');
+    buildCorridorEnd(scene, { door: stairDoor, x1: F.corridorEnd.x + F.corridorEnd.w, Y, CH, win: { ...win, depth: T }, wall: M.wall, wood: M.wood, skirtingMat: M.skirting, colliders });
   }
   for (const b of F.breakableWalls || []) rectBox(b, M.breakable);
 

@@ -1383,3 +1383,147 @@ export function fireLeafTexture() {
   });
   return tex(c, { repeat: false });
 }
+
+// ── 4층 복도 끝 (corridorend.js) ──
+// 계단 방화문 옆 벽의 칠. 한 장 = 문 왼쪽 끝부터 기둥까지. door = 문틀 오른쪽 끝이 놓이는 자리 (m)
+export const END_WALL = { w: 8.9, h: 2.7, door: 2.95 };
+export function endWallTexture() {
+  const { w: W, h: H, door: D } = END_WALL, w = 2560, h = 776, [c, ctx] = canvas(w, h), rand = rng(4111), K = w / W;
+  const Yp = (y) => H - y, WHITE = '#c9c5b6', BLUE = '#7690ab', GREY = '#aeaba2', LOW = '#9e9ea1', BROWN = '#6b675f';
+  ctx.save(); ctx.scale(K, h / H);
+  const fill = (x0, x1, y0, y1, col) => { ctx.fillStyle = col; ctx.fillRect(x0, Yp(y1), x1 - x0, y1 - y0); };
+  fill(0, W, 0, H, WHITE);
+  fill(0, D + 1.2, 0, H, BLUE);
+  fill(D + 1.31, D + 1.99, 1.82, H, BROWN); fill(D + 1.31, D + 1.99, 0, 1.7, BLUE);
+  fill(D + 2.11, W, 1.82, H, GREY); fill(D + 2.11, W, 0, 1.7, LOW);
+  // 계단 그림: 둥근 네모 안에 내려가는 계단
+  ctx.strokeStyle = WHITE; ctx.lineWidth = 0.026; ctx.lineJoin = 'miter';
+  const X = D + 0.27, S = 0.43, y = Yp(1.98), r = 0.05;
+  ctx.beginPath(); ctx.moveTo(X + r, y); ctx.arcTo(X + S, y, X + S, y + S, r); ctx.arcTo(X + S, y + S, X, y + S, r); ctx.arcTo(X, y + S, X, y, r); ctx.arcTo(X, y, X + S, y, r); ctx.closePath(); ctx.stroke();
+  ctx.lineWidth = 0.028; ctx.beginPath(); ctx.moveTo(X + 0.11, y + 0.07);
+  for (let i = 0; i < 4; i++) { ctx.lineTo(X + 0.11 + i * 0.054, y + 0.115 + i * 0.066); ctx.lineTo(X + 0.164 + i * 0.054, y + 0.115 + i * 0.066); }
+  ctx.lineTo(X + 0.326, y + 0.36); ctx.stroke();
+  ctx.restore();
+  // 세월: 누렇게 뜬 색, 얼룩, 흘러내린 자국, 바닥 쪽 때
+  ctx.fillStyle = 'rgba(150,130,80,0.14)'; ctx.fillRect(0, 0, w, h);
+  stains(ctx, w, h, rand, 60, '96,86,60', 230, 0.17);
+  stains(ctx, w, h, rand, 22, '226,220,200', 150, 0.1);
+  stains(ctx, w, h, rand, 10, '70,80,56', 140, 0.16);
+  for (let i = 0; i < 46; i++) {
+    const x = (i < 30 ? [D + 0.9, D + 2.9, D + 4.7, 1.2][i % 4] + (rand() - 0.5) * 1.1 : rand() * W) * K, l = (0.25 + rand() * rand() * 2) * K, a = 0.1 + rand() * 0.2;
+    const g = ctx.createLinearGradient(0, 0, 0, l); g.addColorStop(0, `rgba(84,64,34,${a})`); g.addColorStop(0.7, `rgba(84,64,34,${a * 0.6})`); g.addColorStop(1, 'rgba(84,64,34,0)');
+    ctx.fillStyle = g; ctx.fillRect(x, 0, 4 + rand() * 24, l);
+  }
+  for (const [a, b, t] of [[0.7, 1, 0.42], [0.1, 0, 0.3]]) { const g = ctx.createLinearGradient(0, h * a, 0, h * b); g.addColorStop(0, 'rgba(56,46,30,0)'); g.addColorStop(1, `rgba(56,46,30,${t})`); ctx.fillStyle = g; ctx.fillRect(0, h * Math.min(a, b), w, h * Math.abs(a - b)); }
+  ctx.save(); ctx.scale(K, h / H);
+  for (let i = 0; i < 60; i++) {
+    const x = rand() * W, y = 1.1 + rand() * 1.4, l = 0.05 + rand() * rand() * 0.8;
+    ctx.strokeStyle = rand() < 0.7 ? `rgba(50,46,40,${0.1 + rand() * 0.22})` : `rgba(226,222,208,${0.1 + rand() * 0.2})`; ctx.lineWidth = 0.002 + rand() * 0.004;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + l, y + (rand() - 0.5) * 0.08); ctx.stroke();
+  }
+  // 벗겨진 칠: 복도의 다른 벽과 같은 모양 (들뜬 그늘, 밝은 회반죽, 깊은 곳은 시멘트)
+  const peel = (x, y, r, sq, deep) => {
+    const s = Math.floor(rand() * 1e9), shape = (k, d = 0) => raggedPath(ctx, x + d * 0.6, y + d, r * k, r * k * sq, rng(s), 0.3);
+    shape(1.02, 0.011); ctx.fillStyle = 'rgba(40,34,24,0.45)'; ctx.fill();
+    shape(1); ctx.fillStyle = '#c9c1aa'; ctx.fill(); ctx.strokeStyle = 'rgba(92,82,62,0.6)'; ctx.lineWidth = 0.004; ctx.stroke();
+    if (!deep) return;
+    raggedPath(ctx, x + r * 0.1, y, r * 0.62, r * 0.62 * sq, rand, 0.34); ctx.fillStyle = '#9a9587'; ctx.fill(); ctx.strokeStyle = 'rgba(74,68,56,0.5)'; ctx.stroke();
+  };
+  for (const [x, y, r, sq, deep, bits] of [[D + 0.95, 2.42, 0.27, 0.7, 1, 9], [D + 1.62, 0.95, 0.13, 1.5, 0, 6], [D + 1.5, 0.2, 0.16, 0.8, 0, 4], [D + 3.65, 0.22, 0.3, 0.6, 1, 8], [D + 3.95, 1.5, 0.2, 0.8, 1, 9], [D + 5.4, 2.42, 0.24, 0.6, 0, 6], [1.7, 0.16, 0.3, 0.6, 1, 6]]) {
+    for (let i = 0; i < bits; i++) { const a = rand() * 6.3, d = r * (1.2 + rand() * 1.5); peel(x + Math.cos(a) * d, y + Math.sin(a) * d * sq, 0.012 + rand() * rand() * 0.07, 0.5 + rand() * 1.2, 0); }
+    peel(x, y, r, sq, deep);
+  }
+  ctx.restore();
+  speckle(ctx, w, h, rand, 40000, '0,0,0', 0.08);
+  speckle(ctx, w, h, rand, 9000, '255,255,255', 0.06);
+  return tex(c, { repeat: false });
+}
+
+// 앞면 그림·안내문과, 색칠할 물건에 쓰는 색 칸
+const END_COLORS = { white: '#c4c0b2', black: '#1d1d1e', red: '#8c211c', blue: '#2a6f9e', green: '#7d9a2c', orange: '#c47f1c', navy: '#1c3144', cobalt: '#23479a', beige: '#bdb08e', grey: '#8d8d88', mop: '#1f2a4c' };
+export const END_SHEET = { w: 1536, h: 1024, cells: {
+  hydrant: [0, 0, 480, 800], extinguisher: [484, 0, 180, 426], extsign: [484, 430, 150, 200], label: [484, 634, 180, 100], speaker: [484, 738, 110, 110],
+  plan: [668, 0, 460, 336], crate: [668, 340, 300, 160], tag: [972, 340, 120, 50], cabinet: [1132, 0, 400, 536],
+  bin_green: [668, 504, 204, 210], bin_white: [876, 504, 204, 210], bin_blue: [668, 718, 204, 210], bin_red: [876, 718, 204, 210],
+  ...Object.fromEntries(Object.keys(END_COLORS).map((k, i) => [k, [1088 + (i % 4) * 110, 544 + Math.floor(i / 4) * 150, 106, 146]])),
+} };
+export function endSheetTexture() {
+  const { w: W, h: H, cells } = END_SHEET, rand = rng(4112), [c, ctx] = canvas(W, H);
+  const at = (name, draw) => { const [x, y, w, h] = cells[name]; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); draw(w, h); ctx.restore(); };
+  const text = (s, x, y, size, col, max, bold = true) => { ctx.fillStyle = col; ctx.font = `${bold ? 'bold ' : ''}${size}px ${KO_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y, max); };
+  const grime = (w, h, k = 1) => {
+    stains(ctx, w, h, rand, 9, '84,68,40', Math.max(w, h) * 0.45, 0.2 * k);
+    const g = ctx.createLinearGradient(0, h * 0.55, 0, h); g.addColorStop(0, 'rgba(46,36,22,0)'); g.addColorStop(1, `rgba(46,36,22,${0.5 * k})`); ctx.fillStyle = g; ctx.fillRect(0, h * 0.55, w, h * 0.45);
+    for (let i = 0; i < w * h / 5000; i++) { ctx.strokeStyle = rand() < 0.6 ? 'rgba(30,26,20,0.28)' : 'rgba(225,220,205,0.22)'; ctx.lineWidth = 0.6 + rand(); const x = rand() * w, y = rand() * h; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 50, y + (rand() - 0.5) * 26); ctx.stroke(); }
+    speckle(ctx, w, h, rand, w * h / 90, '0,0,0', 0.16, 1.4);
+  };
+  for (const [k, col] of Object.entries(END_COLORS)) at(k, (w, h) => { ctx.fillStyle = col; ctx.fillRect(0, 0, w, h); grime(w, h, k === 'black' ? 0.3 : 0.8); });
+  const steel = (w, h) => {
+    ctx.fillStyle = '#85837d'; ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y++) { ctx.fillStyle = rand() < 0.5 ? `rgba(255,255,255,${rand() * 0.07})` : `rgba(0,0,0,${rand() * 0.09})`; ctx.fillRect(0, y, w, 1); }
+    const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, 'rgba(230,228,220,0.12)'); g.addColorStop(0.5, 'rgba(40,38,34,0.16)'); g.addColorStop(1, 'rgba(230,228,220,0.06)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  };
+  const seam = (x, y, w, h) => { ctx.strokeStyle = 'rgba(24,22,20,0.8)'; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h); ctx.strokeStyle = 'rgba(226,224,216,0.35)'; ctx.lineWidth = 1.2; ctx.strokeRect(x + 2.5, y + 2.5, w, h); };
+  const brass = (s, x, y, size) => { text(s, x + 2, y + 3, size, 'rgba(18,16,12,0.7)'); text(s, x, y, size, '#8f7a40'); };
+  const rust = (w, h, n) => { for (let i = 0; i < n; i++) { const x = rand() * w, y = h - rand() * rand() * h * 0.3, r = 3 + rand() * 12; ctx.fillStyle = `rgba(${92 + rand() * 36 | 0},52,24,${0.25 + rand() * 0.4})`; raggedPath(ctx, x, y, r, r * 0.7, rand, 0.3); ctx.fill(); } };
+  at('hydrant', (w, h) => {
+    steel(w, h); seam(14, 12, w - 28, 152); seam(14, 184, w - 28, h - 198);
+    ctx.fillStyle = '#1a1918';                                                   // 스피커 구멍
+    for (let k = 0; k < 5; k++) for (let i = 0, n = k ? k * 7 : 1; i < n; i++) { const a = i / n * Math.PI * 2; ctx.beginPath(); ctx.arc(382 + Math.cos(a) * k * 9, 88 + Math.sin(a) * k * 9, 2.2, 0, 7); ctx.fill(); }
+    // 소화전 사용방법
+    ctx.save(); ctx.translate(26, 196); ctx.fillStyle = '#cfc9b8'; ctx.fillRect(0, 0, 160, 124); ctx.fillStyle = '#9c2620'; ctx.fillRect(3, 3, 154, 26); text('소화전 사용방법', 80, 17, 18, '#e2dccb', 140);
+    for (let i = 0; i < 4; i++) { const y = 33 + i * 22; ctx.fillStyle = '#9c2620'; ctx.fillRect(3, y, 20, 20); text(i + 1, 13, y + 11, 17, '#e2dccb'); ctx.fillStyle = 'rgba(50,46,40,0.75)'; for (let k = 0; k < 3; k++) ctx.fillRect(28, y + 3 + k * 6, 70 + rand() * 24, 2.4); ctx.strokeStyle = 'rgba(90,40,34,0.8)'; ctx.lineWidth = 1.5; ctx.strokeRect(131, y + 2, 22, 16); ctx.beginPath(); ctx.arc(142, y + 10, 5, 0, 7); ctx.stroke(); }
+    ctx.restore();
+    brass('소', 250, 372, 56); brass('화', 250, 500, 56); brass('전', 250, 628, 56);
+    brass('방', 140, 712, 48); brass('수', 246, 712, 48); brass('구', 352, 712, 48);
+    grime(w, h, 0.8); rust(w, h, 26);
+  });
+  at('extinguisher', (w, h) => { steel(w, h); seam(8, 8, w - 16, h - 16); brass('소', 112, 90, 44); brass('화', 112, 208, 44); brass('기', 112, 326, 44); grime(w, h, 0.8); rust(w, h, 9); });
+  at('extsign', (w, h) => {
+    ctx.fillStyle = '#cdc6b4'; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = '#99261f'; ctx.lineWidth = 5; ctx.strokeRect(4, 4, w - 8, h - 8);
+    text('소화기', w / 2, 42, 44, '#99261f', w - 24); ctx.fillStyle = '#99261f'; ctx.fillRect(12, 78, w - 24, 108);
+    ctx.fillStyle = '#cdc6b4'; ctx.beginPath(); ctx.moveTo(63, 88); ctx.lineTo(87, 88); ctx.lineTo(87, 138); ctx.lineTo(104, 138); ctx.lineTo(75, 178); ctx.lineTo(46, 138); ctx.lineTo(63, 138); ctx.closePath(); ctx.fill();
+    for (const x of [28, 122]) { ctx.beginPath(); ctx.ellipse(x, 124, 11, 22, 0, 0, 7); ctx.fill(); ctx.fillRect(x - 5, 92, 10, 12); }
+    grime(w, h, 0.7);
+  });
+  at('label', (w, h) => { ctx.fillStyle = '#4a4b4c'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = 'rgba(190,190,184,0.6)'; for (let i = 0; i < 7; i++) ctx.fillRect(8, 10 + i * 7, 90 + rand() * 30, 2); for (let i = 0; i < 4; i++) ctx.fillRect(12 + i * 28, 66, 22, 24); ctx.fillStyle = '#23261f'; ctx.beginPath(); ctx.arc(154, 26, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#c4c0b2'; ctx.fillRect(148, 50, 12, 38); grime(w, h, 0.6); });
+  at('speaker', (w, h) => { ctx.fillStyle = END_COLORS.white; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#2a2927'; for (let k = 0; k < 6; k++) for (let i = 0, n = k ? k * 7 : 1; i < n; i++) { const a = i / n * Math.PI * 2 + k * 0.2; ctx.beginPath(); ctx.arc(w / 2 + Math.cos(a) * k * 9.5, h / 2 + Math.sin(a) * k * 9.5, 2.4, 0, 7); ctx.fill(); } });
+  at('tag', (w, h) => { ctx.fillStyle = '#c9c4b3'; ctx.fillRect(0, 0, w, h); text('4F-C', w / 2, h / 2 + 2, 32, '#26241f'); });
+  at('plan', (w, h) => {                                                         // 피난안내도 (파란 틀)
+    ctx.fillStyle = '#cdcabc'; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = '#2c5a94'; ctx.lineWidth = 14; ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.fillStyle = '#26406f'; ctx.fillRect(12, h - 42, w - 24, 26);
+    text('4층 피난안내도', 276, 42, 32, '#27365c', 300);
+    ctx.fillStyle = 'rgba(48,52,62,0.65)'; for (let b = 0; b < 2; b++) { ctx.fillRect(28, 60 + b * 108, 66, 13); for (let i = 0; i < 6; i++) ctx.fillRect(28, 82 + b * 108 + i * 12, 58 + rand() * 34, 2.6); }
+    ctx.strokeStyle = '#2b2d33'; ctx.lineWidth = 2.4;
+    for (let i = 0; i < 11; i++) ctx.strokeRect(140 + i * 26, 214, 26, 30);          // 교실 줄
+    ctx.strokeRect(140, 196, 286, 18); for (const x of [150, 246, 300, 398]) ctx.strokeRect(x, 172, 28, 24);
+    ctx.strokeRect(238, 76, 22, 120); ctx.strokeRect(260, 76, 40, 50); ctx.strokeRect(300, 76, 104, 62); ctx.beginPath(); ctx.moveTo(300, 76); ctx.lineTo(404, 138); ctx.moveTo(404, 76); ctx.lineTo(300, 138); ctx.stroke();
+    ctx.strokeStyle = '#a8322a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(150, 205); ctx.lineTo(416, 205); ctx.moveTo(249, 205); ctx.lineTo(249, 84); ctx.stroke();
+    ctx.fillStyle = '#2d6b3a'; ctx.beginPath(); ctx.arc(408, 208, 8, 0, 7); ctx.fill();
+    text('● 현위치   → 피난방향   △ 소화기', 284, 268, 15, '#33343a', 290, false);
+    grime(w, h, 0.9);
+  });
+  at('cabinet', (w, h) => {
+    ctx.fillStyle = END_COLORS.beige; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(${rand() < 0.6 ? '120,98,60' : '220,208,176'},${rand() * 0.13})`; ctx.fillRect(rand() * w, rand() * h, 1 + rand() * 2, 60 + rand() * 260); }
+    ctx.fillStyle = 'rgba(28,22,14,0.85)'; ctx.fillRect(w * 0.44 - 1.5, 0, 3, h - 30); ctx.fillRect(0, h - 32, w, 3);
+    grime(w, h, 1);
+    for (let i = 0; i < 9; i++) { const x = rand() < 0.5 ? rand() * w : w * 0.44 + (rand() - 0.5) * 16, y = h - 34 - rand() * rand() * 160, r = 3 + rand() * 9; raggedPath(ctx, x, y, r * 0.7, r, rand, 0.3); ctx.fillStyle = '#6e5436'; ctx.fill(); }     // 벗겨진 시트지
+  });
+  at('crate', (w, h) => {
+    ctx.fillStyle = END_COLORS.orange; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(34,20,4,0.88)'; for (let y = 34; y < h - 18; y += 13) for (let x = 14 + (y % 2) * 6; x < w - 14; x += 13) if (Math.abs(x - w / 2) > 38 || y > 112) ctx.fillRect(x, y, 7.5, 7.5);
+    ctx.fillStyle = 'rgba(90,52,6,0.5)'; ctx.fillRect(0, 24, w, 4); for (const x of [58, w - 62]) ctx.fillRect(x, 24, 4, h); grime(w, h, 0.8);
+  });
+  const icon = { green: 'Paper', white: 'Vinyl', blue: 'Can', red: 'Plastic' };
+  for (const [k, name] of Object.entries(icon)) at(`bin_${k}`, (w, h) => {
+    ctx.fillStyle = END_COLORS[k]; ctx.fillRect(0, 0, w, h);
+    const ink = k === 'white' ? '#26241f' : 'rgba(20,20,20,0.85)'; ctx.strokeStyle = ink; ctx.lineWidth = 3.5; ctx.strokeRect(80, 80, 44, 44); ctx.lineWidth = 2.6; ctx.beginPath();
+    if (k === 'green') { ctx.moveTo(87, 108); ctx.lineTo(103, 116); ctx.lineTo(118, 104); ctx.lineTo(102, 97); ctx.closePath(); ctx.moveTo(92, 96); ctx.lineTo(104, 87); ctx.lineTo(113, 95); }
+    else if (k === 'white') { ctx.moveTo(91, 88); ctx.lineTo(94, 100); ctx.lineTo(88, 116); ctx.lineTo(116, 116); ctx.lineTo(110, 100); ctx.lineTo(113, 88); ctx.moveTo(98, 88); ctx.arc(102, 90, 6, Math.PI, 0, true); }
+    else { ctx.rect(88, 97, 11, 18); ctx.moveTo(108, 86); ctx.lineTo(114, 86); ctx.lineTo(114, 94); ctx.lineTo(118, 101); ctx.lineTo(118, 116); ctx.lineTo(105, 116); ctx.lineTo(105, 101); ctx.lineTo(108, 94); ctx.closePath(); }
+    ctx.stroke(); text(name, 102, 137, 14, ink); ctx.fillStyle = ink; ctx.fillRect(84, 147, 36, 2.5);
+    grime(w, h, 0.9);
+  });
+  return tex(c, { repeat: false });
+}

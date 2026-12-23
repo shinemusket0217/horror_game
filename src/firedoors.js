@@ -84,4 +84,5 @@ export function buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall, colli
     m.receiveShadow = true;
     scene.add(m);
   }
+  return { x0: b.x, x1, end, z1, H };                                              // 문 옆 벽을 칠할 때 쓴다 (corridorend.js)
 }
