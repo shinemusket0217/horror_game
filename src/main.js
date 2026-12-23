@@ -90,6 +90,15 @@ scene.add(moon, moon.target);
 
 // ── 손전등 ──
 // 카메라를 그대로 따라가지 않고 손에 든 것처럼 약간 늦게 따라온다.
+// 들고 다니는 손전등은 NEAR(m)보다 가까우면 더 세지지 않는다. 거리 제곱에 반비례하는 대로 두면
+// 코앞의 흰색·아이보리색이 하얗게 날아가 글씨와 무늬가 안 보인다. 그보다 멀면 밝기는 그대로다.
+// 셰이더에서는 감쇠 값이 HELD인 빛에만 적용한다. 숨어서 켤 때와 손이 덮칠 때, 복도의 사람이 비추는 빛은 밝기를 따로 맞춰 두었다
+const NEAR = 2.2, HELD = 2.002;
+{
+  const k = 'lights_pars_begin', call = 'getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay )';
+  if (!THREE.ShaderChunk[k].includes(call)) console.warn('three.js가 바뀌어 손전등 근거리 밝기를 줄이지 못했습니다');
+  THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace(call, `${call} * ( spotLight.decay < 2.001 ? 1.0 : pow( 1.0 + pow( ${NEAR.toFixed(2)} / max( lightDistance, 0.1 ), 8.0 ), -0.25 ) )`);
+}
 const flashRig = new THREE.Object3D();
 scene.add(flashRig);
 const flash = new THREE.SpotLight(0xfff0dc, 45, 28, THREE.MathUtils.degToRad(26), 0.55, 2);
@@ -1240,6 +1249,9 @@ function frame(timestamp) {
   updateHand(dt, quickbar.held);
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); }   // 복도로 나왔다
   lendMoon(!dead && (!!grab || (intruder.active && lightOn)));
+  const heldDecay = hide.on || grab ? 2 : HELD;
+  flash.decay = intruder.active ? 2 : heldDecay;
+  if (moonLent) moon.decay = heldDecay;
   if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim : 0;
   // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];

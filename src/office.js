@@ -33,9 +33,10 @@ export function buildOffice(parent, { W, D, H }) {
     floor: std({ map: T.terrazzoTexture(), roughness: 0.32 }),
     ceiling: std({ map: T.ceilingTileTexture(), roughness: 0.95 }),
     top: std({ map: T.officeTopTexture(), roughness: 0.5 }),
-    fabric: std({ map: T.officeFabricTexture(), roughness: 0.95 }),
+    // 칸막이와 책은 비스듬히 보이는 옆면일수록 뒤로 밀어 그린다. 그대로 두면 가려진 옆면이 점선처럼 비친다
+    fabric: std({ map: T.officeFabricTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1 }),
+    frame: std({ color: 0xa8aaa8, metalness: 0.6, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: 1 }),
     sheet: std({ map: T.officeSheetTexture(), roughness: 0.8 }),
-    // 책: 비스듬히 보이는 옆면일수록 뒤로 밀어 그린다. 그대로 두면 칸막이 너머 책의 옆면이 점선처럼 비친다
     cover: std({ map: T.officeSheetTexture(), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: 1 }),
     pages: std({ color: 0xd9d4c4, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1 }),
     // 아래는 교실과 똑같은 재질이라 하나로 합쳐진다
@@ -81,10 +82,10 @@ export function buildOffice(parent, { W, D, H }) {
   const panel = (len, x, z, along) => {          // along: 'z' = 벽에서 문 쪽으로, 'x' = 좌우로
     const box = (l, h, t, off, y) => (along === 'z' ? [t, h, l, x, y, z + off] : [l, h, t, x + off, y, z]);
     put('fabric', tiled(...box(len - 0.05, PH - 0.13, PT - 0.012, 0, 0.09 + (PH - 0.13) / 2), 0.5));
-    put('alu', part(...box(len, 0.03, PT, 0, PH - 0.015)));
-    put('alu', part(...box(len, 0.03, PT, 0, 0.075)));
+    put('frame', part(...box(len, 0.03, PT, 0, PH - 0.015)));
+    put('frame', part(...box(len, 0.03, PT, 0, 0.075)));
     for (const s of [-1, 1]) {
-      put('alu', part(...box(0.03, PH, PT, s * (len / 2 - 0.015), PH / 2)));
+      put('frame', part(...box(0.03, PH, PT, s * (len / 2 - 0.015), PH / 2)));
       put('dark', part(...box(0.05, 0.02, PT + 0.02, s * (len / 2 - 0.06), 0.01)));
     }
   };

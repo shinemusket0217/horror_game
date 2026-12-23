@@ -27,6 +27,10 @@ const fragmentShader = /* glsl */`
 
   void main() {
     gl_FragColor = texture2D(tDiffuse, vUv);
+    // 아주 밝은 곳만 눌러서 흰 물건의 무늬를 남긴다 (KNEE보다 어두운 곳은 그대로)
+    const float KNEE = 0.5, SOFT = 0.45;
+    float bright = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * toneMappingExposure;
+    if (bright > KNEE) gl_FragColor.rgb *= KNEE * (1.0 + SOFT * log(1.0 + (bright / KNEE - 1.0) / SOFT)) / bright;
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     vec3 col = gl_FragColor.rgb;
