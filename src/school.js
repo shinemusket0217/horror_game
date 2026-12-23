@@ -28,6 +28,7 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (교무실은 officefront.js, 나머지는 glassfront.js)
 //   lock           유리문이 잠겨 있다: 여는 열쇠의 이름(items.js). sign: 문에 '관계자외 출입금지'
 //   windows        판자로 막은 창 { x, z, side, width } (바깥벽 위의 점)
+//   pillars        "late": true면 나중에 세운 기둥. 천장 타일과 금의 자리를 고를 때 세지 않아서 다른 곳은 그대로 남는다
 //   corridorEnd    1-11 앞 복도 끝의 칠한 벽·소화전함·창·청소도구 (corridorend.js). x + w = 막다른 벽면, z = 계단 쪽 벽면
 //   noWindows      이 사각형 안의 바깥벽에는 저절로 생기는 어두운 창을 내지 않는다
 //   ceilingDamage  천장 타일이 꼭 빠져 있을 자리 { x, z, type: miss | gap | hang | wires } (나머지는 알아서 흩는다. wires = 떨어져 깨진 타일과 늘어진 전선 두 가닥)
@@ -477,7 +478,7 @@ export function buildFloor(scene, map, floorNo) {
 
   // ── 복도 쪽 바깥벽 창 (예전 복도처럼 어두운 유리 + 나무 창살 3개, 폭 2 m, 높이 1.0~2.2 m) ──
   const WIN = { w: 2.0, gap: 5.5, margin: 0.6, y0: 1.0, y1: 2.2 };
-  const solids = [...(F.walls || []), ...(F.pillars || []), ...(F.stairs || []), ...(F.barriers || []), ...(el ? [el] : [])];
+  const solids = [...(F.walls || []), ...(F.pillars || []).filter((p) => !p.late), ...(F.stairs || []), ...(F.barriers || []), ...(el ? [el] : [])];
   const inRect = (o, x, z, pad = 0) => x > o.x - pad && x < o.x + o.w + pad && z > o.z - pad && z < o.z + o.d + pad;
   // 창 안쪽 바로 앞이 복도(어느 방에도, 기둥·벽·계단에도 걸리지 않는 곳)인지
   const corridorAt = (x, z) => !F.rooms.some((r) => r.kind !== 'open' && inRect(r, x, z)) && !solids.some((o) => inRect(o, x, z, 0.15));
