@@ -127,11 +127,10 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     block(0, PILLAR.w, PILLAR.d);
   }
   railWindow(put, { L: win.z - Z - win.width / 2, R: win.z - Z + win.width / 2, y0: win.y0, y1: win.y1, depth: win.depth, cracks: [[1, false, 0.9, 0], [0, true, 0.42, 1.9]], boards: 5 });
-  {                                                                                // 청소함: 앞으로 엎어졌다. 열린 왼쪽 문이 바닥에 걸려 왼쪽이 들려 있다
-    // 문이 열린 각도 OPEN과 기운 각도 ROLL은 문 끝이 바닥에 닿게 맞췄다: w sin(ROLL) = 문 폭 × sin(OPEN + ROLL)
-    const w = 0.82, h = 1.1, D = 0.44, split = w * 0.44, OPEN = 2.007, ROLL = 0.3246;
-    // 서 있을 때의 좌표 (x: 오른쪽 모서리 = 0, y: 위, z: 앞면 = 0) → 앞면이 바닥에 닿게 눕히고 오른쪽 모서리를 축으로 기울인다
-    const m = matrix(1.27, 0.004, 0.55, 0, 0.1, 0).multiply(matrix(0, 0, 0, 0, 0, -ROLL)).multiply(matrix(0, 0, 0, Math.PI / 2, 0, 0));
+  {                                                                                // 청소함: 앞으로 엎어졌고, 왼쪽 문은 180도로 젖혀져 바닥에 붙어 있다
+    const w = 0.82, h = 1.1, D = 0.44, split = w * 0.44;
+    // 서 있을 때의 좌표 (x: 오른쪽 모서리 = 0, y: 위, z: 앞면 = 0) → 앞면이 바닥에 닿게 눕힌다
+    const m = matrix(1.27, 0.004, 0.55, 0, 0.1, 0).multiply(matrix(0, 0, 0, Math.PI / 2, 0, 0));
     const add = (geo, color) => put('sheet', paint(geo, color), m), mid = -w + split;
     add(slab(-w, 0, 0, h, -D, -0.018), 'beige');
     add(slab(mid, 0, 0.03, h, -0.018, 0), 'beige'); add(slab(-w, mid, 0, 0.03, -0.018, 0), 'beige');
@@ -140,11 +139,11 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     for (const a of [[mid, 0.01, -D, -D + 0.09], [mid, 0.01, -0.1, 0.02], [-0.05, 0.01, -D + 0.09, -0.1]]) add(slab(a[0], a[1], h, h + 0.025, a[2], a[3]), 'beige');
     add(slab(mid, -0.05, h - 0.004, h + 0.003, -D + 0.09, -0.1), 'black');
     for (const [x, z, l, t, c] of [[0.1, -0.2, 0.3, 0.12, 'cobalt'], [0.3, -0.24, 0.17, -0.1, 'white']]) add(rod([mid + x, h - 0.02, z], [mid + x + t, h + l, z + 0.07], 0.011), c);
-    const door = m.clone().multiply(matrix(-w, 0, 0, 0, -OPEN, 0));                                      // 경첩 = 왼쪽 앞 모서리
+    const door = m.clone().multiply(matrix(-w - 0.006, 0, -0.018, 0, -Math.PI, 0));                       // 경첩 = 왼쪽 앞 모서리. 바깥면이 위를 본다
     put('sheet', paint(slab(0, split - 0.004, 0.034, h, -0.018, 0), 'beige'), door);
     put('steel', slab(split - 0.07, split - 0.042, 0.83, 0.96, 0, 0.008), door);
     for (const [a, b, y, r] of [[[0.72, 0.012, 1.86], [1.02, 0.012, 1.98], 0, 0.011], [[1.38, 0.012, 1.5], [1.5, 0.012, 1.86], 0, 0.011]]) put('sheet', paint(rod(a, b, r), 'cobalt'));      // 쏟아진 빗자루 자루
-    colliders.push({ x: x1 - 1.1, z: Z + 0.78, hx: 0.62, hz: 0.54, rot: 0, low: true });
+    colliders.push({ x: x1 - 1.1, z: Z + 0.9, hx: 0.6, hz: 0.49, rot: 0, low: true });
   }
   // 분리수거함: 앞면 위가 둥글게 파이고 아래는 아치로 뚫렸다
   const W = 0.41, H = 0.42, DP = 0.33;
