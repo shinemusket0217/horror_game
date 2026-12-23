@@ -358,6 +358,174 @@ export function shutterTexture() {
   return tex(c, { repeat: false });
 }
 
+// ── 교무실 ──
+// 사무용 책상 상판: 연회색 무늬목에 손때와 컵 자국 (한 장 = 1.4 m)
+export function officeTopTexture() {
+  const s = 1024, rand = rng(311), [c, ctx] = canvas(s);
+  ctx.fillStyle = '#b9b2a4';
+  ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 420; i++) {                // 가로결
+    ctx.strokeStyle = rand() < 0.5 ? `rgba(98,86,70,${rand() * 0.11})` : `rgba(226,220,206,${rand() * 0.13})`;
+    ctx.lineWidth = 0.6 + rand() * 2;
+    const y = rand() * s;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(s * 0.3, y + (rand() - 0.5) * 14, s * 0.7, y + (rand() - 0.5) * 14, s, y); ctx.stroke();
+  }
+  stains(ctx, s, s, rand, 16, '70,60,46', 170, 0.16);
+  for (let i = 0; i < 6; i++) {                  // 컵 자국
+    ctx.strokeStyle = `rgba(74,50,30,${0.18 + rand() * 0.2})`;
+    ctx.lineWidth = 2 + rand() * 2;
+    const a = rand() * 6.28;
+    ctx.beginPath(); ctx.arc(rand() * s, rand() * s, 27 + rand() * 4, a, a + 3.6 + rand() * 2.4); ctx.stroke();
+  }
+  for (let i = 0; i < 60; i++) {
+    const x = rand() * s, y = rand() * s;
+    ctx.strokeStyle = `rgba(${rand() < 0.6 ? '236,232,222' : '60,52,42'},${0.1 + rand() * 0.25})`;
+    ctx.lineWidth = 0.7 + rand();
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 120, y + (rand() - 0.5) * 60); ctx.stroke();
+  }
+  speckle(ctx, s, s, rand, 5000, '60,52,42', 0.13, 1.6);
+  return tex(c);
+}
+// 칸막이 천: 바랜 청회색 직물 (한 장 = 0.5 m)
+export function officeFabricTexture() {
+  const s = 512, rand = rng(317), [c, ctx] = canvas(s);
+  ctx.fillStyle = '#66727c';
+  ctx.fillRect(0, 0, s, s);
+  for (let y = 0; y < s; y += 4) for (let x = 0; x < s; x += 4) {
+    const v = rand();
+    ctx.fillStyle = (x / 4 + y / 4) % 2 ? `rgba(30,36,42,${0.1 + v * 0.2})` : `rgba(176,188,196,${0.04 + v * 0.14})`;
+    ctx.fillRect(x, y, 4, 4);
+  }
+  stains(ctx, s, s, rand, 9, '44,40,32', 120, 0.14);
+  return tex(c);
+}
+// 종이, 자판, 달력, 쪽지, 책등을 한 장에 모은 것. cells: 이름 → [x, y, 폭, 높이] (픽셀)
+const PAGE = [256, 362], BOOKS = [
+  ['국어', '#7d2f2a'], ['수학 I', '#2d4a6b'], ['영어', '#3f6a4a'], ['한국사', '#8a6a34'], ['교무수첩', '#23262b'], ['생활기록부', '#d5cfbd'], ['통합과학', '#46517c'],
+  ['출석부', '#2c3a2f'], ['학급경영', '#a8a292'], ['공문철', '#c9c3b2'], ['상담일지', '#5b4a63'], ['시험문제', '#ddd8c8'], ['수업지도안', '#6b7276'],
+];
+export const OFFICE_SHEET = {
+  size: 1024, books: BOOKS.length,
+  cells: {
+    exam: [0, 0, ...PAGE], letter: [256, 0, ...PAGE], table: [512, 0, ...PAGE],
+    keys: [0, 370, 480, 152], calendar: [490, 370, 270, 190], pad: [770, 370, 110, 156],
+    ...Object.fromEntries([0, 1, 2, 3].map((i) => [`memo${i}`, [780 + (i % 2) * 118, (i >> 1) * 118, 110, 110]])),
+    ...Object.fromEntries(BOOKS.map((_, i) => [`book${i}`, [i * 78, 570, 72, 450]])),
+  },
+};
+export function officeSheetTexture() {
+  const { size, cells } = OFFICE_SHEET, rand = rng(331), [c, ctx] = canvas(size);
+  const at = (name, bg, draw) => {
+    const [x, y, w, h] = cells[name];
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.translate(x, y);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#23211e';
+    draw(w, h);
+    ctx.restore();
+  };
+  const font = (px, bold) => { ctx.font = `${bold ? 'bold ' : ''}${px}px ${KO_FONT}`; };
+  const lines = (x, y, w, n, gap, last = 0.6) => {        // 작은 글씨는 줄로만 (낱말마다 끊어서)
+    for (let i = 0; i < n; i++) {
+      const end = x + w * (i === n - 1 ? last : 0.94 + rand() * 0.06);
+      for (let px = x; px < end;) { const l = 6 + rand() * 20; ctx.fillStyle = 'rgba(40,38,34,0.62)'; ctx.fillRect(px, y + i * gap - 1.6, Math.min(l, end - px), 3.2); px += l + 4; }
+    }
+    ctx.fillStyle = '#23211e';
+  };
+  const age = (w, h) => { stains(ctx, w, h, rand, 5, '150,126,80', 110, 0.16); speckle(ctx, w, h, rand, 160, '90,76,52', 0.2, 1.4); };
+  at('exam', '#e6e2d6', (w, h) => {
+    font(17, true); ctx.textAlign = 'center'; ctx.fillText('2학기 기말고사', w / 2, 20); ctx.textAlign = 'left';
+    ctx.lineWidth = 1; ctx.strokeStyle = '#444'; ctx.strokeRect(12, 34, w - 24, 20);
+    font(10); ctx.fillText('1학년    반    번   이름', 18, 45);
+    ctx.beginPath(); ctx.moveTo(w / 2, 62); ctx.lineTo(w / 2, h - 12); ctx.stroke();
+    for (const x of [12, w / 2 + 8]) for (let q = 0; q < 4; q++) {
+      const y = 72 + q * 72;
+      font(11, true); ctx.fillText(`${(x > 20 ? 5 : 1) + q}.`, x, y);
+      lines(x + 14, y, w / 2 - 34, 2, 9); lines(x + 14, y + 24, w / 2 - 54, 4, 9, 0.9);
+    }
+    ctx.strokeStyle = 'rgba(190,30,24,0.8)'; ctx.lineWidth = 3;               // 빨간 채점
+    for (const [x, y, ok] of [[18, 72, 1], [18, 144, 0], [18, 216, 1], [18, 288, 0], [w / 2 + 14, 72, 0], [w / 2 + 14, 144, 1]]) {
+      ctx.beginPath(); if (ok) ctx.arc(x, y, 14, 0.3, 6.1); else { ctx.moveTo(x + 13, y - 15); ctx.lineTo(x - 11, y + 15); } ctx.stroke();
+    }
+    age(w, h);
+  });
+  at('letter', '#e4dfd0', (w, h) => {
+    font(19, true); ctx.textAlign = 'center'; ctx.fillText('가 정 통 신 문', w / 2, 30); ctx.textAlign = 'left';
+    ctx.fillRect(16, 46, w - 32, 2);
+    font(12, true); ctx.fillText('학부모님 안녕하십니까?', 20, 66);
+    lines(20, 86, w - 40, 7, 13); lines(20, 192, w - 40, 5, 13);
+    ctx.strokeStyle = '#555'; ctx.strokeRect(20, 264, w - 40, 44); lines(28, 276, w - 60, 3, 11);
+    font(13, true); ctx.textAlign = 'center'; ctx.fillText('학 교 장', w / 2, h - 28);
+    ctx.strokeStyle = 'rgba(176,34,26,0.75)'; ctx.lineWidth = 2; ctx.strokeRect(w / 2 + 36, h - 42, 26, 26);
+    age(w, h);
+  });
+  at('table', '#e3e0d4', (w, h) => {
+    font(16, true); ctx.textAlign = 'center'; ctx.fillText('1학년 시간표', w / 2, 24);
+    const x0 = 14, y0 = 44, cw = (w - 28) / 6, ch = 38, S = ['국', '수', '영', '사', '과', '체', '음', '미', '정'];
+    ctx.strokeStyle = '#4a4844'; ctx.lineWidth = 1;
+    for (let r = 0; r < 8; r++) for (let q = 0; q < 6; q++) {
+      if (!r || !q) { ctx.fillStyle = 'rgba(120,130,140,0.3)'; ctx.fillRect(x0 + q * cw, y0 + r * ch, cw, ch); ctx.fillStyle = '#23211e'; }
+      ctx.strokeRect(x0 + q * cw, y0 + r * ch, cw, ch);
+      font(14, !r || !q);
+      ctx.fillText(!r ? ['', '월', '화', '수', '목', '금'][q] : !q ? String(r) : S[Math.floor(rand() * S.length)], x0 + (q + 0.5) * cw, y0 + (r + 0.5) * ch);
+    }
+    age(w, h);
+  });
+  at('keys', '#1b1b1c', (w, h) => {
+    const rows = [16, 15, 14, 13, 12], kh = h / 5;
+    rows.forEach((n, r) => {
+      const wide = r === 4 ? [1, 1, 1, 5, 1, 1, 1, 1, 1, 1, 1, 1] : Array(n).fill(1), sum = wide.reduce((a, b) => a + b);
+      let x = 3;
+      for (const k of wide) {
+        const kw = (w - 6) * k / sum;
+        ctx.fillStyle = '#343536'; ctx.fillRect(x + 1.5, r * kh + 2, kw - 3, kh - 4);
+        ctx.fillStyle = '#404244'; ctx.fillRect(x + 3.5, r * kh + 3, kw - 7, kh - 9);
+        ctx.fillStyle = 'rgba(196,198,196,0.7)'; ctx.fillRect(x + 6, r * kh + 7, 4 + rand() * 3, 6);
+        x += kw;
+      }
+    });
+    speckle(ctx, w, h, rand, 700, '170,160,140', 0.18, 1.5);
+  });
+  at('pad', '#26272a', (w, h) => {
+    ctx.fillStyle = '#5d6b5e'; ctx.fillRect(10, 8, w - 20, 26);
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'].forEach((t, i) => {
+      const x = 10 + (i % 3) * 31, y = 44 + Math.floor(i / 3) * 27;
+      ctx.fillStyle = '#b9b7ae'; ctx.fillRect(x, y, 27, 21);
+      ctx.fillStyle = '#222'; font(14, true); ctx.textAlign = 'center'; ctx.fillText(t, x + 13.5, y + 11);
+    });
+  });
+  at('calendar', '#e9e6dc', (w, h) => {
+    font(24, true); ctx.fillStyle = '#a02a22'; ctx.fillText('12', 14, 22);
+    font(13); ctx.fillStyle = '#444'; ctx.fillText('2026', 52, 24);
+    ctx.textAlign = 'center';
+    const cw = (w - 20) / 7;
+    for (let i = 0; i < 7; i++) { font(11, true); ctx.fillStyle = i ? '#444' : '#a02a22'; ctx.fillText('일월화수목금토'[i], 10 + (i + 0.5) * cw, 48); }
+    for (let d = 1; d <= 31; d++) {                                          // 1일 = 화요일
+      const k = d + 1, x = 10 + (k % 7 + 0.5) * cw, y = 68 + Math.floor(k / 7) * 25;
+      font(13); ctx.fillStyle = k % 7 && d !== 25 ? '#2a2926' : '#a02a22'; ctx.fillText(String(d), x, y);
+      if (d < 21) { ctx.strokeStyle = 'rgba(40,50,90,0.55)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x - 8, y + 7); ctx.lineTo(x + 8, y - 7); ctx.stroke(); }
+      if (d === 21) { ctx.strokeStyle = 'rgba(186,28,22,0.85)'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(x, y, 11, 0.2, 6.2); ctx.stroke(); }
+    }
+    age(w, h);
+  });
+  [['#d8c65e', ['시험지', '금고 확인']], ['#d99aa0', ['월 7교시', '회의']], ['#a9c98d', ['1-11', '전등 고장']], ['#d8c65e', ['열쇠 반납', '꼭!']]].forEach(([bg, t], i) => at(`memo${i}`, bg, (w, h) => {
+    ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(0, 0, w, 16);
+    ctx.fillStyle = '#2b2f4a'; font(20); ctx.textAlign = 'center';
+    t.forEach((s, k) => { ctx.save(); ctx.translate(w / 2, 46 + k * 30); ctx.rotate((rand() - 0.5) * 0.1); ctx.fillText(s, 0, 0); ctx.restore(); });
+  }));
+  BOOKS.forEach(([t, bg], i) => at(`book${i}`, bg, (w, h) => {
+    const light = parseInt(bg.slice(1, 3), 16) > 150;
+    ctx.fillStyle = light ? '#2a2824' : '#ddd8c8';
+    if (light) { ctx.fillStyle = '#ece8dc'; ctx.fillRect(9, 40, w - 18, 250); ctx.fillStyle = '#2a2824'; } else { ctx.fillRect(0, 26, w, 5); ctx.fillRect(0, h - 40, w, 5); }
+    font(38, true); ctx.textAlign = 'center';
+    [...t.replace(' ', '')].forEach((ch, k) => ctx.fillText(ch, w / 2, 76 + k * 46));
+    speckle(ctx, w, h, rand, 260, '20,18,14', 0.2, 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, 0, 4, h); ctx.fillRect(w - 4, 0, 4, h);
+  }));
+  return tex(c, { repeat: false });
+}
+
 // ── 칠판과 게시물 ──
 
 function chalkify(ctx, w, h, rand) {

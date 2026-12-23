@@ -1069,6 +1069,7 @@
      "d": 7.39,
      "id": "4F-15",
      "kind": "office",
+     "interior": "office",
      "doors": [
       {"side": "s", "x": 87.96, "z": 48.19, "width": 1.0}
      ],

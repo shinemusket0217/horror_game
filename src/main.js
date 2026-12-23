@@ -305,6 +305,10 @@ function updateVisibility() {
     const show = inZone ? i === activeZone : d < reach;
     for (const o of clusters[i] || []) o.visible = show;
   });
+  for (const e of room.extras) {
+    const show = Math.hypot(Math.max(e.x0 - p.x, 0, p.x - e.x1), Math.max(e.z0 - p.z, 0, p.z - e.z1)) < reach;
+    for (const o of clusters[e.cluster] || []) o.visible = show;
+  }
 }
 // 천장 등은 꺼져 있을 때 빛 계산에서 빠진다(lamps.js). 켤 때 멈칫하지 않게 두 상태를 모두 컴파일해 둔다.
 // (그림자 맵용 깊이 셰이더는 compile()로 안 잡혀서 한 번씩 실제로 그려 본다)

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng, paintTexture, woodTexture, fireDoorTexture, shutterTexture, SHUTTER_SLATS } from './textures.js';
 import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, MOON as CLASS_MOON } from './classroom.js';
+import { buildOffice } from './office.js';
 
 // 학교 맵(maps/school-map.json)의 한 층을 회색 상자로 세운다.
 //
@@ -17,6 +18,7 @@ import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, M
 //                  교실을 넣는다. 교실 크기는 그대로 두고, 가장 좁은 교실에도 들어가도록 층 평면 전체를
 //                  같은 비율로 키운다. (문 너비·벽 두께·높이는 그대로) 교실의 복도 쪽 칸막이가 방의
 //                  문 쪽 벽 자리에 오게 돌려서 붙이고, 옆으로 남는 틈은 벽으로 채운다.
+//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js)
 //   벽             예전 복도 벽처럼 오래된 페인트 + 걸레받이. 복도를 향한 바깥벽에는 어두운 창.
 //
 // 좌표는 전부 파일에서 읽는다. 파일에 없는 값(문 높이 등)만 아래 기본값을 쓰고,
@@ -363,6 +365,26 @@ export function buildFloor(scene, map, floorNo) {
       // 달빛은 교실에만 닿도록 멀리서 교실을 비추는 좁은 원뿔 빛으로 (방향광은 층 전체를 비춰 버린다)
       moonSpot: { position: moonPos, target: moonTarget, angle: Math.atan(reach / moonPos.distanceTo(moonTarget)) + 0.04 },
     });
+  }
+  // ── 회색 상자 방 안 채우기 ──
+  const extras = [];     // 교실이 아닌 채운 방: 가까울 때만 그린다 (main.js)
+  for (const r of plain ? [] : F.rooms) {
+    const make = { office: buildOffice }[r.interior];
+    if (!make) continue;
+    const side = r.doors?.[0]?.side ?? 's', rot = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[side], [ox, oz] = [-Math.sin(rot), -Math.cos(rot)];
+    const across = side === 's' || side === 'n';
+    const W = (across ? r.w : r.d) - T, D = (across ? r.d : r.w) - T;
+    const g = new THREE.Group();           // 원점 = 문 반대편 벽의 가운데, +z = 문 쪽
+    g.position.set(r.x + r.w / 2 + ox * D / 2, Y, r.z + r.d / 2 + oz * D / 2);
+    g.rotation.y = rot;
+    g.userData.cluster = `room:${r.name}`;
+    scene.add(g);
+    g.updateMatrixWorld(true);
+    for (const k of make(g, { W, D, H: CH }).colliders) {
+      const v = new THREE.Vector3(k.x, 0, k.z).applyMatrix4(g.matrixWorld);
+      colliders.push({ x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.rot + rot, low: k.low });
+    }
+    extras.push({ cluster: g.userData.cluster, x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d });
   }
   for (const f of fillers) {
     if (f.x1 - f.x0 > 0.01 && f.z1 - f.z0 > 0.01) box(f.x0, f.x1, 0, CH, f.z0, f.z1, M.wall, { collide: true });
@@ -711,6 +733,7 @@ export function buildFloor(scene, map, floorNo) {
     outdoorLight: prefabs.some((p) => p.lit),
     moonSpot: prefabs.find((p) => p.lit)?.moonSpot,
     // 교실마다: 그 교실 자리(플레이어가 어느 교실에 있는지, 어느 교실을 그릴지)와 등이 있는지
+    extras,
     zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit })),
     dustBounds(sp) {
       const r = sp.room;

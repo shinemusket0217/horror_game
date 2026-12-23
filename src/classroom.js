@@ -6,13 +6,14 @@ import { buildHideout, TV, CHARGER } from './hideout.js';
 // 질감은 인자가 같으면 한 번만 만든다 (학교 맵에 교실을 여러 개 넣어도 캔버스를 다시 그리지 않고,
 // 재질 합치기에서 같은 재질로 묶일 수 있게)
 const texCache = new Map();
-const T = Object.fromEntries(Object.entries(TX).map(([k, f]) => [k, typeof f === 'function' && k.endsWith('Texture')
+export const TEX = Object.fromEntries(Object.entries(TX).map(([k, f]) => [k, typeof f === 'function' && k.endsWith('Texture')
   ? (...a) => {
     const key = k + JSON.stringify(a);
     if (!texCache.has(key)) texCache.set(key, f(...a));
     return texCache.get(key);
   }
   : f]));
+const T = TEX;
 // 책상·의자 같은 반복 지오메트리도 교실끼리 같이 쓴다
 const geoCache = new Map();
 const shared = (key, make) => {
@@ -53,20 +54,20 @@ export function boxUV(geo, w, h, d, tile) {
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(1, 1, 1);
-function matrix(x, y, z, rx = 0, ry = 0, rz = 0) {
+export function matrix(x, y, z, rx = 0, ry = 0, rz = 0) {
   return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s);
 }
 
 // 작은 부품 상자 (병합용)
-function part(w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
+export function part(w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
   return new THREE.BoxGeometry(w, h, d).applyMatrix4(matrix(x, y, z, rx, ry, rz));
 }
-function tube(r, len, x, y, z, rx = 0, ry = 0, rz = 0) {
+export function tube(r, len, x, y, z, rx = 0, ry = 0, rz = 0) {
   return new THREE.CylinderGeometry(r, r, len, 10).applyMatrix4(matrix(x, y, z, rx, ry, rz));
 }
 
 // 여러 지오메트리를 하나로 합친다 (position, normal, uv)
-function merge(geos) {
+export function merge(geos) {
   const pos = [], nor = [], uv = [], idx = [];
   let off = 0;
   for (const g of geos) {
