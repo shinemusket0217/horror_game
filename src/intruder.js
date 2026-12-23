@@ -92,10 +92,12 @@ const HUNT = {
   light: { stare: STARE, speed: 0.45, accel: 1.5, stride: STEP, lean: 0, turn: 3 },    // 숨은 채 손전등을 켰다 → 비추다가 선 채로 천천히 온다
 };
 // 나갔다가 되돌아올 때 (lured): 발소리가 뚝 끊기고 불빛도 꺼진 채 stare초 동안 조용하다가, 문을 열어젖히며 뛰어든다
-HUNT.lured = { stare: 2, speed: 5.2, accel: 6, stride: 1.7, lean: 0.66, turn: 9, still: true, door: 0 };
+const BACK = 5.2 * 1.3;                   // 되돌아올 때는 더 빠르게
+HUNT.lured = { stare: 2, speed: BACK, accel: 6, stride: 1.7, lean: 0.66, turn: 9, still: true, door: 0 };
 // 멀어지는 중에 플레이어가 앞문을 열었다 (opened): 돌아서자마자 뛰어온다
-HUNT.opened = { stare: 0.25, speed: 5.2, accel: 7, stride: 1.7, lean: 0.66, turn: 12, door: 1 };
+HUNT.opened = { stare: 0.25, speed: BACK, accel: 7, stride: 1.7, lean: 0.66, turn: 12, door: 1 };
 const ENTER = [{ x: 5.75, z: GATE }, { x: 3.7, z: GATE }];      // 문 앞 → 문 안. 닫힌 문은 길 찾기에서 막힌 벽이라 따로 정한다
+const ROOM = 4.35;                        // x가 이보다 작으면 교실 안
 const SLAM = 0.2;                         // 문이 다 열리는 시간
 // ── 걸음 ── c: 발이 닿을 때부터 그 발이 다시 닿을 때까지 (0~1). plant까지 바닥을 딛고 버티다가 앞으로 내딛는다. 달릴 때는 쓰지 않는다
 const GAIT = { plant: 0.64, high: 0.08 };
@@ -404,7 +406,10 @@ export class Intruder {
       want = h.speed;
     } else if (h.t > h.stare) {
       const goal = prey.hidden || prey;
-      if (!h.path || Math.hypot(goal.x - h.goal.x, goal.z - h.goal.z) > 0.25) {
+      if (h.speed > 2 && this.x < ROOM && goal.x < ROOM) {       // 교실 안에서 뛸 때는 책상을 피하지 않고 곧장
+        h.path = [goal];
+        h.goal = { x: Infinity, z: 0 };                          // (누가 복도로 나가면 다시 길을 찾는다)
+      } else if (!h.path || Math.hypot(goal.x - h.goal.x, goal.z - h.goal.z) > 0.25) {
         h.goal = { x: goal.x, z: goal.z };
         h.path = (this.findPath({ x: this.x, z: this.z }, h.goal) || [0, h.goal]).slice(1);    // 길이 막혔으면 곧장
       }

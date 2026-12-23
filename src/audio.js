@@ -271,7 +271,7 @@ export function footstep({ run = false, crunch = false } = {}) {
 // 걸을 때는 먹먹하고 묵직한 '쿵'. 뛰어올 때(run)는 바닥이 울리는 '쿵쿵': 훨씬 크고, 다른 소리보다 가파르게 커진다
 const WALK = { ref: 3.5, max: 1.8, wall: 0.7, boom: 0.5 };
 const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8, boom: 1 };
-const WALK_GAIN = 0.45, RUN_GAIN = 0.45;
+const WALK_GAIN = 0.68, RUN_GAIN = 0.68;
 let stomps = 0, lastStep = null;
 // 발소리를 뚝 끊는다: 나고 있던 소리와 방·바닥에 남은 울림까지 (울림 길은 다 비워진 뒤 되살린다)
 export function hushSteps() {
@@ -428,9 +428,12 @@ export const DOOR_OPEN = 0.85, DOOR_SHUT = 1.14;       // 다 구를 때까지 /
 export function doorSound(opening, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: 2.4 }), opening ? 'door_fast' : 'door_shut', { gain: opening ? 0.55 : 0.65 });
+  const t = a.currentTime + 0.01, out = place(a, pos, { ...DOOR, life: 2.4 });
+  sample(a, t, out, opening ? 'door_fast' : 'door_roll', { gain: opening ? 0.55 : 0.65 });
+  sample(a, t + (opening ? DOOR_OPEN - 0.03 : DOOR_SHUT), out, 'door_hit', { gain: opening ? BUMP : BANG });
 }
 const DOOR = { ref: 3.6, max: 1 };
+const BUMP = 0.42, BANG = 0.95;       // '쿵'의 크기: 다 열린 문짝이 벽에 닿을 때는 약하게, 닫힌 문짝이 문틀에 부딪힐 때는 녹음 원본만큼 크게
 // 문을 열어젖힌다: 짧게 긁히고 문틀에 '쾅' (녹음의 닫히는 소리 끝부분 + 낮은 울림)
 export function doorSlamSound(dur, pos) {
   const a = ac();
@@ -442,13 +445,17 @@ export function doorSlamSound(dur, pos) {
 export function doorOpenSound(dur, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: dur + 0.4 }), 'door_open', { gain: 0.55, rate: 1.55 / dur });
+  const t = a.currentTime + 0.01, out = place(a, pos, { ...DOOR, life: dur + 1.4 });
+  sample(a, t, out, 'door_open', { gain: 0.55, rate: 1.55 / dur });
+  sample(a, t + dur - 0.04, out, 'door_hit', { gain: BUMP });
 }
-// 닫힌다: 1.4초 미끄러지다가 문틀에 '쾅', 유리가 덜덜 떤다
+// 닫힌다: 미끄러지다가 문틀에 '쾅', 유리가 덜덜 떤다
 export function doorCloseSound(dur, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: dur + 1.4 }), 'door_close', { gain: 0.65, rate: 1.4 / dur });
+  const t = a.currentTime + 0.01, out = place(a, pos, { ...DOOR, life: dur + 1.4 });
+  sample(a, t, out, 'door_roll_slow', { gain: 0.65, rate: 1.4 / dur });
+  sample(a, t + dur, out, 'door_hit', { gain: BANG });
 }
 // 교무실 유리문: 손잡이 '철컥' → 경첩이 '끼익' (녹음 셋 중 하나, 작게) → 닫힐 때는 유리가 떨며 '텅'
 let creak = 0;
