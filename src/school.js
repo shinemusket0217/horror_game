@@ -5,6 +5,7 @@ import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildGlassFront } from './glassfront.js';
 import { buildNorthHall } from './northhall.js';
+import { buildHomeBase, homePlan } from './homebase.js';
 import { buildStairDoors } from './firedoors.js';
 import { buildCorridorEnd } from './corridorend.js';
 import { RAIL_WINDOW, bayWindows, buildBayWindows } from './railwindow.js';
@@ -36,6 +37,9 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //   northHall      북쪽 복도 (northhall.js). 방의 "hall": "e" | "w" = 그쪽 벽은 northhall.js가 세운다. "kind": "alley" = 벽이 없는 골목
 //                  west, east = 벽을 북쪽부터 나눈 조각들 { t: 종류, z, d }, windows = 바깥벽의 큰 창
 //                  was = 고치기 전의 방들: 세우지 않고, 금의 난수만 똑같이 써서 다른 곳의 금을 그대로 둔다
+//   homeBase       홈베이스, 세면실, 엘리베이터 앞, 중앙 계단을 homebase.js가 꾸민다
+//   was            방에 true면 고치기 전의 방: 세우지 않고 금의 난수만 쓴다. 벽·기둥 등에는 옮기기 전의 자리 { x, z, w, d } (천장 타일과 금의 자리를 고를 때 쓴다)
+//   closed         막은 구멍 (wallHoles). 벽은 채우고 금의 자리만 그대로 둔다
 //   noWindows      이 사각형 안의 바깥벽에는 저절로 생기는 어두운 창을 내지 않는다
 //   ceilingDamage  천장 타일이 꼭 빠져 있을 자리 { x, z, type: miss | gap | hang | wires } (나머지는 알아서 흩는다. wires = 떨어져 깨진 타일과 늘어진 전선 두 가닥)
 //   벽             오래된 페인트 + 걸레받이 (corridor.js). 복도를 향한 바깥벽에는 어두운 창.
@@ -200,6 +204,7 @@ export function buildFloor(scene, map, floorNo) {
   const M = plain ? plainMaterials() : materials();
   const colliders = [];
   const rand = rng(4040 + floorNo);
+  const shutter = { open: false, set() {} };      // 중앙 계단의 방화셔터 (장면 보기에서 올리고 내린다)
 
   // 바닥 높이 Y 위에 상자 하나 (x0..x1, y0..y1 은 바닥 기준, z0..z1)
   function box(x0, x1, y0, y1, z0, z1, mat, { collide = false, cast = true } = {}) {
@@ -277,7 +282,9 @@ export function buildFloor(scene, map, floorNo) {
     for (const w of [...walls]) if (w.x0 < hall.east.x + 1 && w.x1 > hall.west.x && (w.x1 - w.x0 > 1 ? w.z1 < 3 : w.inward[0] < 0 && w.z1 < 49)) { walls.push({ ...w, quiet: true }); w.old = true; }
     for (const r of hall.was) roomWalls(r, M.wall, { old: true });
   }
-  for (const r of F.rooms) if (r.kind !== 'open' && r.kind !== 'alley' && !prefabIn(r)) roomWalls(r, M.wall, r.hall && !plain && { quiet: true });
+  const home = !plain && F.homeBase ? homePlan(scale) : null;
+  if (home) for (const w of [...walls]) if (!w.old && w.inward?.[0] > 0 && Math.abs(w.x0 - home.wash.x) < 0.02 && w.z0 < home.wash.z0 && w.z1 > home.wash.z1) { walls.push({ ...w, quiet: true }); w.old = true; }
+  for (const r of F.rooms) if (r.kind !== 'open' && r.kind !== 'alley' && !prefabIn(r)) roomWalls(r, M.wall, !plain && (r.was ? { old: true } : r.hall && { quiet: true }));
 
   // ── 직접 만든 교실 넣기 ──
   // 천장 등은 맵에 "prefab": "classroom"이 직접 적힌 교실(4층 1-11)에서만 켜진다.
@@ -456,7 +463,7 @@ export function buildFloor(scene, map, floorNo) {
   // orient: 'x' = 동서로 뻗은 벽(지도에서 가로)만, 'z' = 남북으로 뻗은 벽만, null = 둘 다
   const holes = [];
   for (const r of hall ? [...F.rooms, ...hall.was] : F.rooms) {
-    const old = !!hall?.was.includes(r);
+    const old = !!hall?.was.includes(r) || (!plain && !!r.was);
     if (r.hall && !plain) continue;
     for (const d of r.doors || []) {
       const horiz = d.side === 'n' || d.side === 's';
@@ -471,7 +478,7 @@ export function buildFloor(scene, map, floorNo) {
   for (const w of F.wallHoles || []) {
     const [ax, az] = w.from, [bx, bz] = w.to;
     const horiz = Math.abs(bx - ax) >= Math.abs(bz - az);
-    holes.push({ orient: horiz ? 'x' : 'z', x: (ax + bx) / 2, z: (az + bz) / 2, half: Math.hypot(bx - ax, bz - az) / 2, h: opt.holeHeight });
+    holes.push({ orient: horiz ? 'x' : 'z', x: (ax + bx) / 2, z: (az + bz) / 2, half: Math.hypot(bx - ax, bz - az) / 2, h: opt.holeHeight, closed: w.closed });
   }
   // 맵에 직접 적은 창: 벽에 창 높이만큼 구멍을 뚫고 판자로 막은 창을 넣는다 (side = 창이 난 바깥벽 쪽)
   const BOARD = { y0: 0.95, y1: 2.3 }, boarded = plain ? [] : (F.windows || []);
@@ -480,6 +487,7 @@ export function buildFloor(scene, map, floorNo) {
   for (const w of bays.flatMap(bayWindows)) holes.push({ orient: 'x', x: (w.L + w.R) / 2, z: w.z - T / 2, half: (w.R - w.L) / 2, h: w.y1, sill: w.y0 });
   const hallWins = (hall?.windows || []).map((w) => ({ side: w.side, L: w.side === 'n' ? w.x : w.z, R: w.side === 'n' ? w.x + w.w : w.z + w.d, y0: RAIL_WINDOW.y0, y1: RAIL_WINDOW.y1 }));
   hallWins.forEach((w, i) => holes.push({ orient: w.side === 'n' ? 'x' : 'z', [w.side === 'n' ? 'x' : 'z']: (w.L + w.R) / 2, [w.side === 'n' ? 'z' : 'x']: hall.windows[i][w.side === 'n' ? 'z' : 'x'], half: (w.R - w.L) / 2, h: w.y1, sill: w.y0, quiet: true }));
+  if (home) holes.push({ orient: 'z', x: home.wash.x, z: (home.wash.z0 + home.wash.z1) / 2, half: (home.wash.z1 - home.wash.z0) / 2, h: home.wash.y1, sill: home.wash.y0, quiet: true });
   for (const d of F.innerDoors || []) holes.push({ orient: null, x: d.x, z: d.z, half: d.width / 2, h: opt.doorHeight });
 
   // 엘리베이터: 통로 벽 + 문 자리에 구멍, 문짝은 닫힌 채로
@@ -493,13 +501,13 @@ export function buildFloor(scene, map, floorNo) {
       const side = Object.keys(dist).reduce((a, b) => (dist[a] <= dist[b] ? a : b));
       const horiz = side === 'n' || side === 's';
       holes.push({ orient: horiz ? 'x' : 'z', x: cx, z: cz, half: (horiz ? D.w : D.d) / 2, h: opt.doorHeight });
-      box(D.x, D.x + D.w, 0, opt.doorHeight, D.z, D.z + D.d, M.door, { collide: true });
+      if (!home) box(D.x, D.x + D.w, 0, opt.doorHeight, D.z, D.z + D.d, M.door, { collide: true });
     }
   }
 
   // ── 복도 쪽 바깥벽 창 (예전 복도처럼 어두운 유리 + 나무 창살 3개, 폭 2 m, 높이 1.0~2.2 m) ──
   const WIN = { w: 2.0, gap: 5.5, margin: 0.6, y0: 1.0, y1: 2.2 };
-  const solids = [...(F.walls || []), ...(F.pillars || []).filter((p) => !p.late), ...(F.stairs || []), ...(F.barriers || []), ...(el ? [el] : [])];
+  const solids = [...(F.walls || []), ...(F.pillars || []).filter((p) => !p.late), ...(F.stairs || []), ...(F.barriers || []), ...(el ? [el] : [])].map((o) => o.was || o);
   const inRect = (o, x, z, pad = 0) => x > o.x - pad && x < o.x + o.w + pad && z > o.z - pad && z < o.z + o.d + pad;
   // 창 안쪽 바로 앞이 복도(어느 방에도, 기둥·벽·계단에도 걸리지 않는 곳)인지
   const planRooms = hall ? [...F.rooms.filter((r) => !r.hall && r.kind !== 'alley'), ...hall.was] : F.rooms;
@@ -535,7 +543,7 @@ export function buildFloor(scene, map, floorNo) {
   }
 
   // 북쪽 복도 안의 예전 벽면. 홈베이스 쪽 면은 지금도 그대로라 금도 남긴다
-  const gone = (alongX, u, face) => { const [x, z] = alongX ? [u, face] : [face, u]; return !!hall && x > hall.west.x - 0.3 && x < hall.east.x + 0.6 && z < 40.75 * scale; };
+  const gone = (alongX, u, face) => { const [x, z] = alongX ? [u, face] : [face, u]; return !!hall && x > hall.west.x - 0.3 && x < hall.east.x + 0.6 && z < 40.75 * scale || !!home && x > 43.8 && x < 53 && z > 48 && z < 56.6; };
   // ── 벽 세우기: 구멍 자리는 비우고, 구멍 위는 천장까지 막는다 ──
   for (const w of walls) {
     const alongX = w.x1 - w.x0 >= w.z1 - w.z0;
@@ -556,7 +564,7 @@ export function buildFloor(scene, map, floorNo) {
       const line = alongX ? h.z : h.x, c = alongX ? h.x : h.z;
       if (line < p0 - TOL || line > p1 + TOL) continue;
       const s = Math.max(a0, c - h.half), e = Math.min(a1, c + h.half);
-      if (e - s > 0.01) cuts.push([s, e, h.h, h.sill]);
+      if (e - s > 0.01) cuts.push([s, e, h.h, h.sill, h.closed]);
     }
     cuts.sort((a, b) => a[0] - b[0]);
     const piece = (s, e, y0, y1, collide) => {
@@ -584,10 +592,11 @@ export function buildFloor(scene, map, floorNo) {
       }
     };
     let at = a0;
-    for (const [s, e, hh, sill] of cuts) {
+    for (const [s, e, hh, sill, closed] of cuts) {
       if (s > at) piece(at, s, 0, CH, true);
       if (hh < CH) piece(Math.max(s, at), e, hh, CH, false);    // 문 위 막음
       if (sill) piece(Math.max(s, at), e, 0, sill, true);       // 창 아래 벽
+      if (closed) { const [q0, q1] = [Math.max(s, at), e]; if (alongX) box(q0, q1, 0, hh, w.z0, w.z1, w.mat, { collide: true }); else box(w.x0, w.x1, 0, hh, q0, q1, w.mat, { collide: true }); }
       at = Math.max(at, e);
     }
     if (at < a1) piece(at, a1, 0, CH, true);
@@ -605,6 +614,10 @@ export function buildFloor(scene, map, floorNo) {
     const rect = [[r.x, r.z], [r.x + r.w, r.z], [r.x + r.w, r.z + r.d], [r.x, r.z + r.d]];
     shape.holes.push(new THREE.Path(rect.map(([x, z]) => new THREE.Vector2(x, -z))));
     shapeC.holes.push(new THREE.Path(rect.map(([x, z]) => new THREE.Vector2(x, z))));
+  }
+  if (home) {                                          // 중앙 계단: 바닥은 내려가는 쪽만, 천장은 계단 전체를 뚫는다
+    const { x0, x1, z0, z1, mid } = home.stairs, ring = (k, b) => new THREE.Path([[x0, z0], [x1, z0], [x1, b], [x0, b]].map(([x, z]) => new THREE.Vector2(x, k * z)));
+    shape.holes.push(ring(-1, mid)); shapeC.holes.push(ring(1, z1));
   }
   // 복도 천장에서 빠지거나 벌어진 타일 자리는 실제로 뚫고, 속과 늘어진 타일을 넣는다 (corridor.js)
   if (!plain) {
@@ -645,6 +658,10 @@ export function buildFloor(scene, map, floorNo) {
     if (hall) {
       const north = buildNorthHall(scene, { hall, scale, windows: hallWins, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables, shards });
       extras.push(...north.extras); updaters.push(north.update);
+    }
+    if (home) {
+      const built = buildHomeBase(scene, { scale, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables, shards, barrier: F.barriers.find((b) => b.name === '비상문'), shutter });
+      extras.push(...built.extras); updaters.push(built.update);
     }
     for (const w of boarded) {
       if (w.type === 'rails') continue;                          // 복도 끝의 창 (corridorend.js)
@@ -712,16 +729,20 @@ export function buildFloor(scene, map, floorNo) {
     }
   };
   // 내려와 닫힌 방화셔터: 가로 살을 엮은 강판, 양옆 레일, 천장 밑 셔터함, 바닥에 닿은 막대. 양쪽 면이 같다
-  const shutter = (b) => {
+  const buildShutter = (b) => {
     const alongX = b.w >= b.d, len = alongX ? b.w : b.d, dep = alongX ? b.d : b.w;
-    colliders.push({ x: b.x + b.w / 2, z: b.z + b.d / 2, hx: b.w / 2, hz: b.d / 2, rot: 0 });
-    const part = (u0, u1, y0, y1, v0, v1, mat) => alongX
-      ? box(b.x + u0, b.x + u1, y0, y1, b.z + v0, b.z + v1, mat)
-      : box(b.x + v0, b.x + v1, y0, y1, b.z + u0, b.z + u1, mat);
+    const stop = { x: b.x + b.w / 2, z: b.z + b.d / 2, hx: b.w / 2, hz: b.d / 2, rot: 0 }, wide = stop.hx;
+    colliders.push(stop);
+    shutter.set = (open) => { shutter.open = open; stop.hx = open ? -1 : wide; };
+    extras.push({ name: '방화셔터', cluster: 'shutter', x0: b.x, x1: b.x + b.w, z0: b.z, z1: b.z + b.d, show: () => !shutter.open });
+    const part = (u0, u1, y0, y1, v0, v1, mat, moves) => {          // moves: 셔터를 올리면 함께 사라지는 것 (강판과 바닥 막대)
+      const m = alongX ? box(b.x + u0, b.x + u1, y0, y1, b.z + v0, b.z + v1, mat) : box(b.x + v0, b.x + v1, y0, y1, b.z + u0, b.z + u1, mat);
+      if (moves) m.userData.cluster = 'shutter';
+    };
     const RAIL = 0.09, IN = Math.min(0.13, dep * 0.3), top = CH - 0.36, BAR = 0.09;      // 레일 폭, 강판이 물러난 깊이, 셔터함 아랫면, 바닥 막대 높이
     part(0, len, top, CH, 0.02, dep - 0.02, M.door);                          // 셔터함
     for (const u of [0, len - RAIL]) part(u, u + RAIL, 0, top, 0, dep, M.door);
-    part(RAIL, len - RAIL, 0, top, IN + 0.03, dep - IN - 0.03, M.door);       // 강판 뒤 (빛이 새지 않게)
+    part(RAIL, len - RAIL, 0, top, IN + 0.03, dep - IN - 0.03, M.door, true);       // 강판 뒤 (빛이 새지 않게)
     const W = len - RAIL * 2, H = top - BAR, SEG = 5;
     for (const s of [-1, 1]) {
       const v = s < 0 ? IN : dep - IN, out = (a, c) => (s < 0 ? [v - c, v - a] : [v + a, v + c]);
@@ -738,8 +759,9 @@ export function buildFloor(scene, map, floorNo) {
       const mid = len / 2;
       m.position.set(alongX ? b.x + mid : b.x + v, Y + BAR + H / 2, alongX ? b.z + v : b.z + mid);
       m.receiveShadow = true;
+      m.userData.cluster = 'shutter';
       scene.add(m);
-      part(RAIL, len - RAIL, 0, BAR, ...out(-0.03, 0.035), M.doorMetal);      // 바닥 막대
+      part(RAIL, len - RAIL, 0, BAR, ...out(-0.03, 0.035), M.doorMetal, true);      // 바닥 막대
       for (const u of [RAIL, len - RAIL - 0.025]) part(u, u + 0.025, 0, top, ...out(0, 0.05), M.skirting);     // 레일 홈
       const lip = s < 0 ? [0, 0.02] : [dep - 0.02, dep];                      // 셔터함: 아래 턱과 이음매, 점검구
       part(0, len, top, top + 0.035, ...lip, M.doorMetal);
@@ -764,7 +786,8 @@ export function buildFloor(scene, map, floorNo) {
   for (const plan of F.barriers || []) {
     const b = fitWalls(plan);
     if (plain) rectBox(b, M.door);
-    else if (b.type === 'shutter') shutter(b);
+    else if (b.type === 'shutter') buildShutter(b);
+    else if (home && b.name === '비상문') continue;                  // homebase.js가 단다
     else if (b.type === 'stairDoors') stairDoor = buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall: M.wall, colliders });
     else {
       fireDoor(b);
@@ -808,6 +831,7 @@ export function buildFloor(scene, map, floorNo) {
 
   // 계단과 출입구: 아직 모양은 없고, 자리만 어둡게 표시 + 바닥 글씨
   for (const s of [...(F.stairs || []), ...(F.exits || [])]) {
+    if (home && s.name === '중앙 계단') continue;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.d).rotateX(-Math.PI / 2), M.stairs);
     m.position.set(s.x + s.w / 2, Y + 0.004, s.z + s.d / 2);
     m.receiveShadow = true;
@@ -826,7 +850,7 @@ export function buildFloor(scene, map, floorNo) {
   const out = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
   for (const r of F.rooms) {
     const d = (r.doors || [])[0];
-    if (!d || (r.hall && !plain)) continue;             // 북쪽 복도의 이름표는 northhall.js가 단다
+    if (!d || (!plain && (r.hall || r.was || r.blade))) continue;             // 북쪽 복도의 이름표는 northhall.js가, 학생자치실(blade)은 homebase.js가 단다
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(opt.plateWidth, opt.plateHeight),
       new THREE.MeshStandardMaterial({ map: plateTexture(r.name), roughness: 0.7 }),
@@ -876,6 +900,7 @@ export function buildFloor(scene, map, floorNo) {
     moonSpot: prefabs.find((p) => p.lit)?.moonSpot,
     // 교실마다: 그 교실 자리(플레이어가 어느 교실에 있는지, 어느 교실을 그릴지)와 등이 있는지
     extras,
+    shutter,
     ceilingHoles,
     fallTile,
     zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit })),

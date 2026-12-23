@@ -324,7 +324,7 @@ function updateVisibility() {
     for (const o of clusters[i] || []) o.visible = show;
   });
   for (const e of room.extras) {
-    const show = Math.hypot(Math.max(e.x0 - p.x, 0, p.x - e.x1), Math.max(e.z0 - p.z, 0, p.z - e.z1)) < reach;
+    const show = Math.hypot(Math.max(e.x0 - p.x, 0, p.x - e.x1), Math.max(e.z0 - p.z, 0, p.z - e.z1)) < reach && (!e.show || e.show());
     for (const o of clusters[e.cluster] || []) o.visible = show;
   }
 }
@@ -1044,6 +1044,13 @@ const SCENES = {
     player.pos.set(fallTile.at.x + 3.6, 0, fallTile.at.z + 0.1);
     player.yaw = Math.PI / 2; player.pitch = 0.05;
   },
+  shutter() {                                             // 중앙 계단 앞. 누를 때마다 방화 셔터를 올리고 내린다
+    if (!SCENES.shutter.on) SCENES.gone();
+    SCENES.shutter.on = true;
+    room.shutter.set(!room.shutter.open);
+    moon.shadow.needsUpdate = true;
+    player.pos.set(55.4, 0, 51.6); player.yaw = -Math.PI / 2; player.pitch = -0.05;
+  },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
   light() { sceneHide(); sceneLight(); intruder.skipTo(25.1); },
@@ -1402,4 +1409,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

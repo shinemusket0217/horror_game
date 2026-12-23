@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { TEX as T, part, tube, merge, matrix, boxUV, doorLeaf } from './classroom.js';
-import { HALL_SHEET } from './textures.js';
 import { wallUV } from './corridor.js';
-import { hallKit } from './hallkit.js';
-import { railWindow, railWindowMaterials } from './railwindow.js';
+import { hallWork } from './hallwork.js';
+import { railWindow } from './railwindow.js';
 import { P as POST, HEAD, RAIL, glassKit } from './glasskit.js';
 
 // 4층 북쪽 복도 (홈베이스에서 미술실1까지). 실제 복도 사진을 보고 만들었다. 맵의 "northHall"에 적힌 순서대로 양쪽 벽을 세운다.
@@ -16,76 +15,13 @@ import { P as POST, HEAD, RAIL, glassKit } from './glasskit.js';
 const WT = 0.1, SILL = 1.05, TRANSOM = 2.2, TOP = 2.62;       // 벽 두께, 창턱, 위쪽 창의 아래와 위
 
 export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, wall, wood, skirting, colliders, interactables, shards }) {
-  const std = (o) => new THREE.MeshStandardMaterial(o), rand = T.rng(6100), updates = [];
-  const front = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
-  const painted = std({ map: T.corridorWallTexture(1718, true), roughness: 0.9 });
+  const rand = T.rng(6100);
   const names = [...hall.west.parts, ...hall.east.parts].filter((p) => p.sign).map((p) => (p.sign === 1 ? p.room : p.sign));
-  const M = {
-    wall, wood, skirting, paint: painted, ...railWindowMaterials(wood),
-    lower: std({ map: T.paintTexture('#e6e6e2', 9), roughness: 0.55 }),
-    glass: std({ color: 0x2a3644, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide }),
-    frost: std({ color: 0xdfe8e5, transparent: true, opacity: 0.66, roughness: 0.6, depthWrite: false, side: THREE.DoubleSide }),
-    steel: std({ color: 0x8b8a86, metalness: 0.5, roughness: 0.4 }),
-    white: std({ color: 0xd9d4c4, roughness: 0.55 }), dark: std({ color: 0x262626, roughness: 0.6 }),
-    black: std({ map: T.hallTileTexture('black'), roughness: 0.4 }), tile: std({ map: T.hallTileTexture('beige'), roughness: 0.35 }),
-    locker: std({ map: T.hallSheetTexture(), roughness: 0.6 }), lockerFront: std({ map: T.hallSheetTexture(), roughness: 0.6, ...front }),
-    sheet: std({ map: T.endSheetTexture(), roughness: 0.55 }), print: std({ map: T.endSheetTexture(), roughness: 0.6, ...front }),
-    sign: std({ map: T.signTexture(names), roughness: 0.7 }),
-    exit: std({ color: 0x1c5a3a, emissive: 0x18a060, emissiveIntensity: 0.55, roughness: 0.4 }),        // 유도등: 비상 전원이라 아직 켜져 있다
-  };
-  [1, 3, 4].forEach((s, i) => { M[`split${i}`] = std({ map: T.crackTexture(s), transparent: true, depthWrite: false, roughness: 0.9, ...front }); });
-  const NO_CAST = new Set(['glass', 'frost', 'print', 'lockerFront', 'night', 'stone', 'crack', 'black', 'tile', 'skirting', 'exit', 'split0', 'split1', 'split2']);
-
   // 북쪽 반과 남쪽 반을 따로 묶어서 멀리 있는 쪽은 그리지 않는다
-  const MID = 21 * S, bins = { n: {}, s: {} }, roots = {};
-  const x0 = 37.35 * S, x1 = hall.east.x + 0.4;
-  for (const k of ['n', 's']) { const g = roots[k] = new THREE.Group(); g.position.y = Y; g.userData.cluster = `hall:${k}`; scene.add(g); g.updateMatrixWorld(true); }
-  let side = new THREE.Matrix4();
-  const _c = new THREE.Vector3();
-  const put = (k, geo, at) => {
-    if (at) geo.applyMatrix4(at);
-    geo.applyMatrix4(side); geo.computeBoundingBox();
-    const b = bins[geo.boundingBox.getCenter(_c).z < MID ? 'n' : 's'];
-    (b[k] ||= []).push(geo);
-  };
-  const { cellUV, paint, print, rod, disc, bin, crate, mop } = hallKit(put);
-  const slab = (a, b, y0, y1, d0, d1) => part(b - a, y1 - y0, d1 - d0, (a + b) / 2, (y0 + y1) / 2, (d0 + d1) / 2);
-  const old = (k, geo) => { geo.applyMatrix4(side); wallUV(geo); geo.applyMatrix4(side.clone().invert()); put(k, geo); };       // 무늬가 옆 벽과 이어지게 세계 좌표로
-  const beam = (a, b, y0, y1, d0, d1) => put('wood', boxUV(slab(a, b, y0, y1, d0, d1), b - a, y1 - y0, d1 - d0, 1));
-  const pane = (k, a, b, y0, y1, d) => put(k, new THREE.PlaneGeometry(b - a, y1 - y0).translate((a + b) / 2, (y0 + y1) / 2, d));
-  const block = (a, b, d0, d1, low) => {
-    const v = new THREE.Vector3((a + b) / 2, 0, (d0 + d1) / 2).applyMatrix4(side), turned = Math.abs(side.elements[0]) < 0.5, [hu, hd] = [(b - a) / 2, (d1 - d0) / 2];
-    const c = { x: v.x, z: v.z, hx: turned ? hd : hu, hz: turned ? hu : hd, rot: 0, ...(low && { low: true }) };
-    colliders.push(c); return c;
-  };
-  const crack = (u, y, d, size, sy = 1) => put(`split${Math.floor(rand() * 3)}`, new THREE.PlaneGeometry(size, size).rotateZ(rand() * 6.3).scale(1, sy, 1).translate(u, y, d + 0.004));
-  const cracks = (a, b, d, y0 = 0, y1 = CH) => {                                    // 벽의 금: 간격, 높이, 크기를 제각각으로
-    for (let u = a + 0.2 + rand() * 1.4; ;) {
-      const size = Math.min(0.55 + rand() * 0.9, (y1 - y0) * 0.72), h = size * 0.62;
-      if (u + h * 2 > b) break;
-      crack(u + h, Math.min(y1 - h, y0 + h + rand() * (y1 - y0 - h * 2)), d, size);
-      u += h * 2 + 0.5 + rand() * 3;
-    }
-  };
-  const base = (a, b, d) => put('skirting', slab(a, b, 0, 0.1, d - 0.004, d + 0.012));
-  const cell = (geo, name) => {                                                     // 사물함 그림의 한 칸을 면 전체에
-    const [sx, sy, sw, sh] = HALL_SHEET.cells[name], uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (sx + 2 + uv.getX(i) * (sw - 4)) / HALL_SHEET.w, 1 - (sy + 2 + (1 - uv.getY(i)) * (sh - 4)) / HALL_SHEET.h);
-    return geo;
-  };
-
+  const MID = 21 * S, x0 = 37.35 * S, x1 = hall.east.x + 0.4;
+  const K = hallWork(scene, { Y, CH, rand, names, zones: ['hall:n', 'hall:s'], zoneAt: (x, z) => (z < MID ? 0 : 1), wall, wood, skirting, colliders, interactables });
+  const { M, std, updates, at, put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, plate, locker, beige, two, face, paint, print, rod, bin, crate, mop } = K;
   // ── 문과 창 ──
-  const toWorld = (g, it, room) => {                                                // E키로 쓰는 것: 좌표를 세계 좌표로
-    const back = g.matrixWorld.clone().invert(), { inside } = it;
-    it.position = g.localToWorld(it.position.clone()); it.room = room; it.frame = g;
-    it.inside = (x, z) => { const v = new THREE.Vector3(x, Y, z).applyMatrix4(back); return inside(v.x, v.z); };
-    interactables.push(it);
-  };
-  const frameAt = () => {                                                           // 지금 벽의 좌표계를 가진 묶음 (움직이는 문짝용)
-    const g = new THREE.Group();
-    side.decompose(g.position, g.quaternion, g.scale);
-    return (u) => { roots[new THREE.Vector3(u, 0, 0).applyMatrix4(side).z < MID ? 'n' : 's'].add(g); g.updateMatrixWorld(true); return g; };
-  };
   const posts = (a, b) => { for (const u of [a, b]) beam(u - 0.045, u + 0.045, 0, CH, -0.13, 0.03); };
   const upper = (a, b) => {                                                         // 위쪽 작은 창 두 장
     const c = (a + b) / 2;
@@ -93,23 +29,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     beam(c - 0.03, c + 0.03, TRANSOM, TOP, -0.1, 0);
     pane('glass', a, b, TRANSOM, TOP, -0.05);
   };
-  const rattler = (leaf) => {                                                       // 덜컹: 녹음에서 걸리는 때마다 튄다 (classroom.js와 같다)
-    let t = 1; const x = leaf.position.x;
-    updates.push((dt) => {
-      if (t >= 1) return;
-      t = Math.min(1, t + dt);
-      let k = 0;
-      if (t < 1) for (const [at, a] of [[0.03, 0.006], [0.2, 0.005], [0.29, 0.008]]) if (t > at) k += a * Math.exp((at - t) * 14) * Math.sin((t - at) * 70);
-      leaf.position.x = x + k;
-    });
-    return () => { t = 0; };
-  };
   const doorMat = std({ map: T.doorTexture(), roughness: 0.6 });
-  const locked = (g, a, b, room, leaf, h) => toWorld(g, {
-    kind: 'door', which: 'locked', label: '문 열기', opened: false, message: '(잠겨있는 듯 하다)',
-    position: new THREE.Vector3((a + b) / 2, 1.02, -0.02), box: new THREE.Box3(new THREE.Vector3(a, 0, -0.13), new THREE.Vector3(b, h, 0.03)),
-    rattle: rattler(leaf), inside: (x, z) => x > a - 1 && x < b + 1 && z > 0 && z < 1.9,
-  }, room);
   const make = {
     wall: (a, b, o, k = 'wall') => {
       const d1 = -(o.in || 0), d0 = d1 - (o.back || WT);
@@ -159,19 +79,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
       block(a, b, -WT, 0);
       locked(g, a, b, o.room, leaf, h);
     },
-    steel: (a, b, o) => {                                                            // 바닥에서 조금 떠 있는 흰 철문
-      const y0 = 0.12, y1 = 2.14, c = (a + b) / 2, g = frameAt()(c), t = 0.05;
-      old('wall', slab(a, b, 0, y0, -WT, 0)); old('wall', slab(a, b, y1, CH, -WT, 0)); base(a, b, 0);
-      for (const q of [[a, a + t, y0, y1], [b - t, b, y0, y1], [a + t, b - t, y1 - t, y1], [a + t, b - t, y0, y0 + t * 0.6]]) put('white', slab(...q, -WT, 0.022));
-      const leaf = new THREE.Mesh(cellUV(part(b - a - 2 * t - 0.01, y1 - y0 - t * 1.6 - 0.01, 0.04, 0, 0, 0), 'white', (i, p, uv) => [uv.getX(i), 0.42 + uv.getY(i) * 0.58]), M.sheet);
-      leaf.position.set(c, (y0 + y1) / 2 - 0.01, -0.015); leaf.userData.dynamic = true; leaf.castShadow = leaf.receiveShadow = true;
-      const u = -(b - a) / 2 + t + 0.075, y = -0.13;                                     // 손잡이와 열쇠구멍
-      const knob = new THREE.Mesh(merge([tube(0.017, 0.05, u, y + 0.13, 0.04, Math.PI / 2), tube(0.028, 0.02, u, y + 0.13, 0.07, Math.PI / 2), tube(0.034, 0.012, u, y, 0.026, Math.PI / 2)]), M.steel);
-      leaf.add(knob); g.add(leaf);
-      put('print', print('label', 0.13, 0.1, c - 0.02, 1.66, 0.012));                    // 작은 표지판
-      block(a, b, -WT, 0);
-      locked(g, a, b, o.room, leaf, y1);
-    },
+    steel: (a, b, o) => K.steelDoor(a, b, o.room),
     glass: (a, b, o) => glassFront(a, b, o),
   };
 
@@ -189,7 +97,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     kit.shatter(l, r, ...rows[1], [l + 0.62, 1.52], { spokes: 13, hole: 0.15, seed: 611, regions: [[l, r, false]], z: -0.03 });
     for (const [p, q] of [[l, r], [dl, dr]]) kit.glaze(p, q, HEAD + POST, CH - 0.05, false, -0.05);
     kit.spill(l + 0.1, r - 0.1, 0.1, 0.8, 5, 26); kit.spill(l + 0.2, r - 0.1, -0.7, -0.2, 3, 14);
-    { const v = new THREE.Vector3((l + r) / 2, 0, 0.4).applyMatrix4(side); shards.push({ x: v.x, z: v.z, r: 0.45 }); }
+    { const v = new THREE.Vector3((l + r) / 2, 0, 0.4).applyMatrix4(K.side); shards.push({ x: v.x, z: v.z, r: 0.45 }); }
     kit.flush(g);
     block(a, c, -WT, 0, true); block(b - POST, b, -WT, 0);
     // 문짝
@@ -220,19 +128,10 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     toWorld(g, door, o.room);
   };
 
-  // ── 이름표: 문 옆에서 복도로 튀어나온 판 ──
-  const plate = (u, name) => {
-    const i = names.indexOf(name), w = 0.44, h = 0.165;
-    const g = part(w, h, 0.02, 0, 0, 0), uv = g.attributes.uv, n = g.attributes.normal;
-    for (let k = 0; k < uv.count; k++) { const f = Math.abs(n.getZ(k)) > 0.5; uv.setXY(k, f ? uv.getX(k) : 0.01, 1 - (i + (f ? 1 - uv.getY(k) : 0.9)) / names.length); }
-    put('sign', g, matrix(u, 2.36, w / 2 + 0.05, 0, Math.PI / 2, 0));
-    put('steel', slab(u - 0.014, u + 0.014, 2.28, 2.44, 0, 0.06));
-  };
-
   // ── 벽 세우기 ──
   const W = matrix(hall.west.x, 0, 0, 0, Math.PI / 2, 0), E = matrix(hall.east.x, 0, 0, 0, -Math.PI / 2, 0);      // 서쪽 벽은 x = -z, 동쪽 벽은 x = z
   for (const [m, dir, list] of [[W, -1, hall.west.parts], [E, 1, hall.east.parts]]) {
-    side = m;
+    at(m);
     for (const o of list) {
       const [a, b] = [dir * o.z, dir * (o.z + o.d)].sort((p, q) => p - q);
       make[o.t](a, b, o);
@@ -248,13 +147,13 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
   // ── 바깥벽의 큰 창과 그 사이 칠한 벽 ── F: 동쪽 바깥벽의 안쪽 면
   const F = matrix(49.18 * S - OUT, 0, 0, 0, -Math.PI / 2, 0), N = matrix(0, 0, 0.69 * S + OUT);
   windows.forEach((w, i) => {
-    side = w.side === 'n' ? N : F;
+    at(w.side === 'n' ? N : F);
     railWindow(put, { L: w.L, R: w.R, y0: w.y0, y1: w.y1, depth: OUT, pairs: w.side === 'n' || w.R - w.L > 3 ? 2 : 1, upper: true, cracks: [[[1, false, 0.6, 0.3], [2, true, 0.4, 2]], [[0, false, 0.6, 1.4]], [], [[1, false, 0.7, 2.6], [3, true, 0.42, 0.7]]][i], boards: 31 + i });
   });
-  side = N;
+  at(N);
   { const [a, b] = [hall.west.x, hall.east.x], w = windows[0]; put('skirting', slab(a, b, CH - 0.034, CH, 0, 0.047)); cracks(a, w.L - 0.1, 0); cracks(a, b, 0, 0.1, 1.05); }
-  side = F;
-  const z = (v) => v * S, big = windows.filter((w) => w.side === 'e'), skin = 0.006;
+  at(F);
+  const z = (v) => v * S, big = windows.filter((w) => w.side === 'e'), skin = K.SKIN;
   const cover = (a, b, y0 = 0, y1 = CH) => old('paint', new THREE.PlaneGeometry(b - a, y1 - y0).translate((a + b) / 2, (y0 + y1) / 2, skin));
   {
     let a = z(25.56); const end = z(40.7);
@@ -268,26 +167,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     cracks(z(39.45), end, skin, 0.1, 1.6); cracks(z(36.3), end, skin, 1.9, CH); cracks(p0, p1, dp, 0.1, 1.4);
   }
 
-  // ── 사물함 ── a~b를 폭 w쯤의 칸으로 나눈다. tiers: 한 줄에 몇 층, kinds: 칸 색을 고르는 함수
-  const locker = (a, b, d0, depth, h, w, tiers, kinds) => {
-    const n = Math.round((b - a) / w), u = (b - a) / n, foot = 0.06, top = 0.025, H = (h - foot - top) / tiers, d1 = d0 + depth;
-    const body = (geo, name) => put('locker', cell(geo, name));
-    body(slab(a, b, foot, h, d0, d1 - 0.02), 'side'); body(slab(a + 0.01, b - 0.01, 0, foot, d0, d1 - 0.05), 'side');
-    body(slab(a - 0.008, b + 0.008, h - top, h, d0, d1 + 0.008), 'side');
-    for (let i = 0; i < n; i++) for (let t = 0; t < tiers; t++) {
-      const p = a + i * u, y0 = foot + t * H, name = kinds(i, t), ajar = rand();
-      if (ajar > 0.13) { body(slab(p + 0.002, p + u - 0.002, y0 + 0.003, y0 + H - 0.003, d1 - 0.02, d1 - 0.002), name); continue; }
-      // 열린 칸: 까만 속과 비스듬히 열린 문짝 (몇 개는 아예 떨어져 나갔다)
-      put('locker', cell(new THREE.PlaneGeometry(u - 0.02, H - 0.03).translate(p + u / 2, y0 + H / 2, d1 - 0.016), 'black'));
-      for (const [q0, q1, r0, r1] of [[p, p + 0.012, y0, y0 + H], [p + u - 0.012, p + u, y0, y0 + H], [p, p + u, y0, y0 + 0.015], [p, p + u, y0 + H - 0.015, y0 + H]]) body(slab(q0, q1, r0, r1, d1 - 0.02, d1 - 0.002), 'side');
-      if (ajar < 0.03) continue;
-      const turn = 0.25 + rand() * rand() * 1.5, m = matrix(p + 0.004, y0 + H / 2, d1 - 0.004, 0, -turn, ajar < 0.05 ? -0.05 : 0);
-      put('locker', cell(part(u - 0.008, H - 0.008, 0.016, u / 2, 0, 0), name), m);
-    }
-    block(a, b, d0, d1, h < 1.2);
-  };
-  const beige = () => `l${Math.floor(rand() * 3)}`, two = (i, t) => `${(i + (t && 0)) % 2 ? 'g' : 'b'}${Math.floor(rand() * 3)}`;
-  side = F;
+  at(F);
   const LOW = 0.96;
   locker(z(26.2), z(31.46), 0.008, 0.42, LOW, 0.44, 1, beige);
   locker(z(32.14), z(34.7), 0.008, 0.42, LOW, 0.44, 1, beige);
@@ -299,12 +179,12 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     put('white', slab(u - 0.06, u + 0.02, 0.7, 0.72, 0.053, 0.055)); put('white', new THREE.ConeGeometry(0.03, 0.045, 3).rotateZ(-Math.PI / 2).scale(1, 1, 0.05).translate(u + 0.035, 0.71, 0.054));
     for (const [q, t] of [[z(35.5), 0.03], [z(35.72), -0.05]]) mop(matrix(q, 1.655, 0.16, -0.17, 0, t));
   }
-  side = W;
+  at(W);
   const w = (v) => -v * S, IN = -0.3;                                                 // 서쪽 벽의 x, 들어간 벽면
   locker(w(39.8), w(34.7), IN + 0.006, 0.45, 1.72, 0.3, 2, two);
   {                                                                                 // 분리수거함과 노란 바구니
-    const at = (v, d, ry = 0) => matrix(w(v), 0, d, 0, ry, 0);
-    crate(at(34.32, -0.02, 0.1)); crate(at(34.3, 0, -0.15).multiply(matrix(0, 0.265, 0))); crate(matrix(w(33.92), 0.19, 0.12, 0, 0.35, 0).multiply(matrix(0, 0, 0, Math.PI / 2 - 0.25, 0, 0)));
+    const spot = (v, d, ry = 0) => matrix(w(v), 0, d, 0, ry, 0);
+    crate(spot(34.32, -0.02, 0.1)); crate(spot(34.3, 0, -0.15).multiply(matrix(0, 0.265, 0))); crate(matrix(w(33.92), 0.19, 0.12, 0, 0.35, 0).multiply(matrix(0, 0, 0, Math.PI / 2 - 0.25, 0, 0)));
     for (const [v, d] of [[33.05, -0.25], [33.05, 0.12], [33.62, -0.25], [33.62, 0.12]]) put('steel', slab(w(v) - 0.012, w(v) + 0.012, 0, 0.62, d - 0.012, d + 0.012));      // 선반
     put('sheet', paint(slab(w(33.64), w(33.03), 0.6, 0.625, -0.27, 0.14), 'black')); put('sheet', paint(slab(w(33.64), w(33.03), 0.14, 0.16, -0.27, 0.14), 'black'));
     bin('white', matrix(w(33.33), 0.625, -0.06, 0, 0.06, 0)); bin('green', matrix(w(33.33) + 0.05, 0.16, -0.06, 0, -0.05, 0));
@@ -312,16 +192,8 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     for (const [v, d, r] of [[33.0, 0.55, 0.5], [33.65, 0.7, 1.7], [34.0, 0.52, 2.6]]) put('sheet', paint(part(0.2, 0.002, 0.145, 0, 0, 0), 'white'), matrix(w(v), 0.005, d, 0, r, 0));
     block(w(34.6), w(33.0), IN, 0.2, true);
   }
-  {                                                                                 // 소화기와 표지
-    const u = w(10.33), d = 0.17;
-    put('print', print('extsign', 0.19, 0.25, u, 1.02, 0.01, 0.04));
-    put('sheet', paint(tube(0.075, 0.4, u, 0.24, d), 'red')); put('sheet', paint(new THREE.SphereGeometry(0.075, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(u, 0.44, d), 'red'));
-    put('sheet', paint(tube(0.022, 0.07, u, 0.54, d), 'black')); put('sheet', paint(part(0.12, 0.02, 0.025, u + 0.03, 0.585, d, 0, 0, 0.25), 'black')); put('sheet', paint(tube(0.09, 0.04, u, 0.02, d), 'black'));
-    put('sheet', paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.55, 0], [-0.1, 0.52, 0.02], [-0.115, 0.36, 0.03], [-0.09, 0.2, 0.02]].map(([p, q, r]) => new THREE.Vector3(u + p, q, d + r))), 14, 0.01, 6), 'black'));
-    put('sheet', paint(tube(0.0765, 0.13, u, 0.27, d), 'beige'));
-    block(u - 0.09, u + 0.09, 0, d + 0.09, true);
-  }
-  side = E;
+  K.extinguisher(w(10.33));
+  at(E);
   {                                                                                 // 위클래스 창 밑의 낡은 소파
     const a = z(20.3), b = z(21.75), sofa = (...q) => put('locker', cell(slab(...q), 'sofa')), c = (a + b) / 2;
     sofa(a + 0.12, b - 0.12, 0.1, 0.4, 0.1, 0.68); sofa(a, b, 0.1, 0.82, 0.03, 0.22); sofa(a, a + 0.16, 0.1, 0.58, 0.03, 0.72); sofa(b - 0.16, b, 0.1, 0.58, 0.03, 0.72);
@@ -331,16 +203,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
   }
 
   // ── 골목 ── 면마다 [한쪽 끝, 다른 끝](복도에서 보아 왼쪽 → 오른쪽)으로 덧댄다
-  side = new THREE.Matrix4();
-  const face = (ax, az, bx, bz, tiled, d = skin) => {                                // A → B를 벽을 마주 볼 때 왼쪽 → 오른쪽으로
-    const len = Math.hypot(bx - ax, bz - az), ry = Math.atan2(-(bz - az), bx - ax);
-    side = matrix(ax, 0, az, 0, ry, 0);
-    old('paint', new THREE.PlaneGeometry(len, CH).translate(len / 2, CH / 2, d));
-    if (tiled) { const g = new THREE.PlaneGeometry(len, 1.7).translate(len / 2, 0.85, d + 0.004), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * len / 2.4, uv.getY(i) * 1.7 / 2.4); put('tile', g); }
-    base(0, len, d + 0.002);
-    if (len > 1.2) cracks(0, len, d + 0.004, tiled ? 1.8 : 0.1, CH);
-    side = new THREE.Matrix4();
-  };
+  at(new THREE.Matrix4());
   const xe = hall.west.x, xo = x0, xi = 40.2 * S, n0 = 23.26 * S, n1 = 26.95 * S, s0 = 27.9 * S, s1 = 28.1 * S, t1 = 29.6 * S;
   old('wall', slab(xo, xe - 0.39, 0, CH, s0, s1)); block(xo, xe - 0.39, s0, s1);       // 두 골목 사이의 벽
   face(xe - 0.1, s0, xo, s0, true); face(xi, n1, xe - 0.1, n1, true);                  // 좁은 골목: 남쪽 벽, 북쪽 벽(관리 시설)
@@ -353,7 +216,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     floor(xe - 1.3, xe - 0.02, s1, t1); floor(xo, xe - 1.3, s1, s1 + 0.8);
     put('steel', slab(xe - 0.03, xe, 0, 0.006, s1, t1));
   }
-  side = matrix(0, 0, t1, 0, Math.PI, 0);                                             // 사물함 골목의 남쪽 벽: x = -세계 x
+  at(matrix(0, 0, t1, 0, Math.PI, 0));                                             // 사물함 골목의 남쪽 벽: x = -세계 x
   locker(-(xe - 1.42), -(xo + 0.9), 0.012, 0.45, 1.72, 0.3, 2, two);
   {                                                                                 // 청소도구함: 한쪽 문이 열려 자루들이 삐져나와 있다
     const a = -(xe - 0.7), b = a + 0.62, d1 = 0.45, h = 1.05, beigeBox = (...q) => put('sheet', paint(slab(...q), 'beige')), m = (a + b) / 2;
@@ -367,13 +230,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     block(a, b, 0, d1 + 0.02);
   }
 
-  for (const [k, list] of Object.entries(bins)) for (const [mat, geos] of Object.entries(list)) {
-    const mesh = new THREE.Mesh(merge(geos), M[mat]);
-    mesh.castShadow = !NO_CAST.has(mat); mesh.receiveShadow = true;
-    if (mat === 'glass' || mat === 'frost') mesh.renderOrder = mat === 'frost' ? 2 : 1;
-    if (mat.startsWith('split')) mesh.renderOrder = 1;
-    roots[k].add(mesh);
-  }
+  K.flush();
   const box = { x0, x1 };
   return {
     extras: [{ name: '북쪽 복도', cluster: 'hall:n', ...box, z0: 0, z1: MID }, { name: '북쪽 복도', cluster: 'hall:s', ...box, z0: MID, z1: 40.8 * S }],

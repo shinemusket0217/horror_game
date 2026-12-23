@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="build" content="f5da95e" />
+  <meta name="build" content="833f499" />
   <title>공포 분위기 테스트 — 교실</title>
   <link rel="stylesheet" href="src/style.css?v=8aa96964" />
   <script type="importmap">
@@ -23,12 +23,14 @@
         "./src/glassfront.js": "./src/glassfront.js?v=529750f8",
         "./src/glasskit.js": "./src/glasskit.js?v=30bf010e",
         "./src/hallkit.js": "./src/hallkit.js?v=1a9e8671",
+        "./src/hallwork.js": "./src/hallwork.js?v=aa1a0b59",
         "./src/hideout.js": "./src/hideout.js?v=fd335f7e",
+        "./src/homebase.js": "./src/homebase.js?v=921ca5e5",
         "./src/intruder.js": "./src/intruder.js?v=21537649",
         "./src/items.js": "./src/items.js?v=0f49cdb0",
         "./src/lamps.js": "./src/lamps.js?v=90a9fcaa",
-        "./src/main.js": "./src/main.js?v=5aa2adbb",
-        "./src/northhall.js": "./src/northhall.js?v=e9346eec",
+        "./src/main.js": "./src/main.js?v=860dba2d",
+        "./src/northhall.js": "./src/northhall.js?v=bbe2dc38",
         "./src/office.js": "./src/office.js?v=56bbf4a7",
         "./src/officefront.js": "./src/officefront.js?v=0d710c86",
         "./src/optimize.js": "./src/optimize.js?v=436da5be",
@@ -37,10 +39,10 @@
         "./src/post.js": "./src/post.js?v=435eeba8",
         "./src/railwindow.js": "./src/railwindow.js?v=c6da76ca",
         "./src/samples.js": "./src/samples.js?v=27293830",
-        "./src/school.js": "./src/school.js?v=236581ba",
+        "./src/school.js": "./src/school.js?v=d98586f4",
         "./src/settings.js": "./src/settings.js?v=a057c1a5",
         "./src/story.js": "./src/story.js?v=f6629f01",
-        "./src/textures.js": "./src/textures.js?v=4ff066b0",
+        "./src/textures.js": "./src/textures.js?v=d270c820",
         "./src/tvstatic.js": "./src/tvstatic.js?v=b564f254",
         "./vendor/three/three.module.js": "./vendor/three/three.module.js?v=5c545450",
         "./vendor/three/three.core.js": "./vendor/three/three.core.js?v=3cdffe23"
@@ -95,6 +97,10 @@
         <button data-scene="visit">숨어서 보기: 들어왔다 나간다</button>
         <button data-scene="gone">괴물이 나간 뒤: 교실에서 나가기</button>
       </div>
+      <h3>둘러보기</h3>
+      <div class="buttons">
+        <button data-scene="shutter">중앙 계단: 방화 셔터 올리기 / 내리기</button>
+      </div>
       <h3>죽는 장면</h3>
       <div class="buttons">
         <button data-scene="late">못 숨었을 때: 보자마자 달려온다</button>
@@ -146,6 +152,6 @@
   <div id="prompt"></div>
   <div id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=5aa2adbb"></script>
+  <script type="module" src="./src/main.js?v=860dba2d"></script>
 </body>
 </html>
