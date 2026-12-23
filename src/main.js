@@ -1391,6 +1391,7 @@ function frame(timestamp) {
   if (workSun) workSun.intensity = workLight ? 7 : 0;
   floorLight.intensity = settings.minLight;
   dust.update(elapsed, moonLent ? moon : flash, lightOn && !grab, lamps.bounce, pxScale, settings.exposure);
+  room.mirror?.update(renderer, scene, camera, flash, [hand, dust.points]);
   post.render(scene, camera, elapsed);
   updateFps(dt);
   statusTimer += dt;

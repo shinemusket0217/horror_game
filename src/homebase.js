@@ -3,6 +3,7 @@ import { TEX as T, part, tube, matrix, boxUV } from './classroom.js';
 import { wallUV } from './corridor.js';
 import { hallWork } from './hallwork.js';
 import { railWindow } from './railwindow.js';
+import { steelMirror } from './mirror.js';
 
 // 4층 홈베이스와 그 둘레: 서쪽 통로와 세면실, 꺾인 골목, 방화 셔터와 비상문, 엘리베이터 앞, 중앙 계단. 실제 사진을 보고 만들었다 (크리스마스 장식은 뺐다).
 //   홈베이스  동·남·서쪽을 낮은 흰 사물함과 뿌연 칸막이가 두르고 북쪽은 트였다. 안에는 칸막이를 따라 독서실 책상, 가운데에 등을 맞댄 6자리
@@ -23,7 +24,7 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
   const rand = T.rng(6500), plan = homePlan(S), ST = plan.stairs;
   const K = hallWork(scene, { Y, CH, rand, names: ['학생자치실'], zones: ['home', 'stairs'], zoneAt: (x, z) => (x > 58.02 && z < 53.31 ? 1 : 0), wall, wood, skirting, colliders, interactables });
   const { M, std, at, put, slab, old, pane, block, crack, cracks, base, cell, locker, beige, two, face, paint, print, rod } = K;
-  M.lift = std({ map: T.homeSheetTexture(), metalness: 0.55, roughness: 0.32 });
+  M.lift = std({ map: T.homeSheetTexture(), metalness: 0.6, roughness: 0.2 });
   const home = (geo, name, m) => put('home', cell(geo, name), m), flat = (geo, name, m) => put('homeFront', cell(geo, name), m);
   const white = (i) => `w${(i * 7 + Math.floor(rand() * 3)) % 3}`;
   const floorCell = (name, x0, x1, z0, z1, turn = 0) => {                              // 바닥에 붙은 것
@@ -221,7 +222,7 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
   home(slab(d1 + 1.18, d1 + 1.46, 1.2, 1.6, 0, 0.018), 'panel');
   cracks(d1 + 0.1, 61.2, 0, 0.1, 1.1);
 
-  // ── 엘리베이터 ── 벽 전체가 거울 같은 스테인리스
+  // ── 엘리베이터 ── 벽 전체가 거울 같은 스테인리스 (비치는 것은 mirror.js), 문짝은 흐릿하게만 비친다
   const lx = 61.24, L = { z0: dz, z1: 56.745, a: 54.64, b: 55.85, top: 2.12 }, liftBox = (name, ...q) => put('lift', cell(slab(...q), name));
   at(west(lx));
   liftBox('mirror', L.z0, L.a, 0, CH, -0.27, 0); liftBox('mirror', L.b, L.z1, 0, CH, -0.27, 0); liftBox('mirror', L.a, L.b, L.top, CH, -0.27, 0);
@@ -232,6 +233,13 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
   put('alu', slab(L.a, L.b, 0, 0.012, -0.24, 0));
   home(slab(56.1, 56.21, 0.98, 1.36, 0, 0.035), 'call'); put('exit', slab(56.14, 56.17, 1.19, 1.22, 0.035, 0.037));
   block(L.z0, L.z1, -0.27, 0);
+  for (const [a, b, c, e] of [[L.z0, L.z0 + 0.012, 0, CH], [L.a - 0.014, L.a - 0.01, L.top, CH], [L.b + 0.01, L.b + 0.014, L.top, CH], [L.z0, L.z1, CH - 0.012, CH]]) put('dark', slab(a, b, c, e, 0, 0.004));      // 판과 판 사이
+  put('steel', slab(L.z1 - 0.016, L.z1 + 0.003, 0, CH, -0.05, 0.006));
+  const shine = (z0, z1, y0, y1, dx = -0.002, satin = false) => ({ z0, z1, y0: Y + y0, y1: Y + y1, x: lx + dx, satin });
+  const mirror = steelMirror({ x: lx, rect: { z0: L.z0, z1: L.z1, y0: Y, y1: Y + CH }, panes: [
+    shine(L.z0, L.a - 0.012, 0, CH), shine(L.b + 0.012, L.z1, 0, CH), shine(L.a - 0.012, L.b + 0.012, L.top + 0.012, CH),
+    shine(L.a + 0.03, lm - 0.006, 0.012, L.top - 0.03, 0.178, true), shine(lm + 0.009, L.b - 0.03, 0.012, L.top - 0.03, 0.188, true),
+  ] });
   at(NONE);
   solid(lx + 0.05, 57.16 * S, 56.54, 56.74);                                                 // 엘리베이터 옆, 복도를 따라 이어지는 벽
   floorCell('floorsign', lx - 0.14, lx - 0.03, L.a + 0.02, L.b - 0.02, -Math.PI / 2);
@@ -287,9 +295,11 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
   }
 
   K.flush();
+  mirror.mesh.position.y = -K.roots[0].position.y; K.roots[0].add(mirror.mesh);          // 세계 좌표로 만들었다
   const near = { x0: 38.7, x1: 61.3, z0: 48, z1: 60.9 };
   return {
     extras: [{ name: '홈베이스', cluster: 'home', ...near }, { name: '중앙 계단', cluster: 'stairs', x0: px, x1: ST.x1, z0: ST.z0, z1: ST.z1, show: () => shutter.open }],
+    mirror,
     update: (dt) => { for (const u of K.updates) u(dt); },
   };
 }

@@ -292,6 +292,7 @@ export function buildFloor(scene, map, floorNo) {
   const prefabs = [];
   const carves = [];     // 교실 창 쪽 바깥벽 자리: 맵 벽을 빼서 창으로 바깥이 보이고 달빛이 들게 한다
   const fillers = [];    // 교실 옆으로 남는 틈을 메우는 벽
+  let mirror = null;                                   // 엘리베이터의 거울 같은 벽 (mirror.js)
   const lampUnits = [], shards = [], updaters = [], interactables = [];
   const UP = new THREE.Vector3(0, 1, 0);
   for (const r of F.rooms) {
@@ -661,7 +662,7 @@ export function buildFloor(scene, map, floorNo) {
     }
     if (home) {
       const built = buildHomeBase(scene, { scale, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables, shards, barrier: F.barriers.find((b) => b.name === '비상문'), shutter });
-      extras.push(...built.extras); updaters.push(built.update);
+      extras.push(...built.extras); updaters.push(built.update); mirror = built.mirror;
     }
     for (const w of boarded) {
       if (w.type === 'rails') continue;                          // 복도 끝의 창 (corridorend.js)
@@ -901,6 +902,7 @@ export function buildFloor(scene, map, floorNo) {
     // 교실마다: 그 교실 자리(플레이어가 어느 교실에 있는지, 어느 교실을 그릴지)와 등이 있는지
     extras,
     shutter,
+    mirror,
     ceilingHoles,
     fallTile,
     zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit })),
