@@ -188,7 +188,7 @@ const doorSpot = (it) => it.frame.localToWorld(it.box.getCenter(new THREE.Vector
 const frontDoor = (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
 const wallSwitch = (room.interactables || []).find((it) => it.kind === 'lightSwitch' && it.lit);
 let leaving = false;        // 목표 '교실에서 나가기'가 떠 있는 동안
-let searching = false;      // 목표 '교무실 수색'이 떠 있는 동안 (학생자치실 열쇠를 찾으면 끝)
+let searching = false;      // 목표 '교무실 수색하기'가 떠 있는 동안 (학생자치실 열쇠를 찾으면 끝)
 const intruder = new Intruder(scene, flash, {
   onStep(p, run) {
     distantStep(p.setY(room.groundY + 0.1), run);
@@ -484,7 +484,7 @@ document.addEventListener('mousedown', (e) => {
   }
 });
 
-// ── 이야기: 시작 컷신 → 목표 '방을 조사해보자' → 손전등과 퓨즈를 찾으면 다음 컷신 ──
+// ── 이야기: 시작 컷신 → 목표 '교실 조사하기' → 손전등과 퓨즈를 찾으면 다음 컷신 ──
 const quickbar = new Quickbar(document.getElementById('quickbar'), {
   labels: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.short || v.label])),
 });
@@ -500,7 +500,7 @@ intro.onDone = () => {
   player.yaw = sp.yaw;
   player.pitch = 0;
   quickbar.el.classList.add('show');      // 빈 퀵바: 아무것도 가진 게 없다
-  objective.set('방을 조사해보자');
+  objective.set('교실 조사하기');
 };
 if (params.get('intro') === '0' || room.plain) { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
 // 방 조사가 끝나는 조건: 교실 불이 켜져 있는 상태(퓨즈를 끼워야 켜짐)에서, 앞문과 뒷문을 둘 다 열어 봤다
@@ -1359,7 +1359,7 @@ function frame(timestamp) {
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); }   // 복도로 나왔다
-  else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; objective.set('교무실 수색'); }      // 교무실에 처음 들어섰다
+  else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; objective.set('교무실 수색하기'); }      // 교무실에 처음 들어섰다
   lendMoon(!dead && (!!grab || (intruder.active && lightOn)));
   const heldDecay = hide.on || grab ? 2 : HELD;
   flash.decay = intruder.active ? 2 : heldDecay;
