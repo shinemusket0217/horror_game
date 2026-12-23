@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorSlideSound, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -196,10 +196,10 @@ const intruder = new Intruder(scene, flash, {
   // 플레이어가 숨은 뒤 들어왔다 나가는 동안 일어나는 일
   onEvent(name) {
     if (name === 'unlock') unlockSound(doorSpot(frontDoor));
-    else if (name === 'open') doorSlideSound(1.7, doorSpot(frontDoor));
+    else if (name === 'open') doorOpenSound(1.7, doorSpot(frontDoor));
     else if (name === 'hush') hushSteps();
     else if (name === 'slam') doorSlamSound(0.2, doorSpot(frontDoor));
-    else if (name === 'close') doorSlideSound(1.4, doorSpot(frontDoor));
+    else if (name === 'close') doorCloseSound(1.4, doorSpot(frontDoor));
     else if (name === 'switch') { switchSound(wallSwitch?.position); if (lamps.anyOn) lamps.toggleSequence(); }
     else if (name === 'catch') startGrab();
     else if (name === 'gone') {        // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다. 앞문은 잠그지 않고 갔다
@@ -1064,10 +1064,10 @@ function interact() {
     return;
   }
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실 유리문
-  if (aimed.kind === 'door' && aimed.unlocked) { aimed.open(1.4); doorSlideSound(1.4, doorSpot(aimed)); return; }
+  if (aimed.kind === 'door' && aimed.unlocked) { aimed.open(1.4); doorOpenSound(1.4, doorSpot(aimed)); return; }
   if (aimed === frontDoor && intruder.outside) {      // 잠그지 않고 나갔다. 하지만 아직 바로 밖에 있다
     aimed.open(0.6);
-    doorSlideSound(0.6, doorSpot(aimed));
+    doorOpenSound(0.6, doorSpot(aimed));
     intruder.doorOpened();
     return;
   }

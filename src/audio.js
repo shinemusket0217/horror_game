@@ -402,31 +402,27 @@ export function unlockSound(pos) {
   burst(a, t + 2.15, out, { dur: 0.04, type: 'bandpass', freq: 1100, q: 3, gain: 0.5, attack: 0.001 });
   clunk(a, t + 2.35, out);
 }
-// 미닫이문이 레일을 구르는 '드르르륵' (dur초) + 끝에 부딪히는 '쿵'
-// 문을 열어젖힌다: 짧게 '드르륵' 긁히고 문틀에 '쾅'
+// 미닫이문 (녹음). dur = 문짝이 움직이는 시간: 녹음 빠르기를 거기에 맞춘다
+const DOOR = { ref: 3.6, max: 1 };
+// 문을 열어젖힌다: 짧게 긁히고 문틀에 '쾅' (녹음의 닫히는 소리 끝부분 + 낮은 울림)
 export function doorSlamSound(dur, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 6, max: 1.6, life: dur + 0.8, boom: 1 }), r = Math.random;
-  for (let i = 0; i < 8; i++) {
-    burst(a, t + dur * i / 8, out, { dur: 0.05, type: 'lowpass', freq: 500 + 60 * i, gain: 0.5 + 0.06 * i });
-    burst(a, t + dur * i / 8 + r() * 0.01, out, { dur: 0.03, type: 'bandpass', freq: 1300 + r() * 700, q: 2, gain: 0.45 });
-  }
-  burst(a, t + dur, out, { dur: 0.3, type: 'lowpass', freq: 240, gain: 2.2 });
-  burst(a, t + dur, out, { dur: 0.09, type: 'bandpass', freq: 700, q: 0.8, gain: 1.3 });
-  for (let i = 1; i < 6; i++) burst(a, t + dur + i * 0.045 + r() * 0.01, out, { dur: 0.03, type: 'bandpass', freq: 1700 + r() * 900, q: 3, gain: 0.5 / i });   // 유리가 덜덜 떤다
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 6, max: 1.6, life: dur + 1.2, boom: 1 });
+  sample(a, t + dur - 0.2, out, 'door_slam', { gain: 0.65 });       // 녹음에서는 0.2초에 부딪힌다
+  burst(a, t + dur, out, { dur: 0.3, type: 'lowpass', freq: 240, gain: 1.8 });
 }
-export function doorSlideSound(dur, pos) {
+export function doorOpenSound(dur, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 3.6, max: 1, life: dur + 0.4 }), r = Math.random, n = Math.round(dur / 0.045);
-  for (let i = 0; i < n; i++) {
-    const k = Math.sin(Math.PI * (i + 0.5) / n);              // 천천히 움직이기 시작해서 천천히 멈춘다
-    burst(a, t + i * 0.045 + r() * 0.012, out, { dur: 0.06, type: 'lowpass', freq: 260 + 260 * k, gain: 0.5 * k });
-    burst(a, t + i * 0.045 + r() * 0.02, out, { dur: 0.03, type: 'bandpass', freq: 900 + r() * 500, q: 2, gain: 0.22 * k });
-  }
-  burst(a, t + dur, out, { dur: 0.16, type: 'lowpass', freq: 320, gain: 1.1 });
-  burst(a, t + dur, out, { dur: 0.05, type: 'bandpass', freq: 800, q: 1, gain: 0.45 });
+  const [name, sec] = dur < 1 ? ['door_fast', 0.95] : ['door_open', 1.55];
+  sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: dur + 0.4 }), name, { gain: 0.55, rate: sec / dur });
+}
+// 닫힌다: 1.4초 미끄러지다가 문틀에 '쾅', 유리가 덜덜 떤다
+export function doorCloseSound(dur, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: dur + 1.4 }), 'door_close', { gain: 0.65, rate: 1.4 / dur });
 }
 // 교무실 유리문: 손잡이 '철컥' → 경첩이 낮게 '끼이익' (dur초) → 닫힐 때는 유리가 떨며 '텅'
 export function doorSwingSound(dur, opening, pos) {
