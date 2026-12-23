@@ -188,6 +188,7 @@ const doorSpot = (it) => it.frame.localToWorld(it.box.getCenter(new THREE.Vector
 const frontDoor = (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
 const wallSwitch = (room.interactables || []).find((it) => it.kind === 'lightSwitch' && it.lit);
 let leaving = false;        // 목표 '교실에서 나가기'가 떠 있는 동안
+let searching = false;      // 목표 '교무실 수색'이 떠 있는 동안 (학생자치실 열쇠를 찾으면 끝)
 const intruder = new Intruder(scene, flash, {
   onStep(p, run) {
     distantStep(p.setY(room.groundY + 0.1), run);
@@ -980,7 +981,7 @@ function resetStory(stage) {
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
   resetPeek(); fallTile?.reset();
-  leaving = tvWaiting = false; tvSeen = 0; seenFor = 0; cameOut = false;
+  leaving = tvWaiting = searching = false; tvSeen = 0; seenFor = 0; cameOut = false;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
   // 물건, 퓨즈, 불
@@ -1141,6 +1142,7 @@ function interact() {
     it.object.visible = false;
     const slot = quickbar.add(it.item);
     pickupSound();
+    if (it === officeKey && searching) { searching = false; objective.complete(); }
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
@@ -1357,6 +1359,7 @@ function frame(timestamp) {
   updateFlashRig(dt);
   updateHand(dt, quickbar.held);
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); }   // 복도로 나왔다
+  else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; objective.set('교무실 수색'); }      // 교무실에 처음 들어섰다
   lendMoon(!dead && (!!grab || (intruder.active && lightOn)));
   const heldDecay = hide.on || grab ? 2 : HELD;
   flash.decay = intruder.active ? 2 : heldDecay;
