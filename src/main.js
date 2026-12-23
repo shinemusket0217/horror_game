@@ -588,10 +588,9 @@ const roomCut = new RoomCutscene({
   },
 });
 // 목표 '숨기'가 뜬 때부터. 죽고 다시 할 때도 여기서 시작한다
-const HIDE_LIMIT = 10;                    // 이 시간(초) 안에 숨지 않으면 들어온다
-let checkpoint = null, hideClock = 0, seenFor = 0, cameOut = false;
+let checkpoint = null, seenFor = 0, cameOut = false;
 function beginHiding() {
-  hideClock = 0; seenFor = 0; cameOut = false; wallLit = false; lureWait = 0;
+  seenFor = 0; cameOut = false; wallLit = false; lureWait = 0;
   hide.it.enabled = true;
   intruder.linger();
   objective.set('숨기');
@@ -662,7 +661,6 @@ function setHidden(on) {
     camera.near = 0.02;                  // 코앞의 TV가 잘려 뚫려 보이지 않게
     setFov(HIDE_FOV);
     objective.complete();
-    intruder.arrive();
     cameOut = false;
   } else {
     cameOut = intruder.active;
@@ -736,11 +734,6 @@ function updateDetection(dt) {
   it.frame.worldToLocal(_prey.copy(player.pos));
   prey.x = _prey.x; prey.z = _prey.z; prey.y = camera.position.y - room.groundY;
   prey.hidden = hide.on ? it.front : null;
-  if (intruder.mode === 'linger') {
-    if (!hide.on && !hide.busy) hideClock += dt;
-    if (hideClock >= HIDE_LIMIT) intruder.arrive({ rush: true });
-    return;
-  }
   if (intruder.mode === 'hunt') { it.enabled = false; return; }     // 이제 숨어도 소용없다
   if (intruder.mode !== 'visit' || hide.busy) return;
   const { v } = intruder, inRoom = it.inside(player.pos.x, player.pos.z);
@@ -950,7 +943,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  leaving = tvWaiting = false; tvSeen = 0; seenFor = 0; hideClock = 0; cameOut = false;
+  leaving = tvWaiting = false; tvSeen = 0; seenFor = 0; cameOut = false;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
   // 물건, 퓨즈, 불
@@ -979,7 +972,7 @@ const SCENES = {
     intro.rewind();
   },
   tv() { resetStory('tv'); objective.el.className = ''; placeAt(-1.5, -2.9, -3.2, 1.5, -4.4); dropTv(); },
-  visit() { sceneHide(); intruder.skipTo(1.2); },
+  visit() { sceneHide(); intruder.approach(3); },        // 앞문으로 걸어오는 데부터
   gone() {                                                // 다 멀어지고 난 뒤: 앞문이 열리고 '교실에서 나가기'가 뜬다
     sceneHide(); setHidden(false);
     if (lamps.anyOn) lamps.toggleSequence();
@@ -1319,4 +1312,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get hideClock() { return hideClock; }, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { SCENES, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
