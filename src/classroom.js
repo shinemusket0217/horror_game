@@ -426,7 +426,7 @@ export function buildClassroom(scene, { story = true } = {}) {
       which,
       get label() { return open ? '문 닫기' : '문 열기'; },
       get opened() { return open > 0; },
-      message: which === 'front' ? '(잠겨있는 듯 하다)' : '(열리지 않는다)',
+      message: which === 'front' || !story ? '(잠겨있는 듯 하다)' : '(열리지 않는다)',      // 1-11이 아닌 교실은 앞뒤 문이 다 잠겨 있다
       position: new THREE.Vector3(pc - 0.03, 1.02, mid),
       // 바라보는 판정은 점이 아니라 문 전체 사각형으로 (지역 좌표, frame = 교실을 담은 부모)
       box,
@@ -439,7 +439,8 @@ export function buildClassroom(scene, { story = true } = {}) {
       // 자물쇠가 풀린 문은 복도에서도 여닫는다. 열린 문간에 서 있을 때는 안 된다 (문에 끼지 않게)
       near: (x, z) => x > -HX && x < pc + 1.8 && z > -HZ && z < HZ && !(open && Math.abs(x - pc) < 0.265 && z < o0 + OPEN + 0.25 && z > o0 - 0.25),
       shut() { moving = null; this.enabled = true; this.unlocked = false; slide(0); },   // 처음 상태로 (죽고 다시 할 때)
-      inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
+      // 잠긴 문은 복도에서도 당겨 볼 수 있다. 1-11 앞문은 교실 안에서만 (main.js가 교실에서 나왔는지도 이것으로 안다. 풀린 뒤에는 near)
+      inside: (x, z) => x > -HX && x < (story && which === 'front' ? HX : pc + 1.8) && z > -HZ && z < HZ,
     });
   }
   for (const [z0, z1] of [[-4.06, -2.34], [2.34, 4.06]]) slab(pc - 0.05, pc + 0.05, 0, 0.012, z0, z1, M.alu, { cast: false }); // 문 레일

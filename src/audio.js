@@ -504,3 +504,27 @@ export function doorSwingSound(dur, opening, pos) {
   clunk(a, t + dur + 0.01, out, 0.7);
   for (let i = 1; i < 5; i++) burst(a, t + dur + i * 0.04 + r() * 0.01, out, { dur: 0.03, type: 'bandpass', freq: 1900 + r() * 800, q: 4, gain: 0.3 / i });
 }
+
+// 교무실의 나무 장 문: 열 때와 닫을 때의 긴 '끼이익' (녹음). 문이 이 길이에 맞춰 움직인다 (office.js)
+export function closetSound(opening, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.01, place(a, pos, { ref: 2.6, max: 1, life: 3.4 }), opening ? 'closet_open' : 'closet_close', { gain: opening ? 0.6 : 0.36 });
+}
+
+// 전자레인지 문: 걸쇠가 풀리는 '철컥' / 닫히며 걸리는 '텅, 철컥' (문이 다 닫히는 sec초 뒤)
+export function ovenSound(opening, sec, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 3, max: 1.6, life: 1.4 }), r = Math.random;
+  if (opening) {
+    burst(a, t, out, { dur: 0.03, type: 'bandpass', freq: 2300 + r() * 300, q: 3, gain: 0.7 });
+    clunk(a, t + 0.055, out, 0.6);
+    burst(a, t + 0.06, out, { dur: 0.09, type: 'lowpass', freq: 420, gain: 0.6 });
+    for (let i = 1; i < 4; i++) burst(a, t + 0.09 + i * 0.045, out, { dur: 0.03, type: 'bandpass', freq: 3000 + r() * 500, q: 8, gain: 0.16 / i });      // 용수철이 떠는 여운
+  } else {
+    burst(a, t + sec - 0.03, out, { dur: 0.12, type: 'lowpass', freq: 320, gain: 1 });
+    clunk(a, t + sec, out, 0.6);
+    burst(a, t + sec + 0.05, out, { dur: 0.03, type: 'bandpass', freq: 2000 + r() * 300, q: 3, gain: 0.5 });
+  }
+}

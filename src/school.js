@@ -409,6 +409,7 @@ export function buildFloor(scene, map, floorNo) {
         it.room = r.name;
         it.inside = (x, z) => { const v = new THREE.Vector3(x, Y, z).applyMatrix4(toLocal); return inside(v.x, v.z); };
         interactables.push(it);
+        it.settle?.();                       // 처음부터 열려 있는 문짝도 몸에 걸리게
       }
       for (const s of p.shards || []) { const v = new THREE.Vector3(s.x, 0, s.z).applyMatrix4(g.matrixWorld); shards.push({ x: v.x, z: v.z, r: s.r }); }
       if (p.update) updaters.push(p.update);

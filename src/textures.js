@@ -1332,6 +1332,7 @@ export function keyRackTexture() {
 export const OFFICE_GEAR = { size: 1024, cells: {
   leaf0: [0, 0, 172, 1024], leaf1: [176, 0, 172, 1024], ivory: [352, 0, 160, 500], inside: [352, 504, 160, 300], plastic: [352, 808, 160, 212],
   oven: [516, 0, 508, 300], tray: [516, 304, 508, 170], panel: [516, 478, 400, 130], charcoal: [516, 612, 200, 200], glass: [720, 612, 300, 200], shirt: [516, 816, 200, 204], coffee: [720, 816, 300, 204],
+  white: [920, 478, 50, 130], metal: [974, 478, 50, 130],
 } };
 export function officeGearTexture() {
   const { size, cells } = OFFICE_GEAR, rand = rng(6120), [c, ctx] = canvas(size);
@@ -1388,6 +1389,7 @@ export function officeGearTexture() {
     ctx.fillStyle = '#a5a195'; ctx.fillRect(388, 236, 100, 40); ctx.fillStyle = '#35342f'; ctx.font = `bold 19px ${KO_FONT}`; ctx.fillText('시작 / 정지', 438, 257, 92);
     dirt(w, h, 0.9);
   });
+  at('white', '#d9d4c4', () => {}); at('metal', '#8b8d8c', () => {});                 // 서랍과 손잡이의 민무늬 색
   at('tray', '#b9b6aa', (w, h) => {                                                // 복합기 아래쪽: 용지함 두 칸
     for (const [y, t] of [[8, 74], [90, 74]]) {
       ctx.strokeStyle = 'rgba(30,28,24,0.9)'; ctx.lineWidth = 3; ctx.strokeRect(10, y, w - 20, t);

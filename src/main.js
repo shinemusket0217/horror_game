@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, closetSound, ovenSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -992,6 +992,7 @@ function resetStory(stage) {
   for (const it of interactables) {
     if (it.kind === 'pickup') { it.taken = !first && !it.later; it.object.visible = !it.taken; }      // later: 뒤에 얻는 물건은 늘 제자리에
     if (it.kind === 'swing') { it.set(false); it.locked = it.lock; }
+    if (it.kind === 'open') it.set();
     if (it.kind === 'fuseBox' && it.lit) it.powered = !first;
   }
   if (!first) quickbar.add('flashlight');
@@ -1092,7 +1093,7 @@ let aimed = null;
 const _fwd = new THREE.Vector3(), _to = new THREE.Vector3(), _hit = new THREE.Vector3(), _ray = new THREE.Ray();
 function updateAim() {
   aimed = null;
-  let best = Infinity;
+  let best = Infinity, near = Infinity;
   camera.getWorldDirection(_fwd);
   for (const it of interactables) {
     if (it.taken || it.enabled === false || (it.kind === 'fuseBox' && it.powered)) continue;
@@ -1102,7 +1103,7 @@ function updateAim() {
       it.toLocal ||= it.frame.matrixWorld.clone().invert();
       _ray.set(camera.position, _fwd).applyMatrix4(it.toLocal);
       const far = it.reach ? it.reach(_ray, 1.7) : _ray.intersectBox(it.box, _hit) ? _hit.distanceTo(_ray.origin) : Infinity;
-      if (far < 1.7 && 0.05 < best) { best = 0.05; aimed = it; }
+      if (far < 1.7 && (0.05 < best || far < near)) { best = 0.05; near = far; aimed = it; }      // 여럿이 겹쳐 보이면 가까운 것
       continue;
     }
     _to.copy(it.position).sub(camera.position);
@@ -1111,13 +1112,13 @@ function updateAim() {
     const along = _to.dot(_fwd);
     if (along <= 0) continue;
     const off = Math.sqrt(Math.max(0, dist * dist - along * along));   // 시선에서 벗어난 거리
-    if (off < 0.16 + dist * 0.06 && off < best) { best = off; aimed = it; }
+    if (off < 0.16 + dist * 0.06 && off < best) { best = off; near = 0; aimed = it; }
   }
   // 등이 있는 교실의 스위치는 등 상태를 따라간다 (1키로 켜고 꺼도 맞게)
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
   const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
     : aimed.kind === 'swing' && aimed.locked && quickbar.has(aimed.locked) ? '<b>E</b> 열쇠로 열기'
-    : ['door', 'swing', 'hide'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
+    : ['door', 'swing', 'hide', 'open'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
     : aimed.kind === 'fuseBox' ? (aimed.powered ? '' : quickbar.held === 'fuse' ? '<b>E</b> 퓨즈 끼우기' : '<b>E</b> 살펴보기')
     : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
   if (!text) aimed = null;
@@ -1152,6 +1153,13 @@ function interact() {
     return;
   }
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실 유리문
+  if (aimed.kind === 'open') {                        // 교무실의 장, 서랍, 전자레인지
+    if (aimed.locked) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); return; }
+    const sec = aimed.toggle();
+    if (sec && aimed.what === 'closet') closetSound(aimed.opened, doorSpot(aimed));
+    if (sec && aimed.what === 'oven') ovenSound(aimed.opened, sec, doorSpot(aimed));
+    return;
+  }
   if (aimed.kind === 'door' && aimed.unlocked) {      // 그 사람이 나간 뒤: 마음대로 여닫는다
     if (aimed.opened) { aimed.close(DOOR_SHUT); doorSound(false, doorSpot(aimed)); }
     else { aimed.open(DOOR_OPEN); doorSound(true, doorSpot(aimed)); }

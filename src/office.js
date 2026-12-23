@@ -100,6 +100,72 @@ export function buildOffice(parent, { W, D, H }) {
   colliders.push({ x: 0, z: LEN / 2, hx: REACH, hz: PT / 2 + 0.44, rot: 0, low: true });          // 튀어나온 쪽 (가운데 칸막이 양옆)
   for (const z of [PT / 2, LEN - PT / 2]) colliders.push({ x: 0, z, hx: REACH, hz: PT / 2 + 0.01, rot: 0, low: true });
 
+  const gear = (geo, name, at) => {              // 면마다 그림의 한 칸을 펼친다
+    const [x, y, w, h] = OFFICE_GEAR.cells[name], S = OFFICE_GEAR.size, uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + 2 + uv.getX(i) * (w - 4)) / S, 1 - (y + 2 + (1 - uv.getY(i)) * (h - 4)) / S);
+    put('gear', geo, at);
+  };
+
+  // ── 여닫는 것 ── 장 문짝, 서랍, 전자레인지 문. base: 자리(행렬), build(m): 생김새, move(leaf, k): 열린 정도(0~1)대로 움직인다
+  // box(k): 바라보면 잡히는 상자 (움직이는 조각의 좌표), hole: 열려 있을 때 비어 있는 자리도 (base의 좌표)
+  const openables = [];
+  const solids = [[0, PH / 2, LEN / 2, PT, PH, LEN], ...[0, 1, 2].map((i) => [0, PH / 2, PT / 2 + i * (DW + PT), REACH * 2, PH, PT]),       // 시선을 막는 것: 칸막이와 책상 상판
+    [0, TOP - 0.013, LEN / 2, (PT / 2 + SLIM) * 2, 0.026, LEN], [0, TOP - 0.013, LEN / 2, REACH * 2, 0.026, 0.88]]
+    .map(([x, y, z, w, h, d]) => new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, y, z), new THREE.Vector3(w, h, d)));
+  const openable = ({ what, name, base, build, box, hole, move, start = 0, sec, ease = (t) => t * t * (3 - 2 * t), locked = false, block }) => {
+    const from = Object.fromEntries(Object.entries(bins).map(([n, l]) => [n, l.length])), group = new THREE.Group(), leaf = new THREE.Group(), meshes = [];
+    build(new THREE.Matrix4());
+    for (const [n, l] of Object.entries(bins)) {
+      const made = l.splice(from[n]);
+      if (made.length) { const m = new THREE.Mesh(merge(made), M[n]); m.receiveShadow = true; meshes.push(m); leaf.add(m); }
+    }
+    base.decompose(group.position, group.quaternion, group.scale);
+    group.userData.dynamic = true;                                           // 최적화 때 다른 것과 합치지 않는다
+    group.add(leaf); parent.add(group);
+    const wall = block && { x: 0, z: 0, hx: -1, hz: -1, rot: 0 };            // 열린 문짝은 몸에 걸린다
+    if (wall) colliders.push(wall);
+    let k = start, a = start, b = start, t = 1, dur = 1, shake = 0;          // a에서 b로 dur초에 걸쳐 간다
+    const place = () => {
+      move(leaf, k); leaf.updateMatrix(); group.updateMatrix();
+      for (const m of meshes) m.castShadow = k > 0 && m.material !== M.crack;
+      const c = wall?.world;
+      if (!c) return;
+      c.hx = c.hz = -1;
+      if (t < 1 || k < 0.05) return;
+      const p = block.map((x) => new THREE.Vector3(x, 0, 0).applyMatrix4(leaf.matrix).applyMatrix4(group.matrix).applyMatrix4(parent.matrixWorld));
+      c.x = (p[0].x + p[1].x) / 2; c.z = (p[0].z + p[1].z) / 2; c.hx = p[0].distanceTo(p[1]) / 2; c.hz = 0.015; c.rot = Math.atan2(p[0].z - p[1].z, p[1].x - p[0].x);
+    };
+    place();
+    const inv = new THREE.Matrix4(), ray = new THREE.Ray(), hit = new THREE.Vector3();
+    const middle = box(0).getCenter(new THREE.Vector3()).setZ(box(0).max.z).applyMatrix4(base);
+    const it = {
+      kind: 'open', what, locked, frame: parent, position: middle, box: new THREE.Box3(middle, middle), inside: (x, z) => Math.abs(x) < W / 2 && z > 0 && z < D,
+      get opened() { return b === 1; },
+      get label() { return `${name} ${b === 1 ? '닫기' : '열기'}`; },
+      reach(eye) {
+        let d = Infinity;
+        ray.copy(eye).applyMatrix4(inv.multiplyMatrices(group.matrix, leaf.matrix).invert());
+        if (ray.intersectBox(box(k), hit)) d = hit.distanceTo(ray.origin);
+        if (hole && k > 0) { ray.copy(eye).applyMatrix4(inv.copy(group.matrix).invert()); if (ray.intersectBox(hole, hit)) d = Math.min(d, hit.distanceTo(ray.origin)); }
+        return solids.some((s) => eye.intersectBox(s, hit) && hit.distanceTo(eye.origin) < d - 0.01) ? Infinity : d;
+      },
+      toggle() {                                                             // 움직이기 시작했으면 걸리는 시간을 준다
+        if (t < 1) return 0;
+        a = k; b = b === 1 ? 0 : 1; t = 0; dur = sec[b ? 0 : 1];
+        return dur;
+      },
+      rattle() { shake = 0.62; },
+      set() { k = a = b = start; t = 1; shake = 0; place(); },               // 처음 상태로
+      update(dt) {
+        if (shake > 0) { shake = Math.max(0, shake - dt); move(leaf, 0.014 * Math.abs(Math.sin(shake * 21)) * (0.35 + shake)); return; }
+        if (t >= 1) return;
+        t = Math.min(1, t + dt / dur); k = t >= 1 ? b : a + (b - a) * ease(t, b); place();
+      },
+      settle: place,
+    };
+    openables.push(it);
+  };
+
   // 책상 한 개: 상판, 앞 가림판, 옆판. wing: 튀어나온 쪽이 앉은 사람의 오른쪽(1)인지 왼쪽(-1)인지
   const topShape = (wing) => {                   // 위에서 본 모양 (Shape의 y = -z)
     const g = new THREE.Shape(), X = (x) => x * wing, Y = (z) => -z, b = -DD / 2, f = b + SLIM, w = b + WING, e = DW / 2;
@@ -130,18 +196,23 @@ export function buildOffice(parent, { W, D, H }) {
     }
   };
 
-  // 책상 밑 바퀴 달린 3단 서랍. open: 위에서부터 칸마다 빠져나온 길이
-  const pedestal = (at, open = []) => {
+  // 책상 밑 바퀴 달린 3단 서랍. open: 위에서부터 칸마다 빠져나온 길이. live: 칸마다 열고 닫을 수 있다
+  const pedestal = (at, open = [], live = null) => {
     put('white', part(0.4, 0.56, 0.54, 0, 0.34, 0), at);
     [[0.535, 0.13], [0.385, 0.13], [0.185, 0.23]].forEach(([y, h], i) => {
-      const o = open[i] || 0, z = 0.276 + o;
-      put('white', part(0.384, h, 0.016, 0, y, z), at);
+      const o = open[i] || 0, y0 = y - h / 2 + 0.015;
       put('dark', part(0.39, 0.008, 0.008, 0, y + h / 2 + 0.008, 0.272), at);
-      put('alu', part(0.14, 0.014, 0.022, 0, y + h / 2 - 0.035, z + 0.014), at);
-      if (!o) return;
       put('screen', part(0.38, h, 0.002, 0, y, 0.271), at);                  // 빈 속
-      put('alu', part(0.34, 0.006, o, 0, y - h / 2 + 0.015, 0.27 + o / 2), at);
-      for (const s of [-1, 1]) put('alu', part(0.006, h - 0.04, o, s * 0.17, y - 0.008, 0.27 + o / 2), at);
+      const build = (m) => {                                                 // 앞판, 손잡이, 뒤로 뻗은 통 (닫혀 있으면 몸통 속에 묻힌다)
+        gear(part(0.384, h, 0.016, 0, y, 0.276), 'white', m); gear(part(0.14, 0.014, 0.022, 0, y + h / 2 - 0.035, 0.29), 'metal', m);
+        gear(part(0.34, 0.006, 0.36, 0, y0, 0.088), 'metal', m); gear(part(0.34, h - 0.04, 0.006, 0, y - 0.008, -0.09), 'metal', m);
+        for (const s of [-1, 1]) gear(part(0.006, h - 0.04, 0.36, s * 0.17, y - 0.008, 0.088), 'metal', m);
+        live?.[i]?.(m.clone().multiply(matrix(0, y0 + 0.004, 0.1)));         // 든 것
+      };
+      if (!live) { build(at.clone().multiply(matrix(0, 0, o))); return; }
+      const box = new THREE.Box3(new THREE.Vector3(-0.192, y - h / 2, 0), new THREE.Vector3(0.192, y + h / 2, 0.3));
+      const slide = (k) => k * 0.3;
+      openable({ what: 'drawer', name: '서랍', base: at, build, box: (k) => { box.min.z = 0.262 - slide(k); return box; }, start: o / 0.3, sec: [0.55, 0.45], move: (leaf, k) => { leaf.position.z = slide(k); } });
     });
     for (const a of [-0.16, 0.16]) for (const b of [-0.22, 0.22]) put('dark', tube(0.025, 0.03, a, 0.028, b, 0, 0, Math.PI / 2), at);
   };
@@ -166,12 +237,6 @@ export function buildOffice(parent, { W, D, H }) {
     }
   };
   const world = (seat, x, y, z, ry = 0) => seat.at.clone().multiply(matrix(x, y, z, 0, ry, 0));
-
-  const gear = (geo, name, at) => {              // 면마다 그림의 한 칸을 펼친다
-    const [x, y, w, h] = OFFICE_GEAR.cells[name], S = OFFICE_GEAR.size, uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + 2 + uv.getX(i) * (w - 4)) / S, 1 - (y + 2 + (1 - uv.getY(i)) * (h - 4)) / S);
-    put('gear', geo, at);
-  };
 
   // ── 어지르기 ── build가 만든 물건을 돌려서 at의 바닥에 내려놓는다. 넘어진 물건의 가운데가 at에 온다
   const mess = T.rng(902), near = (a) => (mess() - 0.5) * 2 * a;
@@ -285,6 +350,10 @@ export function buildOffice(parent, { W, D, H }) {
   const on = (s, x, z, ry = 0) => world(s, x, Y, z, ry);
   const [A, B, C, E] = seats;                    // 안쪽 왼쪽, 안쪽 오른쪽, 문 쪽 왼쪽, 문 쪽 오른쪽 (문에서 봤을 때)
   seats.forEach((s, i) => desk(s.at, i === 0 || i === 3 ? 1 : -1));
+  // 서랍에 든 것 (m = 서랍 바닥 가운데)
+  const pensIn = (m) => { for (let i = 0; i < 4; i++) gear(tube(0.004, 0.14, -0.05 + i * 0.035, 0.005, 0.02 - i * 0.012, Math.PI / 2, 0.5 * (i % 3) - 0.4, 0), i % 2 ? 'charcoal' : 'metal', m); gear(part(0.05, 0.03, 0.1, 0.11, 0.015, -0.03, 0, 0.4), 'charcoal', m); };
+  const bookIn = (m) => { gear(part(0.15, 0.022, 0.21, -0.06, 0.011, -0.03, 0, 0.2), 'charcoal', m); gear(part(0.146, 0.016, 0.21, -0.058, 0.011, -0.031, 0, 0.2), 'white', m); };
+  const papersIn = (m) => { gear(part(0.206, 0.02, 0.29, 0.03, 0.01, -0.02, 0, -0.08), 'white', m); put('sheet', print('letter', 0.206, 0.29), m.clone().multiply(matrix(0.03, 0.0212, -0.02, 0, -0.08, 0))); };
   // A: 채점하다 만 자리. 모니터가 뒤로 넘어가 화면이 깨졌고, 연필꽂이가 쏟아졌고, 마우스는 책상 끝에 매달려 있다
   tumble(on(A, -0.2, -0.05, 0.3), -1.4, 0, 0, (m) => monitor(m, 0.03)); shards('screen', on(A, -0.13, 0.12), 12, 0.13, 0.017);
   keyboard(on(A, -0.43, 0.13, -0.42)); for (let i = 0; i < 9; i++) put('dark', part(0.015, 0.008, 0.015, 0, 0.0045, 0), on(A, -0.2 + near(0.2), 0.14 + near(0.06), mess() * 3));      // 빠진 글쇠
@@ -293,7 +362,7 @@ export function buildOffice(parent, { W, D, H }) {
   papers(on(A, 0.47, 0.17, -0.3), 'exam', 30); [[0.36, 0.0, 0.5], [0.56, 0.31, -0.7], [0.3, -0.17, -0.2], [0.57, -0.12, 1.2]].forEach(([x, z, r], i) => loose(on(A, x, z, r).multiply(matrix(0, i === 1 ? 0.034 : 0, 0)), i % 2 ? 'exam' : 'letter', i));
   tumble(on(A, -0.56, -0.2, 0.5), 0, 0, Math.PI / 2, (m) => put('dark', new THREE.CylinderGeometry(0.036, 0.034, 0.1, 14), m));
   for (let i = 0; i < 6; i++) pen(on(A, -0.52 + near(0.13), -0.08 + near(0.09), 0.4 + near(0.9)).multiply(matrix(0, i * 0.0006, 0)), i);
-  tower(world(A, -0.49, 0, -0.05, 0.24)); pedestal(world(A, 0.4, 0, 0.09, -0.17)); pin(A, 'memo0', 0.075, 0.075, 0.3, 1.02, 0.06); pin(A, 'memo1', 0.075, 0.075, 0.4, 0.99, -0.42);
+  tower(world(A, -0.49, 0, -0.05, 0.24)); pedestal(world(A, 0.4, 0, 0.09, -0.17), [], [pensIn, bookIn, papersIn]); pin(A, 'memo0', 0.075, 0.075, 0.3, 1.02, 0.06); pin(A, 'memo1', 0.075, 0.075, 0.4, 0.99, -0.42);
   // B: 책이 많은 자리. 책이 쓰러졌고, 모니터는 앞으로 엎어졌고, 키보드는 줄에 매달려 있다
   books(on(B, -0.66, -0.22), 0, 13, (i, x, w, h) => {
     if (i < 5) return null;
@@ -305,7 +374,7 @@ export function buildOffice(parent, { W, D, H }) {
   tumble(on(B, 0.33, -0.08, -0.22), 1.5, 0, 0, (m) => monitor(m)); shards('screen', on(B, 0.3, 0.14), 9, 0.09, 0.015);
   wire([[0.42, 0.006, -0.05], [0.46, 0.005, 0.14], [0.47, 0.005, 0.215], [0.47, -0.006, 0.238], [0.468, -0.08, 0.246], [0.44, -0.17, 0.25]], world(B, 0, Y, 0));
   keyboard(world(B, 0.4, Y - 0.245, 0.243).multiply(matrix(0, 0, 0, 0, 0, 0.2)).multiply(matrix(0, 0, 0, Math.PI / 2, 0, 0)));
-  loose(on(B, -0.3, 0.38, 0.6), 'letter', 0); loose(on(B, -0.52, 0.02, -0.3), 'table', 1); tumble(on(B, -0.2, 0.3, 0.5), 0, 0, Math.PI / 2, mug); pedestal(world(B, -0.4, 0, 0.08, -0.12), [0.05]);
+  loose(on(B, -0.3, 0.38, 0.6), 'letter', 0); loose(on(B, -0.52, 0.02, -0.3), 'table', 1); tumble(on(B, -0.2, 0.3, 0.5), 0, 0, Math.PI / 2, mug); pedestal(world(B, -0.4, 0, 0.08, -0.12), [0.05], [papersIn, null, bookIn]);
   tumble(world(B, 0.3, 0, 0.04, 0.5), 0, 0, Math.PI / 2, tower);              // 컴퓨터는 옆으로 넘어졌다
   pin(B, 'table', 0.21, 0.297, 0.02, 1.0, 0.16);
   // C: 비어 가는 자리. 수화기가 줄에 매달려 있고, 컵이 깨졌고, 달력은 엎어졌다
@@ -329,7 +398,7 @@ export function buildOffice(parent, { W, D, H }) {
   [[0.33, 0.12, 0.9], [0.44, 0.26, 0.4], [0.27, 0.05, 1.5], [0.58, 0.35, -0.3]].forEach(([x, z, r], i) => loose(on(E, x, z, r), ['letter', 'exam', 'table', 'exam'][i], i));
   tumble(on(E, 0.22, -0.27, 0.2), 0, 0, Math.PI / 2, (m) => put('dark', new THREE.CylinderGeometry(0.036, 0.034, 0.1, 14), m));
   for (let i = 0; i < 5; i++) pen(on(E, 0.18 + near(0.12), -0.16 + near(0.06), near(1.4)).multiply(matrix(0, 0.006, 0)), i);
-  tower(world(E, -0.5, 0, -0.04, -0.2)); pedestal(world(E, 0.4, 0, 0.09, 0.19), [0, 0.07]);
+  tower(world(E, -0.5, 0, -0.04, -0.2)); pedestal(world(E, 0.4, 0, 0.09, 0.19), [0, 0.07], [bookIn, pensIn, papersIn]);
   pin(E, 'letter', 0.21, 0.297, 0.55, 1.03, -0.03); pin(E, 'memo3', 0.075, 0.075, 0.18, 1.05, 0.1); pin(E, 'memo0', 0.075, 0.075, 0.28, 1.02, -0.6);
 
   // ── 의자: 저마다 다르게 빠져 있고, 하나는 넘어져 있다 ──
@@ -366,10 +435,26 @@ export function buildOffice(parent, { W, D, H }) {
     colliders.push({ x: 0.02, z: LEN + 0.012 + TD / 2, hx: TW / 2, hz: TD / 2, rot: 0, low: true });
 
     const oven = at.clone().multiply(matrix(-0.28, TH, -0.035, 0, 0.05, 0));                        // 전자레인지
-    gear(part(0.45, 0.262, 0.325, 0, 0.143, 0), 'plastic', oven);
-    gear(plane(0.446, 0.258, 0, 0.143, 0.1632), 'oven', oven); put('crack', plane(0.24, 0.15, -0.065, 0.143, 0.1655), oven);      // 문 유리에 금이 갔다
-    put('alu', part(0.016, 0.19, 0.02, 0.092, 0.143, 0.182), oven);                               // 문 손잡이
-    for (const y of [0.075, 0.211]) put('alu', part(0.014, 0.014, 0.02, 0.092, y, 0.172), oven);
+    const OD = 0.332, OZ = 0.137, face = (u0, u1, x0, z) => {                                      // 앞면 그림의 u0~u1만 떼어 붙인다
+      const g = plane(0.446 * (u1 - u0), 0.258, x0 + 0.223 * (u1 - u0), 0.143, z), uv = g.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setX(k, u0 + uv.getX(k) * (u1 - u0));
+      return g;
+    }, U = OD / 0.446;
+    gear(part(0.225 - 0.109, 0.262, 0.325, 0.167, 0.143, 0), 'plastic', oven); gear(face(U, 1, 0.109, 0.1632), 'oven', oven);      // 조작부 쪽
+    for (const y of [0.021, 0.265]) gear(part(0.334, 0.018, 0.1625 + OZ, -0.058, y, (OZ - 0.1625) / 2), 'plastic', oven);           // 속이 빈 통
+    gear(part(0.014, 0.262, 0.1625 + OZ, -0.218, 0.143, (OZ - 0.1625) / 2), 'plastic', oven); gear(part(0.334, 0.262, 0.012, -0.058, 0.143, -0.1565), 'plastic', oven);
+    gear(new THREE.CylinderGeometry(0.125, 0.125, 0.006, 28).translate(-0.05, 0.04, -0.015), 'glass', oven);                        // 돌아가는 접시와, 데우다 만 채 말라붙은 그릇
+    gear(new THREE.CylinderGeometry(0.066, 0.045, 0.045, 20, 1, true).translate(-0.045, 0.066, -0.01), 'metal', oven); gear(new THREE.CylinderGeometry(0.06, 0.05, 0.03, 20).translate(-0.045, 0.06, -0.01), 'coffee', oven);
+    openable({
+      what: 'oven', name: '전자레인지', base: oven.clone().multiply(matrix(-0.223, 0, OZ)), sec: [0.5, 0.4], move: (leaf, k) => { leaf.rotation.y = -1.85 * k; },
+      build: (m) => {
+        const T1 = 0.1632 - OZ - 0.0012;
+        gear(part(OD - 0.002, 0.26, T1, OD / 2, 0.143, T1 / 2), 'charcoal', m); gear(face(0, U, 0, T1 + 0.0012), 'oven', m); put('crack', plane(0.24, 0.15, 0.158, 0.143, T1 + 0.0035), m);      // 문 유리에 금이 갔다
+        gear(plane(0.25, 0.17, 0, 0, 0).rotateY(Math.PI).translate(0.158, 0.143, -0.0015), 'glass', m);
+        gear(part(0.016, 0.19, 0.02, 0.315, 0.143, 0.045), 'metal', m); for (const y of [0.075, 0.211]) gear(part(0.014, 0.014, 0.02, 0.315, y, 0.035), 'metal', m);      // 손잡이
+      },
+      box: () => new THREE.Box3(new THREE.Vector3(0, 0.012, -0.01), new THREE.Vector3(OD, 0.274, 0.06)), hole: new THREE.Box3(new THREE.Vector3(0, 0.02, -0.29), new THREE.Vector3(OD, 0.265, 0)),
+    });
     for (const a of [-0.19, 0.19]) for (const b of [-0.13, 0.13]) put('dark', part(0.03, 0.013, 0.03, a, 0.006, b), oven);
 
     const copier = at.clone().multiply(matrix(0.42, TH, -0.012, 0, -0.03, 0));                      // 복합기: 용지함 / 종이가 나오는 틈 / 스캐너
@@ -387,7 +472,7 @@ export function buildOffice(parent, { W, D, H }) {
   {
     const CH = 2.2, CD = 0.58, z1 = D - FRONT_WALL - 0.012, z0 = 3.3, N = 3, w = (z1 - z0) / N, t = 0.018, FOOT = 0.07;
     for (let i = 0; i < N; i++) {                                                 // 장의 좌표: 원점 = 벽 쪽 바닥 가운데, +z = 문짝 쪽(방 안), x = 월드 z
-      const at = matrix(W / 2 - 0.004, 0, z0 + (i + 0.5) * w, 0, -Math.PI / 2, 0), iw = w - 0.004, open = i === 1 ? 0.42 : 0;
+      const at = matrix(W / 2 - 0.004, 0, z0 + (i + 0.5) * w, 0, -Math.PI / 2, 0), iw = w - 0.004, open = i === 1;
       for (const s of [-1, 1]) gear(part(t, CH - FOOT, CD - 0.02, s * (iw / 2 - t / 2), FOOT + (CH - FOOT) / 2, (CD - 0.02) / 2), 'ivory', at);
       gear(part(iw, t, CD, 0, CH - t / 2, CD / 2), 'ivory', at);
       put('dark', part(iw - 0.02, FOOT, CD - 0.05, 0, FOOT / 2, (CD - 0.05) / 2), at);
@@ -404,16 +489,25 @@ export function buildOffice(parent, { W, D, H }) {
           gear(g, name, m); put('alu', tube(0.0025, 0.1, 0, len / 2 + 0.04, 0), m);
         }
       }
-      for (const s of [-1, 1]) {                                                  // 문짝: 원점 = 경첩 쪽 아래
-        const lw = iw / 2 - 0.002, h = CH - FOOT - t - 0.006, m = at.clone().multiply(matrix(s * iw / 2, FOOT + 0.003, CD - 0.018, 0, s < 0 ? -open : 0, 0)), c = -s * lw / 2;
-        gear(part(lw, h, t, c, h / 2, t / 2), 'ivory', m);
-        const face = plane(lw - 0.002, h - 0.002, c, h / 2, t + 0.0012), uv = face.attributes.uv;
-        if (s > 0) for (let k = 0; k < 4; k++) uv.setX(k, 1 - uv.getX(k));                          // 문짝마다 까진 자리가 다르게 뒤집는다
-        gear(face, open && s < 0 ? 'leaf1' : 'leaf0', m);
-        put('dark', part(0.022, 0.15, 0.004, -s * (lw - 0.035), 0.98, t + 0.002), m); put('alu', part(0.012, 0.13, 0.014, -s * (lw - 0.035), 0.98, t + 0.008), m);      // 손잡이
-        if (s > 0) put('alu', tube(0.008, 0.006, -s * (lw - 0.035), 1.1, t + 0.003, Math.PI / 2), m);                                                              // 열쇠 구멍
+      for (const s of [-1, 1]) {                                                  // 문짝: 원점 = 경첩 쪽 아래. 가운데 장만 열리고 나머지는 잠겨 덜컹거린다
+        const lw = iw / 2 - 0.002, h = CH - FOOT - t - 0.006, c = -s * lw / 2, WIDE = 1.8, x0 = Math.min(0, -s * lw);
+        const box = new THREE.Box3(new THREE.Vector3(x0, 0, -0.005), new THREE.Vector3(x0 + lw, h, t + 0.02));
+        openable({
+          what: 'closet', name: '문', base: at.clone().multiply(matrix(s * iw / 2, FOOT + 0.003, CD - 0.018)), box: () => box, block: [0, -s * lw],
+          hole: new THREE.Box3(new THREE.Vector3(x0, 0, -0.5), new THREE.Vector3(x0 + lw, h, 0)), locked: !open, start: open && s < 0 ? 0.42 / WIDE : 0,
+          sec: [2.9, 3.0], move: (leaf, k) => { leaf.rotation.y = s * WIDE * k; },
+          ease: (t, opening) => (opening ? t - Math.sin(t * Math.PI * 2) * 0.09 : 1 - (1 - t) ** 1.7 * (1 + 1.7 * t)) + 0.006 * Math.sin(t * 40) * Math.sin(t * Math.PI),      // 녹음에 맞춰 뻑뻑하게. 닫힐 때는 끝으로 갈수록 느리다
+          build: (m) => {
+            gear(part(lw, h, t, c, h / 2, t / 2), 'ivory', m);
+            const face = plane(lw - 0.002, h - 0.002, c, h / 2, t + 0.0012), uv = face.attributes.uv;
+            if (s > 0) for (let k = 0; k < 4; k++) uv.setX(k, 1 - uv.getX(k));                      // 문짝마다 까진 자리가 다르게 뒤집는다
+            gear(face, open && s < 0 ? 'leaf1' : 'leaf0', m);
+            gear(part(0.022, 0.15, 0.004, -s * (lw - 0.035), 0.98, t + 0.002), 'charcoal', m); gear(part(0.012, 0.13, 0.014, -s * (lw - 0.035), 0.98, t + 0.008), 'metal', m);      // 손잡이
+            if (s > 0) gear(tube(0.008, 0.006, -s * (lw - 0.035), 1.1, t + 0.003, Math.PI / 2), 'metal', m);                                                              // 열쇠 구멍
+          },
+        });
       }
-      put('dark', part(0.004, CH - FOOT - t, 0.004, 0, FOOT + (CH - FOOT - t) / 2, CD - 0.022), at);
+      if (!open) put('dark', part(0.004, CH - FOOT - t, 0.004, 0, FOOT + (CH - FOOT - t) / 2, CD - 0.022), at);
     }
     colliders.push({ x: W / 2 - CD / 2, z: (z0 + z1) / 2, hx: CD / 2, hz: (z1 - z0) / 2, rot: 0 });
   }
@@ -448,5 +542,5 @@ export function buildOffice(parent, { W, D, H }) {
     m.receiveShadow = true;
     parent.add(m);
   }
-  return { colliders, interactables: [key] };
+  return { colliders, interactables: [key, ...openables], update: (dt) => { for (const o of openables) o.update(dt); } };
 }
