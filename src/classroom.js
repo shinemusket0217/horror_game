@@ -882,7 +882,7 @@ export function buildClassroom(scene, { story = true } = {}) {
   const tvCrack = sticker(glassCrackMat, 'z+', -3.1, 2.05, -HZ + 0.064, 0.8);
   if (story) {
     tvCrack.removeFromParent();       // 떨어지는 TV에 따로 붙인다
-    const hideout = buildHideout(scene, { fz: -HZ, screen: M.screen, crack: glassCrackMat, bracket: M.alu });
+    const hideout = buildHideout(scene, { fz: -HZ, screen: M.screen, crack: glassCrackMat, bracket: M.alu, glass: new THREE.MeshStandardMaterial({ color: 0xf2f8fa, roughness: 0.15 }) });
     updaters.push((dt) => hideout.update(dt));
     interactables.push(hideout.interactable);
   }

@@ -594,13 +594,19 @@ function beginHiding() {
   objective.set('숨기');
 }
 let tvBlock = null;                        // 떨어진 TV가 막는 자리
+const tvGlass = { x: 0, z: 0, r: 0.85 };    // 그 앞에 튄 유리 파편 (밟으면 소리가 난다)
 function blockTv(on) {
   const i = room.colliders.indexOf(tvBlock);
   if (i >= 0) room.colliders.splice(i, 1);
   tvBlock = null;
+  const k = room.shards.indexOf(tvGlass);
+  if (k >= 0) room.shards.splice(k, 1);
   if (!on) return;
   const { hideout, frame } = hide.it, c = hideout.collider, at = frame.localToWorld(new THREE.Vector3(c.x, 0, c.z));
   room.colliders.push(tvBlock = { x: at.x, z: at.z, hx: c.hx, hz: c.hz, rot: c.rot + frame.rotation.y });
+  frame.localToWorld(at.set(c.x, 0, c.z + 1.0));
+  tvGlass.x = at.x; tvGlass.z = at.z;
+  room.shards.push(tvGlass);
 }
 const tvAim = new THREE.Vector3();         // 떨어진 TV에서 바라보는 점
 function startRoomCutscene() {

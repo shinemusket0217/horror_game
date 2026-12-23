@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GlassBurst } from './glassburst.js';
 
 // 숨는 곳: 앞벽 왼쪽 구석. 방 조사가 끝나면 벽에 걸린 TV가 삐걱거리기 시작하고(loosen), TV가 시야에 들어오면
 // 떨어진다(fall): 똑바로 떨어져 아래 모서리가 흰 충전함 윗면에 부딪히고 → 그 모서리를 축으로 화면 쪽으로 넘어가 →
@@ -32,7 +33,7 @@ function restPose(fz) {
 }
 
 // fz: 앞벽 면의 z
-export function buildHideout(scene, { fz, screen, crack, bracket }) {
+export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
   const g = new THREE.Group();
   g.userData.dynamic = true;            // 떨어지므로 정적 메시 병합에서 뺀다
   const home = new THREE.Vector3(TV.x, TV.y, fz + 0.01 + TV.d / 2);
@@ -50,6 +51,17 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
   plate.position.set(TV.x, TV.y, fz + 0.004);
   scene.add(plate);
 
+  // 파편은 앞벽, 창가 벽, 충전함 속으로 들어가지 않는다
+  const burst = new GlassBurst(scene, glass, (p, v) => {
+    const wall = p.x > CHARGER.x0 && p.x < CHARGER.x1 && p.y < CHARGER.h ? fz + CHARGER.depth + 0.03 : fz + 0.03;
+    if (p.z < wall) { p.z = wall; v.z = Math.abs(v.z) * 0.3; }
+    if (p.x < -4.42) { p.x = -4.42; v.x = Math.abs(v.x) * 0.3; }
+  });
+  const splash = () => {                    // 바닥에 닿은 화면 모서리(위쪽)를 따라 튄다
+    g.updateMatrix();
+    const [a, b] = [-1, 1].map((s) => new THREE.Vector3(s * TV.w * 0.47, TV.h / 2, TV.d / 2).applyMatrix4(g.matrix).setY(0));
+    burst.start(a, b);
+  };
   const rest = restPose(fz);
   const euler = new THREE.Euler(0, 0, 0, 'YXZ'), edge = new THREE.Vector3();
   // 자세 = 아래 모서리 가운데(pivot)의 자리 + 넘어간 각도(tip) + 좌우 기울기(roll) + 비틀림(skew)
@@ -108,11 +120,13 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
     loosen() { if (mode === 'hung') { mode = 'loose'; t = 0; this.onCreak(); } },
     fall() {
       if (mode !== 'hung' && mode !== 'loose') return;
+      burst.clear();
       mode = 'drop';
       tip = g.rotation.x; roll = g.rotation.z; vTip = 0.25; vRoll = 0; vy = 0; hop = 0; landed = 0;
       pivot.copy(pivotAt(g.position, tip, roll, 0));
     },
     hang() {                              // 떨어지기 전으로 (장면 다시 보기)
+      burst.clear();
       mode = 'hung';
       t = 0;
       g.position.copy(home);
@@ -123,8 +137,10 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
       tip = TIP_END; roll = 0;
       pivot.copy(end);
       place(SKEW);
+      if (!burst.mesh.visible) { splash(); burst.finish(); }      // 떨어지는 걸 건너뛰었어도 파편은 바닥에 있다
     },
     update(dt) {
+      burst.update(dt);
       if (mode === 'loose') {             // 나사 하나가 빠져 기운 채, 가끔 삐걱거리며 떤다
         const before = Math.floor(t / CREAK_EVERY);
         t += dt;
@@ -142,6 +158,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket }) {
       if (mode !== 'drop' && mode !== 'tip') return;
       for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 240) step(Math.min(left, 1 / 240));
       place(SKEW * ease(tip / TIP_END));
+      if (landed && !burst.mesh.visible) splash();
       if (landed && vTip === 0 && Math.abs(roll) < 0.002 && Math.abs(vRoll) < 0.02) this.settle();
     },
   };

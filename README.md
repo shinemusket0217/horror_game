@@ -155,6 +155,7 @@ npx serve .
 | `src/lamps.js` | 천장 등: 차례로 켜기, 깜빡임, 깨진 등, 스파크 |
 | `src/figure.js` | 복도의 사람 몸 모양 (단면을 이어 만든 살이 관절에서 굽는다) |
 | `src/hideout.js` | 떨어지는 TV와 그 뒤의 숨는 자리 |
+| `src/glassburst.js` | TV가 바닥에 부딪힐 때 튀는 유리 파편 |
 | `src/intruder.js` | 컷신에서 손전등을 들고 복도를 걸어오는 사람 (몸·걸음·빛) |
 | `src/dust.js` | 손전등 빛 안에서만 보이는 먼지 |
 | `src/player.js` | 1인칭 이동, 머리 흔들림, 충돌 |
