@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rng, paintTexture, woodTexture, fireDoorTexture, shutterTexture, SHUTTER_SLATS } from './textures.js';
 import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, MOON as CLASS_MOON } from './classroom.js';
 import { buildOffice } from './office.js';
+import { buildOfficeFront } from './officefront.js';
 
 // 학교 맵(maps/school-map.json)의 한 층을 회색 상자로 세운다.
 //
@@ -19,6 +20,7 @@ import { buildOffice } from './office.js';
 //                  같은 비율로 키운다. (문 너비·벽 두께·높이는 그대로) 교실의 복도 쪽 칸막이가 방의
 //                  문 쪽 벽 자리에 오게 돌려서 붙이고, 옆으로 남는 틈은 벽으로 채운다.
 //   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js)
+//   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (officefront.js)
 //   벽             예전 복도 벽처럼 오래된 페인트 + 걸레받이. 복도를 향한 바깥벽에는 어두운 창.
 //
 // 좌표는 전부 파일에서 읽는다. 파일에 없는 값(문 높이 등)만 아래 기본값을 쓰고,
@@ -380,9 +382,23 @@ export function buildFloor(scene, map, floorNo) {
     g.userData.cluster = `room:${r.name}`;
     scene.add(g);
     g.updateMatrixWorld(true);
-    for (const k of make(g, { W, D, H: CH }).colliders) {
-      const v = new THREE.Vector3(k.x, 0, k.z).applyMatrix4(g.matrixWorld);
-      colliders.push({ x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.rot + rot, low: k.low });
+    const parts = [make(g, { W, D, H: CH })];
+    if (r.front === 'glass') parts.push(buildOfficeFront(g, { W, D, H: CH, wall: M.wall, skirting: M.skirting }));
+    const toLocal = g.matrixWorld.clone().invert();
+    for (const p of parts) {
+      for (const k of p.colliders) {
+        const v = new THREE.Vector3(k.x, 0, k.z).applyMatrix4(g.matrixWorld);
+        colliders.push(k.world = { x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.rot + rot, low: k.low });
+        k.turn = rot;
+      }
+      for (const it of p.interactables || []) {
+        const inside = it.inside;
+        it.position = g.localToWorld(it.position.clone());
+        it.room = r.name;
+        it.inside = (x, z) => { const v = new THREE.Vector3(x, Y, z).applyMatrix4(toLocal); return inside(v.x, v.z); };
+        interactables.push(it);
+      }
+      if (p.update) updaters.push(p.update);
     }
     extras.push({ cluster: g.userData.cluster, x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d });
   }
@@ -416,6 +432,10 @@ export function buildFloor(scene, map, floorNo) {
   for (const r of F.rooms) {
     for (const d of r.doors || []) {
       const horiz = d.side === 'n' || d.side === 's';
+      if (r.front && !plain) {           // 벽을 통째로 비운다
+        holes.push({ orient: horiz ? 'x' : 'z', x: horiz ? r.x + r.w / 2 : d.x, z: horiz ? d.z : r.z + r.d / 2, half: ((horiz ? r.w : r.d) - T) / 2, h: CH });
+        continue;
+      }
       holes.push({ orient: horiz ? 'x' : 'z', x: d.x, z: d.z, half: d.width / 2, h: opt.doorHeight });
     }
   }

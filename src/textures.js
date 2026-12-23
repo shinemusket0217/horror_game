@@ -526,6 +526,41 @@ export function officeSheetTexture() {
   return tex(c, { repeat: false });
 }
 
+// 교무실 앞: 출입문 안내문, 종이 상자 앞면, 수납장 번호표, 유리에 붙은 종이
+export const FRONT_SHEET = { size: 512, cells: { sign: [0, 0, 300, 232], box: [0, 240, 330, 238], paper: [340, 0, 150, 262], no0: [340, 280, 72, 36], no1: [420, 280, 72, 36] } };
+export function officeFrontTexture() {
+  const { size, cells } = FRONT_SHEET, rand = rng(337), [c, ctx] = canvas(size);
+  const at = (name, bg, draw) => {
+    const [x, y, w, h] = cells[name];
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.translate(x, y);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    draw(w, h);
+    stains(ctx, w, h, rand, 4, '110,92,50', 90, 0.14);
+    speckle(ctx, w, h, rand, 200, '70,60,40', 0.16, 1.5);
+    ctx.restore();
+  };
+  at('sign', '#b9c93a', (w, h) => {
+    ctx.fillStyle = '#23260f'; ctx.font = `bold 47px ${KO_FONT}`;
+    ['관계자외', '출입금지'].forEach((t, r) => [...t].forEach((ch, i) => ctx.fillText(ch, w / 2 + (i - 1.5) * 59, h * (0.34 + r * 0.34))));
+  });
+  at('box', '#cfcbd4', (w, h) => {                      // 복사용지 상자
+    ctx.strokeStyle = 'rgba(40,36,50,0.35)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 52); ctx.lineTo(w, 52); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, 52); ctx.stroke();
+    ctx.fillStyle = '#34387e'; ctx.font = `bold 50px ${KO_FONT}`; ctx.fillText('복사용지', w * 0.42, 112);
+    ctx.fillStyle = '#c98f2c'; ctx.fillRect(20, 150, w - 40, 8);
+    ctx.fillStyle = '#34387e'; ctx.font = `bold 34px ${KO_FONT}`; ctx.fillText('80g  A4', w - 88, h - 36);
+  });
+  at('paper', '#7fa3ad', (w, h) => {
+    ctx.fillStyle = 'rgba(230,240,240,0.75)'; ctx.fillRect(14, 18, w - 28, 30);
+    for (let i = 0; i < 11; i++) { ctx.fillStyle = 'rgba(30,50,60,0.45)'; ctx.fillRect(16, 66 + i * 16, (w - 32) * (0.55 + rand() * 0.45), 5); }
+  });
+  ['9', '10'].forEach((t, i) => at(`no${i}`, '#dcdad2', (w, h) => { ctx.fillStyle = '#333'; ctx.font = `bold 28px ${KO_FONT}`; ctx.fillText(t, w / 2, h / 2 + 2); }));
+  return tex(c, { repeat: false });
+}
+
 // ── 칠판과 게시물 ──
 
 function chalkify(ctx, w, h, rand) {

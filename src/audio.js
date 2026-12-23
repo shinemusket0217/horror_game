@@ -428,3 +428,19 @@ export function doorSlideSound(dur, pos) {
   burst(a, t + dur, out, { dur: 0.16, type: 'lowpass', freq: 320, gain: 1.1 });
   burst(a, t + dur, out, { dur: 0.05, type: 'bandpass', freq: 800, q: 1, gain: 0.45 });
 }
+// 교무실 유리문: 손잡이 '철컥' → 경첩이 낮게 '끼이익' (dur초) → 닫힐 때는 유리가 떨며 '텅'
+export function doorSwingSound(dur, opening, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 2.6, max: 1, life: dur + 0.6 }), r = Math.random, n = Math.round(dur / 0.03);
+  if (opening) clunk(a, t, out, 0.5);
+  for (let i = 0; i < n; i++) {
+    const k = Math.sin(Math.PI * (i + 0.5) / n);
+    burst(a, t + 0.06 + i * 0.03 + r() * 0.006, out, { dur: 0.05, type: 'bandpass', freq: 420 + 170 * k + r() * 30, q: 14, gain: 0.5 * k, attack: 0.004 });
+    if (i % 2) burst(a, t + 0.06 + i * 0.03, out, { dur: 0.07, type: 'lowpass', freq: 240, gain: 0.16 * k });
+  }
+  if (opening) return;
+  burst(a, t + dur, out, { dur: 0.18, type: 'lowpass', freq: 260, gain: 1.2 });
+  clunk(a, t + dur + 0.01, out, 0.7);
+  for (let i = 1; i < 5; i++) burst(a, t + dur + i * 0.04 + r() * 0.01, out, { dur: 0.03, type: 'bandpass', freq: 1900 + r() * 800, q: 4, gain: 0.3 / i });
+}

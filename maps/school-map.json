@@ -1070,8 +1070,9 @@
      "id": "4F-15",
      "kind": "office",
      "interior": "office",
+     "front": "glass",
      "doors": [
-      {"side": "s", "x": 87.96, "z": 48.19, "width": 1.0}
+      {"side": "s", "x": 86.505, "z": 48.19, "width": 1.0}
      ],
      "game": "배전반"
     },
