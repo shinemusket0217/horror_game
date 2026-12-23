@@ -424,17 +424,16 @@ export function doorCloseSound(dur, pos) {
   if (!a || a.state !== 'running') return;
   sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: dur + 1.4 }), 'door_close', { gain: 0.65, rate: 1.4 / dur });
 }
-// 교무실 유리문: 손잡이 '철컥' → 경첩이 낮게 '끼이익' (dur초) → 닫힐 때는 유리가 떨며 '텅'
+// 교무실 유리문: 손잡이 '철컥' → 경첩이 '끼익' (녹음 셋 중 하나, 작게) → 닫힐 때는 유리가 떨며 '텅'
+let creak = 0;
+const CREAK_GAIN = [0.4, 0.36, 0.24];       // 녹음마다 크기가 달라 비슷하게 맞춘다
 export function doorSwingSound(dur, opening, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 2.6, max: 1, life: dur + 0.6 }), r = Math.random, n = Math.round(dur / 0.03);
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 2.6, max: 1, life: dur + 0.6 }), r = Math.random;
   if (opening) clunk(a, t, out, 0.5);
-  for (let i = 0; i < n; i++) {
-    const k = Math.sin(Math.PI * (i + 0.5) / n);
-    burst(a, t + 0.06 + i * 0.03 + r() * 0.006, out, { dur: 0.05, type: 'bandpass', freq: 420 + 170 * k + r() * 30, q: 14, gain: 0.5 * k, attack: 0.004 });
-    if (i % 2) burst(a, t + 0.06 + i * 0.03, out, { dur: 0.07, type: 'lowpass', freq: 240, gain: 0.16 * k });
-  }
+  creak = (creak + 1 + Math.floor(r() * 2)) % 3;             // 바로 앞에 난 것은 빼고 고른다
+  sample(a, t + 0.1, out, `creak${creak + 1}`, { gain: CREAK_GAIN[creak], rate: 0.88 + r() * 0.1 });
   if (opening) return;
   burst(a, t + dur, out, { dur: 0.18, type: 'lowpass', freq: 260, gain: 1.2 });
   clunk(a, t + dur + 0.01, out, 0.7);
