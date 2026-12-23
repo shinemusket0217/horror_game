@@ -402,7 +402,14 @@ export function unlockSound(pos) {
   burst(a, t + 2.15, out, { dur: 0.04, type: 'bandpass', freq: 1100, q: 3, gain: 0.5, attack: 0.001 });
   clunk(a, t + 2.35, out);
 }
-// 미닫이문 (녹음). dur = 문짝이 움직이는 시간: 녹음 빠르기를 거기에 맞춘다
+// 미닫이문 (녹음). 그 사람이 여닫을 때는 녹음 빠르기를 움직임(dur초)에 맞춘다
+// 플레이어가 여닫을 때는 거꾸로: 녹음은 원래 빠르기 그대로 두고, 문이 녹음에 맞춰 이 시간(초) 동안 움직인다
+export const DOOR_OPEN = 0.85, DOOR_SHUT = 1.14;       // 다 구를 때까지 / 문틀에 부딪힐 때까지
+export function doorSound(opening, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: 2.4 }), opening ? 'door_fast' : 'door_shut', { gain: opening ? 0.55 : 0.65 });
+}
 const DOOR = { ref: 3.6, max: 1 };
 // 문을 열어젖힌다: 짧게 긁히고 문틀에 '쾅' (녹음의 닫히는 소리 끝부분 + 낮은 울림)
 export function doorSlamSound(dur, pos) {
@@ -415,8 +422,7 @@ export function doorSlamSound(dur, pos) {
 export function doorOpenSound(dur, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const [name, sec] = dur < 1 ? ['door_fast', 0.95] : ['door_open', 1.55];
-  sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: dur + 0.4 }), name, { gain: 0.55, rate: sec / dur });
+  sample(a, a.currentTime + 0.01, place(a, pos, { ...DOOR, life: dur + 0.4 }), 'door_open', { gain: 0.55, rate: 1.55 / dur });
 }
 // 닫힌다: 1.4초 미끄러지다가 문틀에 '쾅', 유리가 덜덜 떤다
 export function doorCloseSound(dur, pos) {

@@ -407,12 +407,12 @@ export function buildClassroom(scene, { story = true } = {}) {
       leaves[0].mesh.position.z = leaves[0].z + open;
       const c = gate.world || gate, passable = k >= 1;          // 다 열린 동안만 지나갈 수 있다
       c.hx = passable ? -1 : 0.07; c.hz = passable ? -1 : OPEN / 2;
-      box.min.z = passable ? o0 + OPEN : o0;                    // 열려 있으면 겹친 문짝을 봐야 닫을 수 있다 (빈 문간을 지날 때는 안 뜨게)
     };
     updaters.push((dt) => {
       if (moving) {
-        const m = moving, k = m.t = Math.min(1, m.t + dt / m.sec), e = k * k * (3 - 2 * k);
-        slide(k === 1 ? m.to : m.to ? e : 1 - e);
+        // 열 때는 부드럽게 멈추고, 닫을 때는 밀던 빠르기 그대로 문틀에 부딪힌다
+        const m = moving, k = m.t = Math.min(1, m.t + dt / m.sec);
+        slide(k === 1 ? m.to : m.to ? k * k * (3 - 2 * k) : 1 - (k < 0.3 ? k * k / 0.51 : (k - 0.15) / 0.85));
         if (k === 1) { moving = null; m.done(); }
       }
       if (shake <= 0) return;
@@ -436,7 +436,7 @@ export function buildClassroom(scene, { story = true } = {}) {
       open(sec) { this.enabled = false; moving = { t: 0, sec, to: 1, done: () => { this.enabled = !!this.unlocked; } }; },
       close(sec) { this.enabled = false; moving = { t: 0, sec, to: 0, done: () => { this.enabled = true; } }; },
       // 자물쇠가 풀린 문은 복도에서도 여닫는다. 열린 문간에 서 있을 때는 안 된다 (문에 끼지 않게)
-      near: (x, z) => x > -HX && x < pc + 1.8 && z > -HZ && z < HZ && !(open && Math.abs(x - pc) < 0.3 && z < o0 + OPEN + 0.25 && z > o0 - 0.25),
+      near: (x, z) => x > -HX && x < pc + 1.8 && z > -HZ && z < HZ && !(open && Math.abs(x - pc) < 0.265 && z < o0 + OPEN + 0.25 && z > o0 - 0.25),
       shut() { moving = null; this.enabled = true; this.unlocked = false; slide(0); },   // 처음 상태로 (죽고 다시 할 때)
       inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
     });

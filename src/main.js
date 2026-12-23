@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -1071,13 +1071,13 @@ function interact() {
   }
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실 유리문
   if (aimed.kind === 'door' && aimed.unlocked) {      // 그 사람이 나간 뒤: 마음대로 여닫는다
-    if (aimed.opened) { aimed.close(1.4); doorCloseSound(1.4, doorSpot(aimed)); }
-    else { aimed.open(1.4); doorOpenSound(1.4, doorSpot(aimed)); }
+    if (aimed.opened) { aimed.close(DOOR_SHUT); doorSound(false, doorSpot(aimed)); }
+    else { aimed.open(DOOR_OPEN); doorSound(true, doorSpot(aimed)); }
     return;
   }
   if (aimed === frontDoor && intruder.outside) {      // 잠그지 않고 나갔다. 하지만 아직 바로 밖에 있다
-    aimed.open(0.6);
-    doorOpenSound(0.6, doorSpot(aimed));
+    aimed.open(DOOR_OPEN);
+    doorSound(true, doorSpot(aimed));
     intruder.doorOpened();
     return;
   }
