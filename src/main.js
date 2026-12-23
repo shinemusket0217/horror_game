@@ -507,8 +507,9 @@ function checkObjective() {
   objective.complete();
   tvTimer = setTimeout(loosenTv, 1200);
 }
-// 방 조사가 끝나면 앞벽의 TV가 삐걱거리고, 그 TV가 시야에 들어오는 순간 떨어진다. 그동안은 그대로 움직일 수 있고,
+// 방 조사가 끝나면 앞벽의 TV가 삐걱거리고, 그 가까이에서 TV가 시야에 들어오는 순간 떨어진다. 그동안은 그대로 움직일 수 있고,
 // 바닥에 떨어지고 나서 잠깐 뒤에 그쪽을 바라보면서 컷신이 시작된다
+const TV_NEAR = 2.4;                      // TV에서 이만큼(m) 안으로 다가와야 떨어진다
 const TV_PAUSE = 0.7;                     // 바닥에 부딪힌 뒤 컷신까지 (초)
 let tvDrop = null;                        // 떨어지는 중 { after: 바닥에 부딪힌 뒤 흐른 시간, 그 전에는 -1 }
 let tvWaiting = false, tvSeen = 0, tvTimer = 0;
@@ -531,12 +532,13 @@ function loosenTv() {
   hideout.loosen();
   tvWaiting = true; tvSeen = 0;
 }
-// 화면에 TV가 걸치기만 하면 (가로든 세로든 1/5쯤 들어오면) 바로 떨어진다
+// 가까이 와서 화면에 TV가 걸치기만 하면 (가로든 세로든 1/5쯤 들어오면) 바로 떨어진다
 function watchTv(dt) {
   tvSeen += dt;                            // 삐걱거리기 시작한 뒤 흐른 시간
   if (tvSeen < TV_CREAK || !lamps.lamps.some((l) => l.power)) return;
   const { hideout, frame } = hide.it, g = hideout.group;
   g.getWorldPosition(_tv).sub(camera.position);
+  if (Math.hypot(_tv.x, _tv.z) > TV_NEAR) return;
   if (_tv.dot(_to.set(0, 0, 1).transformDirection(frame.matrixWorld)) > 0) return;      // 화면이 안 보이는 뒤쪽
   let n = 0;
   for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
@@ -973,7 +975,7 @@ const SCENES = {
     goToSpawn(spawnIndex = Math.max(0, room.spawns.findIndex((s) => s.team === 'right')));
     intro.rewind();
   },
-  tv() { resetStory('tv'); objective.el.className = ''; dropTv(); },
+  tv() { resetStory('tv'); objective.el.className = ''; placeAt(-1.5, -2.9, -3.2, 1.5, -4.4); dropTv(); },
   visit() { sceneHide(); intruder.skipTo(1.2); },
   gone() {                                                // 다 멀어지고 난 뒤: 앞문이 열리고 '교실에서 나가기'가 뜬다
     sceneHide(); setHidden(false);
