@@ -141,10 +141,11 @@ export function buildCorridor(scene, { spots, wired = [], cells, faces, keepOut,
     inside(CELL, cx, cz);
     const V = (x, y, z) => new THREE.Vector3(cx + x, Y + H + y, cz + z - 0.1);      // -0.1: 그 사람이 지나가는 줄에서 비켜난다
     for (const [pts, thick] of [
-      [[V(0.12, 0.26, 0.06), V(0.13, 0.04, 0.05), V(0.07, -0.2, 0.08), V(0.12, -0.44, 0.03), V(0.09, -0.6, 0.05)], 0.009],
-      [[V(-0.13, 0.26, -0.07), V(-0.12, 0.05, -0.06), V(-0.17, -0.12, -0.05), V(-0.1, -0.28, -0.07), V(-0.03, -0.35, -0.02)], 0.0075],
+      // 천장 속 위쪽에서 비스듬히 나와, 아래로 갈수록 제 무게로 곧게 처진다
+      [[V(0.2, 0.262, 0.09), V(0.143, 0.14, 0.066), V(0.112, -0.02, 0.054), V(0.1, -0.3, 0.05), V(0.098, -0.6, 0.05)], 0.009],
+      [[V(-0.19, 0.262, -0.09), V(-0.148, 0.14, -0.062), V(-0.124, 0, -0.047), V(-0.112, -0.17, -0.04), V(-0.108, -0.35, -0.04)], 0.0075],
     ]) {
-      put('rubber', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, thick, 6));
+      put('rubber', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, thick, 6));
       const end = pts.at(-1), out = end.clone().sub(pts.at(-2)).normalize();      // 벗겨진 끝: 구리선 세 가닥이 벌어져 있다
       for (const [a, b] of [[0.25, 0.1], [-0.3, 0.2], [0.05, -0.3]]) {
         const tip = end.clone().add(out.clone().add(new THREE.Vector3(a, 0, b)).multiplyScalar(0.04));

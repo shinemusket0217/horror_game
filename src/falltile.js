@@ -55,8 +55,8 @@ export class FallTile {
     root.add(this.crumbs);
     // ── 전선 ── 속에 말려 있다가 풀려 늘어진다. 원점 = 매달린 곳
     const V = (x, y, z) => new THREE.Vector3(x, y, z), wire = this.wire = new THREE.Group();
-    const main = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0.025, -0.2, 0.01), V(-0.015, -0.42, 0.02), V(0.03, -HUNG, 0)]);
-    const other = new THREE.CatmullRomCurve3([V(0.02, 0, 0.03), V(-0.03, -0.16, 0.03), V(0.01, -0.3, 0.05), V(0.06, -0.37, 0.06)]);
+    const main = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0.02, -0.14, 0), V(0.028, -0.36, 0), V(0.03, -HUNG, 0)]);
+    const other = new THREE.CatmullRomCurve3([V(-0.03, 0, 0.03), V(-0.045, -0.12, 0.045), V(-0.052, -0.25, 0.05), V(-0.054, -0.38, 0.05)]);
     const rubber = new THREE.Mesh(merge([new THREE.TubeGeometry(main, 22, 0.009, 6), new THREE.TubeGeometry(other, 14, 0.007, 6)]), new THREE.MeshStandardMaterial({ color: 0x6b6358, roughness: 0.6 }));
     const copper = new THREE.Mesh(merge([[0.034, 0.12], [0.028, -0.25], [0.038, 0.4]].map(([x, tilt]) => tube(0.0022, 0.035, x, -HUNG - 0.012, 0, 0, 0, tilt))), new THREE.MeshStandardMaterial({ color: 0xc07a4a, roughness: 0.4 }));
     rubber.castShadow = true;
