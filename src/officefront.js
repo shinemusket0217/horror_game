@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { TEX as T, part, tube, merge, matrix, boxUV } from './classroom.js';
+import { TEX as T, part, tube, merge, matrix } from './classroom.js';
 import { FRONT_SHEET, CABINET_SHEET } from './textures.js';
+import { wallUV } from './corridor.js';
 import { SparkShower } from './lamps.js';
 
 // 교무실 앞면 (복도 쪽): 스테인리스 틀에 유리를 끼운 벽과 유리문. 실제 교무실 사진을 보고 만들었다.
@@ -171,7 +172,7 @@ export function buildOfficeFront(parent, { W, D, H, wall, skirting }) {
   put('white', pane(-0.12, 0.12, -0.21, 0.21, 0).rotateY(Math.PI).translate(mid0 + 0.25, 1.22, Z - 0.003));
   // ── 유리 뒤의 벽 (두께 30 cm) ──
   const w0 = D - 0.255, w1 = D + 0.045;
-  put('wall', boxUV(new THREE.BoxGeometry(R - see, H, w1 - w0), R - see, H, w1 - w0, wall.userData.tile || 1).translate((see + R) / 2, H / 2, (w0 + w1) / 2));
+  put('wall', wallUV(new THREE.BoxGeometry(R - see, H, w1 - w0).translate((see + R) / 2, H / 2, (w0 + w1) / 2)));
   put('skirting', slab(see - 0.012, R, 0, 0.1, w0 - 0.012, D - 0.002));
   colliders.push({ x: (see + R) / 2, z: (w0 + D + 0.1) / 2, hx: (R - see) / 2, hz: (D + 0.1 - w0) / 2, rot: 0 });
   // 안이 보이는 유리: low = 손전등 빛과 눈길이 지나간다

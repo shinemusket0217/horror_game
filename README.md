@@ -151,6 +151,7 @@ npx serve .
 | `src/classroom.js` | 교실·가구 배치와 충돌 상자. 책상과 의자는 인스턴싱으로 한 번에 그림 |
 | `src/office.js` | 교무실 안 (칸막이 책상, 의자, 책상 위 물건). 맵의 방에 `"interior": "office"`를 적으면 들어감 |
 | `src/officefront.js` | 교무실 앞면 (유리벽, 여닫는 유리문, 복도의 수납장과 카트). 맵의 방에 `"front": "glass"`를 적으면 들어감 |
+| `src/corridor.js` | 복도 꾸미기 (낡은 벽·바닥·천장, 금, 빠진 천장 타일, 판자로 막은 창). 맵의 층에 적는 `windows`, `noWindows`, `ceilingDamage`를 읽음 |
 | `src/lamps.js` | 천장 등: 차례로 켜기, 깜빡임, 깨진 등, 스파크 |
 | `src/figure.js` | 복도의 사람 몸 모양 (단면을 이어 만든 살이 관절에서 굽는다) |
 | `src/hideout.js` | 떨어지는 TV와 그 뒤의 숨는 자리 |

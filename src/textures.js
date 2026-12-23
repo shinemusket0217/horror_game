@@ -99,6 +99,129 @@ export function paintTexture(base = '#cfd0ce', seed = 7) {
   return tex(c);
 }
 
+// 들쭉날쭉한 얼룩 모양 (여러 크기의 물결을 겹쳐 같은 모양이 나오지 않게)
+function raggedPath(ctx, x, y, rx, ry, rand, rough = 0.35) {
+  const ph = Array.from({ length: 5 }, () => rand() * 6.3), n = 46;
+  ctx.beginPath();
+  for (let k = 0; k < n; k++) {
+    const a = k / n * Math.PI * 2;
+    let q = 1 + rough * (0.9 * Math.sin(a * 2 + ph[0]) + 0.7 * Math.sin(a * 3 + ph[1]) + 0.5 * Math.sin(a * 5 + ph[2]) + 0.35 * Math.sin(a * 9 + ph[3]) + 0.25 * Math.sin(a * 14 + ph[4]));
+    q = Math.max(0.18, q + (rand() - 0.5) * 0.16);
+    ctx.lineTo(x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q);
+  }
+  ctx.closePath();
+}
+
+// 복도 벽. 질감 한 장 = 가로 8 m × 세로 2.7 m (바닥부터 천장까지). 좌우로만 이어진다.
+// 천장에서 흘러내린 물 자국, 바닥 쪽 때, 크기와 자리가 제각각인 벗겨진 자리.
+export function corridorWallTexture(seed = 1717) {
+  const w = 2048, h = 1024, W = 8, H = 2.7, [c, ctx] = canvas(w, h), rand = rng(seed);
+  ctx.fillStyle = '#c1c2ba'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(190,170,110,0.13)'; ctx.fillRect(0, 0, w, h);
+  stains(ctx, w, h, rand, 60, '118,108,82', 230, 0.13);
+  stains(ctx, w, h, rand, 26, '250,247,234', 170, 0.1);
+  stains(ctx, w, h, rand, 9, '96,104,78', 150, 0.13);                  // 곰팡이 기
+  // 여기부터 미터 단위로 그린다 (y는 천장에서 아래로)
+  const each = (x, r, f) => { for (const d of [-W, 0, W]) if (x + d > -r && x + d < W + r) { ctx.save(); ctx.scale(w / W, h / H); ctx.translate(d, 0); f(); ctx.restore(); } };
+  const replay = (x, r, f) => { const s = Math.floor(rand() * 1e9); each(x, r, () => f(rng(s))); };
+  for (let i = 0; i < 34; i++) {                                          // 흘러내린 자국: 몇 군데에 몰려 있다
+    const x = i < 22 ? [1.1, 4.6, 6.9][i % 3] + (rand() - 0.5) * 1.1 : rand() * W, l = 0.3 + rand() * rand() * 2.1, t = 0.015 + rand() * 0.09, a = 0.08 + rand() * 0.17;
+    each(x, 0.2, () => { const g = ctx.createLinearGradient(0, 0, 0, l); g.addColorStop(0, `rgba(112,88,48,${a})`); g.addColorStop(0.7, `rgba(112,88,48,${a * 0.6})`); g.addColorStop(1, 'rgba(112,88,48,0)'); ctx.fillStyle = g; ctx.fillRect(x, 0, t, l); });
+  }
+  { const g = ctx.createLinearGradient(0, h * 0.72, 0, h); g.addColorStop(0, 'rgba(74,64,46,0)'); g.addColorStop(1, 'rgba(74,64,46,0.34)'); ctx.fillStyle = g; ctx.fillRect(0, h * 0.72, w, h * 0.28); }
+  { const g = ctx.createLinearGradient(0, 0, 0, h * 0.09); g.addColorStop(0, 'rgba(70,60,42,0.28)'); g.addColorStop(1, 'rgba(70,60,42,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h * 0.09); }
+  for (let i = 0; i < 70; i++) {                                          // 스치고 긁힌 자국
+    const x = rand() * W, y = 1.3 + rand() * 1.2, l = 0.05 + rand() * rand() * 0.9, dy = (rand() - 0.5) * 0.08, a = 0.08 + rand() * 0.22, dark = rand() < 0.7, t = 0.002 + rand() * 0.004;
+    each(x, 1, () => { ctx.strokeStyle = dark ? `rgba(70,64,54,${a})` : `rgba(236,232,220,${a})`; ctx.lineWidth = t; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + l, y + dy); ctx.stroke(); });
+  }
+  const peel = (x, y, r, sq, deep) => replay(x, r * 2.6, (rr) => {
+    const s = Math.floor(rr() * 1e9), shape = (k, dx = 0, dy = 0) => raggedPath(ctx, x + dx, y + dy, r * k, r * k * sq, rng(s), 0.3);
+    shape(1.02, 0.006, 0.011); ctx.fillStyle = 'rgba(58,50,36,0.42)'; ctx.fill();         // 들뜬 가장자리의 그늘
+    shape(1); ctx.fillStyle = '#d3cbb4'; ctx.fill(); ctx.strokeStyle = 'rgba(104,94,72,0.6)'; ctx.lineWidth = 0.004; ctx.stroke();
+    if (!deep) return;
+    raggedPath(ctx, x + r * 0.1, y, r * 0.62, r * 0.62 * sq, rr, 0.34); ctx.fillStyle = '#a7a294'; ctx.fill();          // 더 깊이 떨어져 드러난 시멘트
+    ctx.strokeStyle = 'rgba(84,78,66,0.5)'; ctx.lineWidth = 0.004; ctx.stroke();
+    for (let i = 0; i < 26; i++) { ctx.fillStyle = `rgba(70,66,58,${0.1 + rr() * 0.3})`; ctx.fillRect(x + (rr() - 0.4) * r * 0.8, y + (rr() - 0.5) * r * sq * 0.8, 0.006, 0.006); }
+  });
+  // 큰 것 몇 개와 그 둘레에 흩어진 작은 조각들. 천장 밑, 바닥 위, 가운데 높이에 고르지 않게
+  for (const [x, y, r, sq, deep, bits] of [[0.7, 0.16, 0.42, 0.55, 1, 9], [2.9, 2.5, 0.36, 0.6, 1, 7], [3.35, 0.95, 0.15, 1.5, 0, 4], [5.3, 0.1, 0.24, 0.8, 0, 5], [5.75, 1.75, 0.3, 0.75, 1, 11], [7.4, 2.45, 0.2, 0.9, 0, 3], [6.8, 0.6, 0.1, 1.9, 0, 5]]) {
+    for (let i = 0; i < bits; i++) { const a = rand() * 6.3, d = r * (1.2 + rand() * 1.5); peel(x + Math.cos(a) * d, y + Math.sin(a) * d * sq, 0.012 + rand() * rand() * 0.075, 0.5 + rand() * 1.2, 0); }
+    peel(x, y, r, sq, deep);
+  }
+  for (let i = 0; i < 13; i++) peel(rand() * W, rand() * H, 0.01 + rand() * rand() * 0.06, 0.5 + rand() * 1.3, 0);
+  speckle(ctx, w, h, rand, 42000, '0,0,0', 0.07);
+  speckle(ctx, w, h, rand, 14000, '255,255,255', 0.08);
+  return tex(c);
+}
+
+// 복도 바닥. 질감 한 장 = 6 m, 1 m 타일 6×6장. 타일마다 색이 조금씩 다르고, 몇 장은 금이 가거나 모서리가 깨졌다.
+export function corridorFloorTexture(seed = 929) {
+  const n = 6, ts = 256, s = n * ts, [c, ctx] = canvas(s), rand = rng(seed);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const v = 148 + (rand() - 0.5) * 13 - (rand() < 0.08 ? 13 : 0), t = rand() * 2.5;
+    ctx.fillStyle = `rgb(${v + t},${v},${v - t - 2})`; ctx.fillRect(x * ts, y * ts, ts, ts);
+  }
+  speckle(ctx, s, s, rand, 30000, '50,50,48', 0.3, 2);
+  speckle(ctx, s, s, rand, 15000, '225,222,212', 0.3, 2);
+  stains(ctx, s, s, rand, 40, '84,74,54', 200, 0.16);
+  stains(ctx, s, s, rand, 12, '40,36,30', 90, 0.22);
+  stains(ctx, s, s, rand, 16, '205,200,186', 150, 0.12);
+  for (let i = 0; i < 130; i++) {                                          // 끌리고 긁힌 자국
+    ctx.strokeStyle = rand() < 0.65 ? `rgba(52,48,42,${0.08 + rand() * 0.2})` : `rgba(214,210,200,${0.08 + rand() * 0.18})`;
+    ctx.lineWidth = 0.7 + rand() * 1.8;
+    const x = rand() * s, y = rand() * s, a = rand() * 6.3, l = 15 + rand() * rand() * 240;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + 6, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+  }
+  for (let i = 0; i <= n; i++) for (const v of [0, 1]) {                    // 줄눈: 때가 끼고 굵기가 고르지 않다
+    const line = (o, w, col) => { ctx.fillStyle = col; v ? ctx.fillRect(i * ts - w / 2 + o, 0, w, s) : ctx.fillRect(0, i * ts - w / 2 + o, s, w); };
+    line(0, 12, 'rgba(58,52,42,0.12)'); line(0, 4, '#66635c');
+    for (let k = 0; k < 44; k++) { const p = rand() * s, l = 6 + rand() * 34, w = 3.5 + rand() * 3; ctx.fillStyle = `rgba(${rand() < 0.6 ? '44,40,34' : '122,117,106'},${0.25 + rand() * 0.4})`; v ? ctx.fillRect(i * ts - w / 2, p, w, l) : ctx.fillRect(p, i * ts - w / 2, l, w); }
+  }
+  const crackLine = (x, y, x1, y1, w, r) => {                               // 타일 안에서만 갈라진다
+    const pts = [[x, y]], k = 14;
+    let ox = 0, oy = 0;
+    for (let i = 1; i <= k; i++) { ox += (r() - 0.5) * 13; oy += (r() - 0.5) * 13; const e = i === k ? 0 : 1; pts.push([x + (x1 - x) * i / k + ox * e, y + (y1 - y) * i / k + oy * e]); }
+    for (const [d, col, lw] of [[1.2, 'rgba(210,206,194,0.16)', w + 0.8], [0, 'rgba(30,27,23,0.95)', w + 0.7]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach(([a, b], i) => (i ? ctx.lineTo(a + d, b + d) : ctx.moveTo(a + d, b + d))); ctx.stroke(); }
+    return pts;
+  };
+  for (const [tx, ty, kind] of [[0, 1, 0], [1, 4, 1], [2, 2, 0], [2, 5, 2], [3, 0, 2], [3, 3, 1], [4, 1, 2], [4, 4, 0], [5, 2, 1], [5, 5, 0], [0, 3, 2], [1, 0, 2]]) {
+    const x = tx * ts, y = ty * ts, e = () => { const p = 20 + rand() * (ts - 40); return [[p, 3], [ts - 3, p], [p, ts - 3], [3, p]][Math.floor(rand() * 4)]; };
+    ctx.save(); ctx.beginPath(); ctx.rect(x + 2, y + 2, ts - 4, ts - 4); ctx.clip();
+    if (kind < 2) {
+      let a = e(), b = e(); while (Math.hypot(a[0] - b[0], a[1] - b[1]) < ts * 0.6) b = e();
+      const p = crackLine(x + a[0], y + a[1], x + b[0], y + b[1], 1.8, rand);
+      if (kind) for (let i = 0; i < 2; i++) { const q = p[4 + Math.floor(rand() * 7)], f = e(); crackLine(q[0], q[1], x + f[0], y + f[1], 1.2, rand); }
+    } else {                                                                  // 깨져 나간 모서리: 속의 시멘트가 보인다
+      const cx = x + (rand() < 0.5 ? 0 : ts), cy = y + (rand() < 0.5 ? 0 : ts), r = 28 + rand() * 38;
+      raggedPath(ctx, cx + 1.5, cy + 2, r, r, rand, 0.2); ctx.fillStyle = 'rgba(30,27,23,0.75)'; ctx.fill();
+      raggedPath(ctx, cx, cy, r * 0.92, r * 0.92, rand, 0.2); ctx.fillStyle = '#77716485'; ctx.fill();
+      crackLine(cx, cy, x + ts * (0.3 + rand() * 0.4), y + ts * (0.3 + rand() * 0.4), 1.4, rand);
+    }
+    ctx.restore();
+  }
+  return tex(c);
+}
+
+// 복도 천장 텍스. 질감 한 장 = 2.4 m, 0.6 m 타일 4×4장. 타일마다 바랜 정도가 다르고 몇 장은 물이 샜다.
+export function corridorCeilingTexture(seed = 505) {
+  const n = 4, ts = 256, s = n * ts, [c, ctx] = canvas(s), rand = rng(seed);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const v = 176 + (rand() - 0.5) * 24;
+    ctx.save(); ctx.beginPath(); ctx.rect(x * ts, y * ts, ts, ts); ctx.clip();
+    ctx.fillStyle = `rgb(${v},${v - 3},${v - 12})`; ctx.fillRect(x * ts, y * ts, ts, ts);
+    if (rand() < 0.3) for (let k = 0; k < 3; k++) { raggedPath(ctx, x * ts + ts * 0.5, y * ts + ts * 0.5, ts * (0.5 - k * 0.1), ts * (0.45 - k * 0.1), rand, 0.2); ctx.fillStyle = 'rgba(120,86,36,0.09)'; ctx.fill(); ctx.strokeStyle = 'rgba(104,72,28,0.22)'; ctx.lineWidth = 3; ctx.stroke(); }
+    ctx.restore();
+  }
+  stains(ctx, s, s, rand, 22, '92,80,56', 170, 0.16);
+  for (let i = 0; i < 1900; i++) {                                         // 흡음 구멍과 물결무늬
+    const x = rand() * s, y = rand() * s, a = rand() * 6.3;
+    ctx.strokeStyle = 'rgba(92,90,82,0.6)'; ctx.fillStyle = 'rgba(66,64,58,0.65)'; ctx.lineWidth = 1.3; ctx.beginPath();
+    if (i % 2) { ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * 4 + 2, y + Math.sin(a) * 4 - 2, x + Math.cos(a) * 8, y + Math.sin(a) * 8); ctx.stroke(); } else { ctx.arc(x, y, 1.4, 0, 6.3); ctx.fill(); }
+  }
+  for (let i = 0; i <= n; i++) for (const v of [0, 1]) for (const [w, col] of [[9, 'rgba(60,54,42,0.2)'], [4, 'rgba(84,80,70,0.95)']]) { ctx.fillStyle = col; v ? ctx.fillRect(i * ts - w / 2, 0, w, s) : ctx.fillRect(0, i * ts - w / 2, s, w); }
+  return tex(c);
+}
+
 // 테라조(돌가루) 바닥 타일. 질감 한 장 = 2 m, 타일 4×4장.
 export function terrazzoTexture() {
   const s = 1024, n = 4, ts = s / n;

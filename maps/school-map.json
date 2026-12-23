@@ -1324,6 +1324,9 @@
    ],
    "collapsed": {"x": 32.94, "z": 48.27, "w": 4.43, "d": 3.35},
    "fireAlarm": [54.92, 48.27],
+   "windows": [{"x": 98.45, "z": 50.05, "side": "e", "width": 2.4}],
+   "noWindows": [{"x": 94.2, "z": 47.9, "w": 4.4, "d": 0.8}],
+   "ceilingDamage": [{"x": 95.74, "z": 49.91, "type": "miss"}, {"x": 92.68, "z": 48.89, "type": "hang"}, {"x": 89.12, "z": 50.42, "type": "gap"}, {"x": 83.01, "z": 49.4, "type": "miss", "wide": true}],
    "spawns": [
     {"team": "left", "room": "1-2"},
     {"team": "right", "room": "1-11"}
