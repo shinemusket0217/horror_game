@@ -840,7 +840,7 @@ const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, 
 const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing');
 const officeBox = room.extras?.[0];
 const ceilingHand = peekHole && officeDoor && officeBox
-  ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), -Math.PI / 2, { onSlip: () => slipSound(ceilingHand.at) }) : null;
+  ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), -Math.PI / 2, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
 let stayed = 0, peeked = false, seenHand = 0;      // 교무실에 머문 시간, 이미 봤는지, 손이 눈에 들어온 시간
 const _hand = new THREE.Vector3(), _view = new THREE.Vector3();
 function updatePeek(dt) {

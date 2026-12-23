@@ -554,7 +554,7 @@ export function buildFloor(scene, map, floorNo) {
     const rnd = rng(7311), xs = outline.map((p) => p[0]), zs = outline.map((p) => p[1]);
     const valid = (x, z, pad) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => insidePolygon(outline, x + a * (T + pad), z + b * (T + pad)) && corridorAt(x + a * pad, z + b * pad));
     const plan = planCeiling({ area: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], valid, rand: rnd, wish: (F.ceilingDamage || []).map((o) => [o.x, o.z, o.type, o.wide]) });
-    for (const o of plan.spots) if (o.type === 'miss') ceilingHoles.push({ x: (o.x0 + o.x1) / 2, y: Y + CH, z: (o.z0 + o.z1) / 2 });
+    for (const o of plan.spots) if (o.type === 'miss') ceilingHoles.push({ x: (o.x0 + o.x1) / 2, y: Y + CH, z: (o.z0 + o.z1) / 2, w: o.x1 - o.x0, d: o.z1 - o.z0 });
     for (const o of plan.spots) shapeC.holes.push(new THREE.Path([[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]].map(([x, z]) => new THREE.Vector2(x, z))));
     const panels = prefabs.map((p) => ({ ry: p.rot + Math.PI / 2, at: (u) => new THREE.Vector3(FOOTPRINT.x1 + 0.013, 0, u).applyMatrix4(p.group.matrixWorld) }));
     // 교실 칸막이의 복도 쪽 면: 아래 벽과 양 끝 기둥벽에 복도와 같은 낡은 벽을 덧댄다

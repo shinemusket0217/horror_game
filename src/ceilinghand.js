@@ -31,7 +31,7 @@ const _f = new THREE.Vector3(), _p = new THREE.Vector3(), _s = new THREE.Vector3
 
 export class CeilingHand {
   // at: 구멍 가운데(천장 면), yaw: +x가 손이 붙을 쪽을 향하게 돌린 각도
-  constructor(scene, at, yaw, { onSlip } = {}) {
+  constructor(scene, at, yaw, { hole, onSlip } = {}) {
     const mat = new THREE.MeshStandardMaterial({ color: 0x353130, roughness: 0.5 });
     mat.userData.unique = true;
     this.onSlip = onSlip || (() => {});
@@ -47,6 +47,18 @@ export class CeilingHand {
     this.root.traverse((o) => { o.userData.dynamic = true; });
     scene.add(this.root);
     this.root.updateMatrixWorld(true);
+    // 구멍 속은 빛을 비춰도 아무것도 안 보이는 완전한 어둠.
+    // 팔이 잘린 것처럼 보이지 않게, 비치는 검은 막을 겹겹이 깔아 위로 갈수록 묻히게 하고 그 위는 꽉 막는다
+    if (hole) {
+      const add = (h, y, o) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(hole.w - 0.002, h, hole.d - 0.002), new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1, metalness: 1, ...o }));
+        m.position.copy(at).y += y + h / 2;
+        scene.add(m);
+        return m;
+      };
+      add(0.14, 0.115).receiveShadow = true;
+      for (let i = 0; i < 8; i++) add(0.0005, 0.004 + i * 0.014, { transparent: true, opacity: 0.22, depthWrite: false });      // 상자의 아랫면과 옆면만 그려진다
+    }
     this.at = this.root.localToWorld(new THREE.Vector3(0.6, -0.08, 0.2));      // 손이 있는 자리 (보이는지 따질 때, 소리가 나는 곳)
     this.clock = 0;
     this.off();
