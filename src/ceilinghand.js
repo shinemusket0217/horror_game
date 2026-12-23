@@ -5,9 +5,13 @@ import { Arm, GrabHand, WRIST } from './figure.js';
 // 원점 = 구멍 가운데의 천장 면, +x = 보는 사람 쪽(구멍이 긴 방향), +y 위. 팔은 구멍 속 -x 쪽에서 나온다
 const SIZE = 1.25, HAND = 1.2;             // 팔과 손의 크기 (그 사람 몸에 맞춘 배율)
 const GRIP = 0.28, PULL = 1.15;            // 들킨 뒤 멈칫하는 시간, 다 들어가는 데 걸리는 시간 (초)
+// 힘 빠진 손: 손가락(검지, 중지, 약지, 새끼, 엄지)의 마디가 손바닥 쪽으로 굽은 각도, 옆으로 벌어진 정도
+const LIMP = [[0.02, 0.22, 0.16], [0.1, 0.28, 0.2], [0.18, 0.36, 0.24], [0.27, 0.44, 0.28], [0.22, 0.22, 0.2]];
+const FAN = [0.06, 0.015, -0.03, -0.09, 0.28];
+const TWIST = 1.05;                        // 손이 옆으로 돌아간 정도: 굽은 손가락이 옆모습으로 보이게
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
-const _f = new THREE.Vector3(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+const _f = new THREE.Vector3(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _w = new THREE.Vector3(), _x = new THREE.Vector3(), _m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
 
 export class CeilingHand {
   // at: 구멍 가운데(천장 면), yaw: +x가 보는 사람 쪽을 향하게 돌린 각도
@@ -21,7 +25,8 @@ export class CeilingHand {
     this.root.userData.dynamic = true;
     this.arm = new Arm(1, mat);
     this.arm.mesh.scale.setScalar(SIZE);
-    this.hand = new GrabHand(mat, { fine: false });
+    this.hand = new GrabHand(mat);
+    this.hand.fingers.forEach((f, n) => { f.mesh.rotation.z = Math.PI + FAN[n]; });
     this.hand.root.scale.setScalar(HAND);
     this.root.add(this.arm.mesh, this.hand.root);
     this.root.traverse((o) => { o.userData.dynamic = true; });
@@ -67,14 +72,20 @@ export class CeilingHand {
     arm.mesh.position.copy(_s);
     arm.reach(_p.copy(_w).sub(_s).divideScalar(SIZE), UP);
     _w.copy(arm.wrist).multiplyScalar(SIZE).add(_s);
-    // 손가락은 끌려가는 반대쪽으로 처진다: 아래로 늘어졌다가, 마지막에는 구멍 가장자리를 스치며 눕는다
-    const a = -1.42 + 1.36 * ease((k - 0.25) / 0.5);
-    _f.set(Math.cos(a), Math.sin(a), sway);
-    _p.set(Math.sin(a), -Math.cos(a), 0);
-    _f.normalize(); _p.addScaledVector(_f, -_p.dot(_f)).normalize();
-    hand.root.quaternion.setFromRotationMatrix(_m.makeBasis(new THREE.Vector3().crossVectors(_f, _p), _f, _p));
+    // 손은 손목에서 툭 꺾여 처진다. 끌려갈 때는 끌려가는 반대쪽으로 눕는다
+    const a = -1.5 + 1.44 * ease((k - 0.25) / 0.5), flop = 0.12 * (1 - up) + 0.05 * Math.sin(clock * 0.9 - 0.8) * idle;
+    _f.set(Math.cos(a), Math.sin(a), sway).normalize();
+    _p.set(Math.sin(a), -Math.cos(a), 0).addScaledVector(_f, -(Math.sin(a) * _f.x - Math.cos(a) * _f.y)).normalize();
+    _p.applyAxisAngle(_f, TWIST);
+    _x.crossVectors(_f, _p);
+    _f.applyAxisAngle(_x, flop); _p.applyAxisAngle(_x, flop);
+    hand.root.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _f, _p));
     hand.root.position.copy(_w).addScaledVector(_f, -WRIST * HAND);
-    // 가만히 있을 때는 손가락이 하나씩 조금 까딱이고, 들키면 한 번 움찔한다
-    hand.close(0.3 + 0.05 * Math.sin(clock * 1.7) * idle - 0.25 * Math.sin(Math.PI * clamp01(this.t / 0.3)) + 0.25 * up);
+    // 힘이 빠져 저절로 굽은 손가락. 들키면 한 번 움찔하고, 끌려 올라가면서 조금 펴진다
+    const jerk = Math.sin(Math.PI * clamp01(this.t / 0.3));
+    hand.fingers.forEach((f, n) => {
+      const c = 1 + 0.07 * Math.sin(clock * 1.1 - n * 0.7) * idle + 0.3 * jerk - 0.35 * up;
+      f.pose(LIMP[n].map((v) => -v * c));
+    });
   }
 }

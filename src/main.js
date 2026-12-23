@@ -854,7 +854,8 @@ function updatePeek(dt) {
   // 화면 밖에 있을 때 미리 늘어뜨려 둔다 (눈앞에서 갑자기 나타나지 않게)
   if (!hand.hanging) { if (off > 0.98) hand.hang(); return; }
   const outside = p.z > officeDoor.position.z + 0.15;
-  seenHand = outside && lightOn && far < PEEK.near && off < PEEK.angle && !player.blocked(camera.position, hand.at) ? seenHand + dt : 0;
+  const raised = _view.y > -0.005;                       // 손전등이 수평이거나 그보다 위를 향할 때만 (바닥 쪽을 비추고 있으면 기다린다)
+  seenHand = outside && lightOn && raised && far < PEEK.near && off < PEEK.angle && !player.blocked(camera.position, hand.at) ? seenHand + dt : 0;
   if (seenHand > 0.12) { peeked = true; hand.slip(); }
 }
 function resetPeek() { stayed = seenHand = 0; peeked = false; ceilingHand?.off(); }
