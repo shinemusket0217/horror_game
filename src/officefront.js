@@ -358,12 +358,26 @@ export function buildOfficeFront(parent, { W, D, H, wall, skirting }) {
     c.hx = moving ? -1 : LW / 2; c.hz = moving ? -1 : 0.05;
   };
   settle();
+  // 열려 있을 때: 문이 움직이는 범위(경첩을 중심으로 한 부채꼴)를 바라보면 닫을 수 있다. 시선이 닿는 거리를 준다
+  // 그 범위 안에 들어서 있을 때는 어디를 봐도 걸리므로, 문짝이나 빈 문간을 볼 때만
+  const gap = new THREE.Box3(new THREE.Vector3(door0, 0, Z - 0.06), new THREE.Vector3(door1, HEAD, Z + 0.06)), at = new THREE.Vector3();
+  const swept = (p) => {
+    const dx = p.x - leaf.position.x, dz = Z - p.z;
+    return p.y > 0 && p.y < HEAD && dz > 0 && Math.hypot(dx, dz) < LW && Math.atan2(dz, dx) < OPEN;
+  };
+  const reach = (ray, far) => {
+    let d = Infinity;
+    for (const b of to || k ? [box, gap] : [box]) if (ray.intersectBox(b, at)) d = Math.min(d, at.distanceTo(ray.origin));
+    if ((to || k) && !swept(ray.origin)) for (let t = 0.04; t < Math.min(d, far); t += 0.04) if (swept(ray.at(t, at))) d = t;
+    return d;
+  };
   const door = {
-    kind: 'swing', box, frame: parent, position: new THREE.Vector3(door0 + DOOR / 2, 1.1, Z),
+    kind: 'swing', box, reach, frame: parent, position: new THREE.Vector3(door0 + DOOR / 2, 1.1, Z),
     get label() { return to ? '문 닫기' : '문 열기'; },
     get opened() { return to === 1; },
     toggle(s) { if (k !== to) return false; to = 1 - to; sec = s; settle(); return true; },
-    inside: (x, z) => x > L - 1 && x < see + 1 && z > D - 2.5 && z < D + 2.5,
+    // 열린 문간 한가운데 서 있을 때는 닫지 못한다 (몸이 끼지 않게)
+    inside: (x, z) => x > L - 1 && x < see + 1 && z > D - 2.5 && z < D + 2.5 && !(to && Math.abs(z - Z) < 0.24 && x > door0 - 0.2 && x < door1 + 0.2),
   };
   // ── 도어락 스파크: 몇 초에 한 번, 아주 약하게 ── (조명을 새로 켜지 않는다: 빛 개수가 바뀌면 셰이더를 다시 만든다)
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.sparkTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));

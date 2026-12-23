@@ -1029,8 +1029,8 @@ function updateAim() {
       if (!(it.unlocked ? it.near : it.inside)(player.pos.x, player.pos.z)) continue;
       it.toLocal ||= it.frame.matrixWorld.clone().invert();
       _ray.set(camera.position, _fwd).applyMatrix4(it.toLocal);
-      const hit = _ray.intersectBox(it.box, _hit);
-      if (hit && hit.distanceTo(_ray.origin) < 1.7 && 0.05 < best) { best = 0.05; aimed = it; }
+      const far = it.reach ? it.reach(_ray, 1.7) : _ray.intersectBox(it.box, _hit) ? _hit.distanceTo(_ray.origin) : Infinity;
+      if (far < 1.7 && 0.05 < best) { best = 0.05; aimed = it; }
       continue;
     }
     _to.copy(it.position).sub(camera.position);
