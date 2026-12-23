@@ -386,14 +386,14 @@ export function officeTopTexture() {
   speckle(ctx, s, s, rand, 5000, '60,52,42', 0.13, 1.6);
   return tex(c);
 }
-// 칸막이 천: 바랜 청회색 직물 (한 장 = 0.5 m)
+// 칸막이 천: 바랜 연두색 직물 (한 장 = 0.5 m)
 export function officeFabricTexture() {
   const s = 512, rand = rng(317), [c, ctx] = canvas(s);
-  ctx.fillStyle = '#66727c';
+  ctx.fillStyle = '#b4cb68';
   ctx.fillRect(0, 0, s, s);
   for (let y = 0; y < s; y += 4) for (let x = 0; x < s; x += 4) {
     const v = rand();
-    ctx.fillStyle = (x / 4 + y / 4) % 2 ? `rgba(30,36,42,${0.1 + v * 0.2})` : `rgba(176,188,196,${0.04 + v * 0.14})`;
+    ctx.fillStyle = (x / 4 + y / 4) % 2 ? `rgba(44,58,16,${0.08 + v * 0.18})` : `rgba(206,222,150,${0.04 + v * 0.14})`;
     ctx.fillRect(x, y, 4, 4);
   }
   stains(ctx, s, s, rand, 9, '44,40,32', 120, 0.14);
@@ -509,7 +509,7 @@ export function officeSheetTexture() {
     }
     age(w, h);
   });
-  [['#d8c65e', ['시험지', '금고 확인']], ['#d99aa0', ['월 7교시', '회의']], ['#a9c98d', ['1-11', '전등 고장']], ['#d8c65e', ['열쇠 반납', '꼭!']]].forEach(([bg, t], i) => at(`memo${i}`, bg, (w, h) => {
+  [['#d8c65e', ['시험지', '금고 확인']], ['#d99aa0', ['월 7교시', '회의']], ['#9cc4d8', ['1-11', '전등 고장']], ['#d8c65e', ['열쇠 반납', '꼭!']]].forEach(([bg, t], i) => at(`memo${i}`, bg, (w, h) => {
     ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(0, 0, w, 16);
     ctx.fillStyle = '#2b2f4a'; font(20); ctx.textAlign = 'center';
     t.forEach((s, k) => { ctx.save(); ctx.translate(w / 2, 46 + k * 30); ctx.rotate((rand() - 0.5) * 0.1); ctx.fillText(s, 0, 0); ctx.restore(); });

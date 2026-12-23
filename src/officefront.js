@@ -29,6 +29,7 @@ export function buildOfficeFront(parent, { W, D, H, wall, skirting }) {
     bin: std({ color: 0x3b2a22, roughness: 0.35 }),
     sheet: std({ map: T.officeFrontTexture(), roughness: 0.7 }),
     clock: std({ map: T.clockFaceTexture(), roughness: 0.3 }),
+    wire: std({ color: 0x9a1f1a, roughness: 0.5 }),
     alu: std({ color: 0xa8aaa8, metalness: 0.6, roughness: 0.5 }),
     dark: std({ color: 0x262626, roughness: 0.6 }),
     white: std({ color: 0xd9d4c4, roughness: 0.55 }),
@@ -86,9 +87,24 @@ export function buildOfficeFront(parent, { W, D, H, wall, skirting }) {
   colliders.push({ x: (see + R) / 2, z: (w0 + D + 0.1) / 2, hx: (R - see) / 2, hz: (D + 0.1 - w0) / 2, rot: 0 });
   // 안이 보이는 유리: low = 손전등 빛과 눈길이 지나간다
   colliders.push({ x: (door1 + see) / 2, z: Z, hx: (see - door1) / 2, hz: 0.06, rot: 0, low: true }, { x: L + P / 2, z: Z, hx: P / 2, hz: 0.06, rot: 0 });
-  // 도어락 (문 오른쪽 기둥)
-  put('dark', slab(door1 + 0.012, door1 + 0.058, 1.32, 1.5, D + 0.1, D + 0.125));
-  put('alu', slab(door1 + 0.02, door1 + 0.05, 1.33, 1.345, D + 0.125, D + 0.127));
+  // 도어락 (문 오른쪽 기둥): 부서져서 아래 나사가 빠지고, 전선에 기울어진 채 매달려 있다
+  {
+    const x = door1 + P / 2, y = 1.44, z = D + 0.1;
+    put('alu', slab(x - 0.021, x + 0.021, y - 0.085, y + 0.085, z, z + 0.004));               // 기둥에 남은 받침판
+    put('dark', slab(x - 0.011, x + 0.011, y - 0.03, y + 0.04, z + 0.004, z + 0.0055));        // 뜯긴 구멍
+    for (const s of [-1, 1]) put('dark', tube(0.004, 0.004, x, y + s * 0.068, z + 0.005, Math.PI / 2));
+    const hang = matrix(x + 0.045, y - 0.185, z + 0.03, 0.12, 0.1, 0.52);                        // 매달린 몸통
+    put('dark', part(0.052, 0.185, 0.026, 0, 0, 0), hang);
+    put('alu', part(0.056, 0.189, 0.006, 0, 0, -0.013), hang);
+    put('alu', part(0.034, 0.014, 0.003, 0, -0.072, 0.0135), hang);
+    for (let r = 0; r < 4; r++) for (let q = 0; q < 3; q++) if (r * 3 + q !== 7) put('steel', part(0.009, 0.009, 0.003, (q - 1) * 0.013, 0.05 - r * 0.018, 0.0135), hang);
+    [[-0.008, 0.02, 0.012], [0.004, 0.03, -0.006], [0.01, 0.012, 0.004]].forEach(([dx, sag, tx], i) => {       // 전선 세 가닥
+      const end = new THREE.Vector3(tx, 0.088, 0).applyMatrix4(hang), a = new THREE.Vector3(x + dx, y - 0.01 + i * 0.01, z + 0.005);
+      const mid = a.clone().lerp(end, 0.5).add(new THREE.Vector3(-0.012 + i * 0.012, -sag, 0.022));
+      const g = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, end), 10, 0.0022, 5);
+      put(['wire', 'dark', 'alu'][i], g);
+    });
+  }
 
   // ── 유리 너머로 보이는 벽시계 (안쪽 벽, 1-11 시계와 같은 4시 44분) ──
   const cx = L + 1.32, cy = 2.36;

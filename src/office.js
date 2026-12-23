@@ -7,7 +7,9 @@ import { OFFICE_SHEET } from './textures.js';
 // 좌표계 (바닥 y = 0): 원점 = 문 반대편 벽의 가운데, +z = 문 쪽, x = 좌우. W·D = 벽 안쪽 폭과 깊이
 // 칸막이 책상 4개가 2×2로 붙어 한 덩어리다. 가운데 칸막이가 벽에서 문 쪽으로 뻗고, 그 양옆에 두 명씩
 // 마주 앉는다. 안쪽 두 책상은 옆면이 문 반대편 벽에 닿는다.
-const DW = 1.4, DD = 0.7, TOP = 0.73;          // 책상 하나의 폭, 깊이, 높이
+const DW = 1.4, DD = 0.7, TOP = 0.73;          // 책상 하나의 폭, 자리 좌표의 기준 깊이(가운데 칸막이 = -DD/2), 높이
+// 책상은 ㄱ자: 앉는 쪽은 얕고, 가운데 칸막이 쪽 끝은 앞으로 둥글게 튀어나와 있다
+const SLIM = 0.58, WING = 0.87;                // 앉는 쪽 깊이, 튀어나온 쪽 깊이 (칸막이도 여기까지)
 const PT = 0.036, PH = 1.2;                    // 칸막이 두께, 높이
 
 // 모서리가 둥근 상자 (의자 방석, 등받이)
@@ -74,7 +76,7 @@ export function buildOffice(parent, { W, D, H }) {
     side, row, at: matrix(side * (PT / 2 + DD / 2), 0, PT + DW / 2 + row * (DW + PT), 0, side * Math.PI / 2, 0),
   }));
   const LEN = (DW + PT) * 2 + PT;                // 덩어리 길이 (벽에서 문 쪽으로)
-  const REACH = PT / 2 + DD;                     // 가운데에서 책상 앞면까지
+  const REACH = PT / 2 + WING;                   // 가운데에서 튀어나온 책상 앞면까지
 
   // 칸막이: 천을 씌운 판 + 알루미늄 테
   const panel = (len, x, z, along) => {          // along: 'z' = 벽에서 문 쪽으로, 'x' = 좌우로
@@ -88,19 +90,40 @@ export function buildOffice(parent, { W, D, H }) {
     }
   };
   panel(LEN, 0, LEN / 2, 'z');
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) panel(DD - 0.04, s * (PT / 2 + (DD - 0.04) / 2), PT / 2 + i * (DW + PT), 'x');
-  colliders.push({ x: 0, z: LEN / 2, hx: REACH, hz: LEN / 2, rot: 0, low: true });
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) panel(WING, s * (PT / 2 + WING / 2), PT / 2 + i * (DW + PT), 'x');
+  colliders.push({ x: 0, z: LEN / 2, hx: PT / 2 + SLIM, hz: LEN / 2, rot: 0, low: true });
+  colliders.push({ x: 0, z: LEN / 2, hx: REACH, hz: PT / 2 + 0.44, rot: 0, low: true });          // 튀어나온 쪽 (가운데 칸막이 양옆)
+  for (const z of [PT / 2, LEN - PT / 2]) colliders.push({ x: 0, z, hx: REACH, hz: PT / 2 + 0.01, rot: 0, low: true });
 
-  // 책상 한 개: 상판, 앞 가림판, 옆판, 서랍장
-  const desk = (at, drawers) => {
-    put('top', tiled(DW, 0.026, DD, 0, TOP - 0.013, 0, 1.4), at);
-    put('dark', part(DW, 0.006, 0.004, 0, TOP - 0.013, DD / 2 + 0.002), at);
+  // 책상 한 개: 상판, 앞 가림판, 옆판, 서랍장. wing: 튀어나온 쪽이 앉은 사람의 오른쪽(1)인지 왼쪽(-1)인지
+  const topShape = (wing) => {                   // 위에서 본 모양 (Shape의 y = -z)
+    const g = new THREE.Shape(), X = (x) => x * wing, Y = (z) => -z, b = -DD / 2, f = b + SLIM, w = b + WING, e = DW / 2;
+    g.moveTo(X(-e), Y(b)); g.lineTo(X(e), Y(b)); g.lineTo(X(e), Y(w - 0.02)); g.quadraticCurveTo(X(e), Y(w), X(e - 0.02), Y(w));
+    g.lineTo(X(0.46), Y(w));
+    g.bezierCurveTo(X(0.3), Y(w), X(0.24), Y(w - 0.09), X(0.21), Y(f + 0.1));
+    g.quadraticCurveTo(X(0.18), Y(f), X(0.07), Y(f));
+    g.lineTo(X(-e), Y(f));
+    return g;
+  };
+  const desk = (at, wing) => {
+    const shape = topShape(wing), pts = shape.getPoints(10), TH = 0.026;
+    for (const up of [1, -1]) {
+      const g = new THREE.ShapeGeometry(shape, 10), uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 1.4, uv.getY(i) / 1.4);
+      if (up < 0) g.scale(1, -1, 1);
+      put('top', g.rotateX(-up * Math.PI / 2).translate(0, up > 0 ? TOP : TOP - TH, 0), at);
+    }
+    pts.forEach((p, i) => {                      // 검은 테두리
+      const q = pts[(i + 1) % pts.length], len = p.distanceTo(q);
+      if (len > 1e-4) put('dark', part(len + 0.004, TH - 0.002, 0.006, (p.x + q.x) / 2, TOP - TH / 2, -(p.y + q.y) / 2, 0, Math.atan2(q.y - p.y, q.x - p.x), 0), at);
+    });
     put('alu', part(DW - 0.06, 0.05, 0.03, 0, TOP - 0.055, -DD / 2 + 0.05), at);
     for (const s of [-1, 1]) {
-      put('white', part(0.025, TOP - 0.05, 0.52, s * (DW / 2 - 0.02), (TOP - 0.03) / 2 + 0.01, -0.06), at);
-      put('dark', part(0.04, 0.02, 0.56, s * (DW / 2 - 0.02), 0.01, -0.06), at);
+      const d = (s === wing ? WING : SLIM) - 0.1, z = -DD / 2 + 0.03 + d / 2;
+      put('white', part(0.025, TOP - 0.05, d, s * (DW / 2 - 0.02), (TOP - 0.03) / 2 + 0.01, z), at);
+      put('dark', part(0.04, 0.02, d + 0.04, s * (DW / 2 - 0.02), 0.01, z), at);
     }
-    const x = drawers * (DW / 2 - 0.26), z = 0.02;                          // 바퀴 달린 3단 서랍
+    const x = wing * (DW / 2 - 0.26), z = 0.1;                          // 바퀴 달린 3단 서랍
     put('white', part(0.4, 0.56, 0.54, x, 0.34, z), at);
     for (const [y, h] of [[0.535, 0.13], [0.385, 0.13], [0.185, 0.23]]) {
       put('white', part(0.384, h, 0.016, x, y, z + 0.276), at);
@@ -201,30 +224,30 @@ export function buildOffice(parent, { W, D, H }) {
   const [A, B, C, E] = seats;                    // 안쪽 왼쪽, 안쪽 오른쪽, 문 쪽 왼쪽, 문 쪽 오른쪽 (문에서 봤을 때)
   seats.forEach((s, i) => desk(s.at, i === 0 || i === 3 ? 1 : -1));
   // A: 채점하다 만 자리
-  monitor(on(A, -0.12, -0.17, 0.12)); keyboard(on(A, -0.14, 0.08, 0.05)); mouse(on(A, 0.16, 0.1, -0.2));
-  papers(on(A, 0.44, 0.08, -0.12), 'exam', 46); papers(on(A, 0.43, -0.2, 0.05), 'exam', 22); pens(on(A, -0.52, -0.22));
+  monitor(on(A, -0.2, -0.17, 0.12)); keyboard(on(A, -0.22, 0.08, 0.05)); mouse(on(A, 0.08, 0.09, -0.2));
+  papers(on(A, 0.46, 0.2, -0.12), 'exam', 46); papers(on(A, 0.5, -0.17, 0.05), 'exam', 22); pens(on(A, -0.52, -0.22));
   tower(world(A, -0.5, 0, -0.06)); pin(A, 'memo0', 0.075, 0.075, 0.3, 1.02, 0.06); pin(A, 'memo1', 0.075, 0.075, 0.4, 0.99, -0.09);
   // B: 책이 많은 자리
   books(on(B, -0.62, -0.22), 0, 13); monitor(on(B, 0.3, -0.16, -0.18)); keyboard(on(B, 0.26, 0.12, -0.06)); mouse(on(B, 0.56, 0.13));
-  papers(on(B, -0.32, 0.12, 0.2), 'letter', 9); mug(on(B, -0.57, 0.08, 0.7)); tower(world(B, 0.5, 0, -0.06));
+  papers(on(B, -0.42, 0.24, 0.2), 'letter', 9); mug(on(B, -0.57, 0.08, 0.7)); tower(world(B, 0.5, 0, -0.06));
   pin(B, 'table', 0.21, 0.297, 0.02, 1.0, 0.02);
   // C: 비어 가는 자리. 전화기와 달력만 남았다
-  phone(on(C, 0.5, -0.12, 0.25)); calendar(on(C, 0.1, -0.2, -0.1)); papers(on(C, -0.2, 0.06, 0.35), 'table', 3); mug(on(C, -0.5, -0.12, 2.4));
+  phone(on(C, 0.5, -0.12, 0.25)); calendar(on(C, 0.1, -0.2, -0.1)); papers(on(C, -0.42, 0.22, 0.35), 'table', 3); mug(on(C, -0.5, -0.12, 2.4));
   books(on(C, -0.64, 0.0 - 0.22), 7, 3); pin(C, 'memo2', 0.075, 0.075, -0.25, 1.0, -0.05);
   // E: 서류가 쌓인 자리
-  monitor(on(E, 0.04, -0.17, -0.05)); keyboard(on(E, 0.02, 0.1)); mouse(on(E, 0.33, 0.12, 0.3)); calendar(on(E, -0.42, -0.24, 0.2));
-  papers(on(E, 0.55, -0.16, 0.06), 'letter', 95); papers(on(E, -0.5, 0.1, -0.25), 'exam', 14); pens(on(E, 0.38, -0.25)); tower(world(E, -0.5, 0, -0.06));
-  pin(E, 'letter', 0.21, 0.297, -0.36, 1.0, -0.03); pin(E, 'memo3', 0.075, 0.075, -0.16, 1.05, 0.1); pin(E, 'memo0', 0.075, 0.075, -0.07, 1.02, -0.04);
+  monitor(on(E, -0.18, -0.17, -0.05)); keyboard(on(E, -0.2, 0.09)); mouse(on(E, 0.11, 0.1, 0.3)); calendar(on(E, -0.57, -0.2, 0.25));
+  papers(on(E, 0.55, -0.16, 0.06), 'letter', 95); papers(on(E, 0.47, 0.22, -0.25), 'exam', 14); pens(on(E, 0.3, -0.24)); tower(world(E, -0.5, 0, -0.06));
+  pin(E, 'letter', 0.21, 0.297, 0.55, 1.03, -0.03); pin(E, 'memo3', 0.075, 0.075, 0.18, 1.05, 0.1); pin(E, 'memo0', 0.075, 0.075, 0.28, 1.02, -0.04);
 
   // ── 의자: 저마다 다르게 빠져 있고, 하나는 넘어져 있다 ──
-  for (const [s, x, z, ry] of [[A, -0.1, 0.62, 0.35], [B, 0.12, 0.74, -0.6], [E, -0.06, 0.56, 0.12]]) {
+  for (const [s, x, z, ry] of [[A, -0.24, 0.52, 0.35], [B, 0.3, 0.64, -0.6], [E, -0.22, 0.45, 0.12]]) {
     const m = world(s, x, 0, z, ry), v = new THREE.Vector3().setFromMatrixPosition(m);
     chair(m);
     colliders.push({ x: v.x, z: v.z, hx: 0.26, hz: 0.26, rot: s.side * Math.PI / 2 + ry, low: true });
   }
   {                                              // 넘어진 의자: 지나갈 수 있게 벽 쪽에 나란히
     const TURN = Math.PI / 2 + 0.14;
-    const m = world(C, -0.3, 0.29, W / 2 - REACH + DD / 2 - 0.42, TURN).multiply(matrix(0, 0, 0, Math.PI / 2 + 0.06, 0, 0)), v = new THREE.Vector3(0, 0.5, 0).applyMatrix4(m);
+    const m = world(C, -0.3, 0.29, W / 2 - PT / 2 - DD / 2 - 0.42, TURN).multiply(matrix(0, 0, 0, Math.PI / 2 + 0.06, 0, 0)), v = new THREE.Vector3(0, 0.5, 0).applyMatrix4(m);
     chair(m);
     colliders.push({ x: v.x, z: v.z, hx: 0.29, hz: 0.5, rot: C.side * Math.PI / 2 + TURN, low: true });
   }
