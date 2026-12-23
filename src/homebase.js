@@ -230,6 +230,7 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
   put('steel', slab(L.a, L.b, L.top - 0.03, L.top + 0.012, -0.2, 0.014));
   const lm = (L.a + L.b) / 2;
   put('dark', slab(L.a, L.b, 0, L.top, -0.27, -0.24)); liftBox('lift0', L.a, lm - 0.006, 0.01, L.top, -0.22, -0.18); liftBox('lift1', lm + 0.009, L.b, 0.01, L.top, -0.23, -0.19);
+  for (const [k, u, d] of [['stick0', lm - 0.072, -0.1755], ['stick1', lm + 0.075, -0.1855]]) flat(new THREE.PlaneGeometry(0.122, 0.16).rotateZ(k === 'stick1' ? -0.015 : 0.01).translate(u, 1.29, d), k);      // 주의 스티커 (비치는 막보다 앞)
   put('alu', slab(L.a, L.b, 0, 0.012, -0.24, 0));
   home(slab(56.1, 56.21, 0.98, 1.36, 0, 0.035), 'call'); put('exit', slab(56.14, 56.17, 1.19, 1.22, 0.035, 0.037));
   block(L.z0, L.z1, -0.27, 0);

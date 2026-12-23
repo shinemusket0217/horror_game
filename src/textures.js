@@ -227,10 +227,11 @@ export function hallSheetTexture() {
 }
 
 // 홈베이스와 엘리베이터 앞에 쓰는 그림들. 흰 사물함, 책상 나무, 칸막이의 나무 띠, 천, 계단 벽의 칠, 엘리베이터, 책자 꽂이 … 칸 이름은 HOME_SHEET.cells
-export const HOME_SHEET = { w: 1536, h: 1290, cells: {
+export const HOME_SHEET = { w: 1536, h: 1616, cells: {
   w0: [0, 0, 188, 404], w1: [192, 0, 188, 404], w2: [384, 0, 188, 404], wside: [576, 0, 200, 404], desk: [780, 0, 200, 404], cloth: [984, 0, 200, 404], mural: [1188, 0, 344, 470],
   lift0: [0, 474, 260, 520], lift1: [264, 474, 260, 520], mirror: [528, 474, 300, 520], rack: [832, 474, 240, 260], grille: [832, 738, 240, 240], call: [1076, 474, 100, 330], alarm: [1076, 808, 100, 110],
   switch: [1180, 474, 60, 72], panel: [1244, 474, 130, 180], dots: [1380, 474, 150, 150], drain: [1380, 628, 70, 70], green: [1180, 824, 110, 150], lime: [1294, 824, 110, 150], dark: [1408, 824, 110, 150],
+  stick0: [0, 1294, 240, 316], stick1: [244, 1294, 240, 316],
   wboard: [0, 998, 760, 288], slat: [764, 998, 400, 128], floorsign: [764, 1130, 760, 60], hazard: [764, 1194, 600, 60],
 } };
 export function homeSheetTexture() {
@@ -270,7 +271,6 @@ export function homeSheetTexture() {
     for (let i = 0; i < 9; i++) { let x = rand() * w, y = h * (0.26 + rand() * 0.38), a = rand() * 6.3; const s = rand() < 0.5 ? -1 : 1; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(x, y); for (let j = 0; j < 46; j++) { a += s * (0.03 + j * 0.0042); x += Math.cos(a) * 5; y += Math.sin(a) * 5; ctx.lineTo(x, y); if (j % 9 === 4) { ctx.moveTo(x + 5, y); ctx.arc(x, y, 5, 0, 7); ctx.moveTo(x, y); } } ctx.stroke(); }
     for (const [x, y, r] of [[0.2, 0.33, 24], [0.62, 0.3, 20], [0.8, 0.5, 26], [0.36, 0.56, 22]]) for (let p = 0; p < 6; p++) { ctx.save(); ctx.translate(x * w, y * h); ctx.rotate(p * 1.047 + x); ctx.beginPath(); ctx.ellipse(r * 0.62, 0, r * 0.5, r * 0.2, 0, 0, 7); ctx.fill(); ctx.restore(); }
     ctx.restore(); rust(w, h, 6);
-    ctx.fillStyle = '#b5b0a2'; const x = dir > 0 ? w - 62 : 12; ctx.fillRect(x, h * 0.36, 50, 60); ctx.fillStyle = '#8c2a22'; ctx.fillRect(x + 3, h * 0.36 + 3, 44, 14); text('주의', x + 25, h * 0.36 + 11, 12, '#d8d2c2'); ctx.fillStyle = '#26241f'; ctx.beginPath(); ctx.arc(x + 25, h * 0.36 + 38, 13, 0, 7); ctx.fill();
   }, 0.4);
   at('call', '#6f6e6a', (w, h) => { steel(w, h); ctx.fillStyle = '#25508c'; ctx.fillRect(16, 16, w - 32, 58); ctx.strokeStyle = '#c9cdd2'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(48, 52, 13, 0.2, 4.2); ctx.moveTo(46, 28); ctx.lineTo(48, 46); ctx.lineTo(62, 48); ctx.lineTo(68, 60); ctx.stroke(); ctx.fillStyle = '#0b0b0c'; ctx.fillRect(18, 84, w - 36, 128); for (const y of [244, 292]) { ctx.fillStyle = '#a5a49f'; ctx.beginPath(); ctx.arc(w / 2, y, 15, 0, 7); ctx.fill(); ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 2; ctx.stroke(); text(y < 260 ? '▲' : '▼', w / 2, y, 14, '#2a2a2a'); } });
   at('rack', '#3c3d3f', (w, h) => { ctx.fillStyle = 'rgba(12,12,12,0.8)'; for (let y = 0; y < 3; y++) for (let x = 0; x < 6; x++) ctx.fillRect(36 + x * 30, 74 + y * 52, 10, 10); ctx.strokeStyle = 'rgba(8,8,8,0.9)'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, w, h); ctx.fillStyle = 'rgba(190,190,186,0.14)'; ctx.fillRect(6, 6, w - 12, 5); });
@@ -289,6 +289,30 @@ export function homeSheetTexture() {
   });
   at('floorsign', '#a3a19a', (w, h) => { ctx.strokeStyle = 'rgba(38,46,92,0.5)'; ctx.lineWidth = 3; ctx.strokeRect(3, 3, w - 6, h - 6); text('문이 열리면 승강기 안의 바닥을 확인한 후 탑승하시기 바랍니다.', w / 2, h / 2 + 2, 25, '#262e5e', w - 30); }, 1.6);
   at('hazard', '#a8871c', (w, h) => { ctx.fillStyle = '#171614'; for (let x = -h; x < w; x += 62) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 30, 0); ctx.lineTo(x + 30 + h, h); ctx.lineTo(x + h, h); ctx.fill(); } }, 1.4);
+  for (const k of ['stick0', 'stick1']) at(k, '#cbc8bd', (w, h) => {                     // 엘리베이터 문의 주의 스티커: 손대지 마세요 / 기대면 추락 위험
+    const right = k === 'stick1', L = 15, R = w - 15, line = (pts, t, col = '#1d1a1c') => { ctx.strokeStyle = col; ctx.lineWidth = t; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); };
+    const dot = (x, y, r, col = '#1d1a1c') => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+    ctx.save(); ctx.beginPath(); ctx.roundRect(L, 14, R - L, h - 28, 20); ctx.clip();
+    ctx.fillStyle = '#c4c4b9'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = right ? '#b2543a' : '#a83e3a'; ctx.fillRect(0, 0, w, 60);
+    text('주', w * 0.38, 38, 33, '#dcd6c8'); text('의', w * 0.63, 38, 33, '#dcd6c8');
+    if (right) {
+      ctx.fillStyle = '#c2a92c'; ctx.fillRect(w * 0.5, 60, w, 152); line([[w * 0.46, 64], [w * 0.46, 208]], 5, '#55585a');
+      dot(84, 92, 12); line([[80, 116], [68, 152]], 23); line([[82, 114], [102, 122], [107, 98]], 8); line([[66, 156], [66, 182], [46, 204]], 11); line([[62, 156], [50, 180], [36, 200]], 11);      // 문에 기댄 사람
+      line([[24, 70], [106, 206]], 5, 'rgba(178,52,46,0.85)');
+      dot(166, 170, 11); line([[172, 152], [166, 128]], 20); line([[176, 154], [208, 150]], 8); line([[164, 152], [142, 168], [136, 158]], 8); line([[164, 126], [148, 108], [152, 88]], 9); line([[170, 126], [186, 108], [182, 84]], 9);      // 거꾸로 떨어지는 사람
+      for (const [x, y, l] of [[136, 72, 22], [203, 74, 26], [214, 100, 20], [128, 118, 18]]) line([[x, y], [x, y + l]], 3, 'rgba(40,34,12,0.7)');
+    } else {
+      for (const [x0, y0, x1, y1] of [[98, 144, 94, 98], [116, 138, 113, 80], [134, 138, 136, 82], [150, 146, 160, 100]]) line([[x0, y0], [x1, y1]], 14);      // 손바닥
+      line([[104, 184], [82, 164], [64, 140]], 15); ctx.fillStyle = '#1d1a1c'; ctx.beginPath(); ctx.moveTo(91, 134); ctx.lineTo(158, 134); ctx.quadraticCurveTo(162, 178, 146, 200); ctx.lineTo(106, 200); ctx.quadraticCurveTo(90, 182, 91, 134); ctx.fill();
+      line([[L, 66], [R, 208]], 7, 'rgba(186,70,66,0.9)');
+    }
+    ctx.fillStyle = '#2f3568'; ctx.fillRect(0, 212, w, 40); text(right ? '기대면 추락 위험' : '손대지 마세요', w / 2, 233, 25, '#d6d3ca', R - L - 14);
+    dot(L + 24, 274, 11, '#4a5488'); dot(L + 24, 274, 5, '#c4c4b9'); for (const [y, n] of [[269, 9], [282, 7]]) for (let i = 0; i < n; i++) { ctx.fillStyle = 'rgba(60,62,84,0.6)'; ctx.fillRect(L + 46 + i * 17, y, 11, 6); }
+    ctx.restore(); ctx.strokeStyle = 'rgba(96,98,104,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(L, 14, R - L, h - 28, 20); ctx.stroke();
+    peelOff(ctx, w, h, k);
+    ctx.strokeStyle = 'rgba(40,34,24,0.5)'; ctx.lineWidth = 3; ctx.strokeRect(0, 0, w, h);
+  }, 0.7);
   return tex(c, { repeat: false });
 }
 
