@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TEX as T, part, tube, merge, matrix, boxUV } from './classroom.js';
-import { OFFICE_SHEET } from './textures.js';
+import { OFFICE_SHEET, KEY_SLOTS } from './textures.js';
+import { placePickup } from './items.js';
 
 // 교무실 안. 맵의 방에 "interior": "office"가 있으면 school.js가 부른다.
 //
@@ -40,6 +41,7 @@ export function buildOffice(parent, { W, D, H }) {
     cover: std({ map: T.officeSheetTexture(), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: 1 }),
     pages: std({ color: 0xd9d4c4, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1 }),
     sheet: std({ map: T.officeSheetTexture(), roughness: 0.8 }),
+    rack: std({ map: T.keyRackTexture(), roughness: 0.7 }),
     // 아래는 교실과 똑같은 재질이라 하나로 합쳐진다
     alu: std({ color: 0xa8aaa8, metalness: 0.6, roughness: 0.5 }),
     dark: std({ color: 0x262626, roughness: 0.6 }),
@@ -259,6 +261,28 @@ export function buildOffice(parent, { W, D, H }) {
     put('sheet', print(names[i % 3], 0.21, 0.297), matrix(x, 0.0045 + i * 0.0004, z, 0, rand() * 6.28, 0));
   }
 
+  // ── 열쇠 걸이 ── 들어가서 왼쪽 벽. 다섯 칸 가운데 학생자치실 열쇠만 걸려 있다
+  const RW = 0.72, RH = 0.36, ry = 1.3, rz = D - 1.62, face = -W / 2 + 0.026;
+  const onWall = matrix(face, ry, rz, 0, Math.PI / 2, 0);                  // 판 앞면 가운데: +x가 방 안쪽이 되게 세운다
+  put('dark', part(RW + 0.03, RH + 0.03, 0.02, 0, 0, -0.014), onWall);
+  put('rack', new THREE.PlaneGeometry(RW, RH), onWall);
+  for (const s of [-1, 1]) {
+    put('dark', part(0.016, RH + 0.032, 0.014, s * (RW / 2 + 0.008), 0, 0.001), onWall);
+    put('dark', part(RW + 0.032, 0.016, 0.014, 0, s * (RH / 2 + 0.008), 0.001), onWall);
+  }
+  const slot = (i) => ((i + 0.5) / KEY_SLOTS.length - 0.5) * RW, hookY = 0.012;
+  KEY_SLOTS.forEach((_, i) => {                                             // 고리: 앞으로 나왔다가 끝이 위로 꺾인다
+    put('alu', tube(0.009, 0.003, slot(i), hookY, 0.0015, Math.PI / 2), onWall);
+    put('alu', tube(0.0022, 0.026, slot(i), hookY, 0.013, Math.PI / 2), onWall);
+    put('alu', tube(0.0022, 0.011, slot(i), hookY + 0.0045, 0.026), onWall);
+  });
+  const hang = new THREE.Vector3(slot(KEY_SLOTS.length - 1), hookY - 0.038, 0.016).applyMatrix4(onWall);
+  const key = placePickup(parent, 'councilKey', hang, 0, (x, z) => Math.abs(x) < W / 2 && z > 0 && z < D);
+  // 날이 아래로, 납작한 면이 방 안쪽(+x)을 보게 건다
+  key.object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0)));
+  key.object.scale.setScalar(1.35);
+  key.later = true;                                                          // 이야기를 처음부터 다시 해도 여기 걸려 있다
+
   for (const [k, list] of Object.entries(bins)) {
     if (!list.length) continue;
     const m = new THREE.Mesh(merge(list), M[k]);
@@ -266,5 +290,5 @@ export function buildOffice(parent, { W, D, H }) {
     m.receiveShadow = true;
     parent.add(m);
   }
-  return { colliders };
+  return { colliders, interactables: [key] };
 }

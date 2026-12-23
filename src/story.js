@@ -186,6 +186,8 @@ export class Objective {
 
 // ── 퀵바: 주운 물건이 순서대로 1, 2, … 칸에 들어간다. 숫자키로 꺼내고 같은 키로 넣는다 ──
 const ICONS = {
+  councilKey: `<svg viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <circle cx="13" cy="24" r="8"/><circle cx="11" cy="24" r="2"/><path d="M21 24 H42 V31 M35 24 V30"/></g></svg>`,
   flashlight: `<svg viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round">
     <rect x="6" y="19" width="22" height="10" rx="2"/><path d="M28 19 L36 14 V34 L28 29 Z"/><path d="M36 14 H40 V34 H36"/>
     <path d="M14 19 v-3 h5 v3" /></g></svg>`,

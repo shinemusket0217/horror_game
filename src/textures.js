@@ -1290,3 +1290,38 @@ export function crackedPanelTexture(seed = 131) {
   ctx.drawImage(crackTexture(seed + 1, { dark: '40,38,34', chips: false }).image, 0, 0);
   return tex(c, { repeat: false });
 }
+
+// 열쇠 꼬리표의 이름 칸
+export function keyTagTexture(text) {
+  const [c, ctx] = canvas(256, 108), rand = rng(77);
+  ctx.fillStyle = '#ded9c8'; ctx.fillRect(0, 0, 256, 108);
+  stains(ctx, 256, 108, rand, 4, '110,92,50', 60, 0.2);
+  ctx.fillStyle = '#23211e'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold 44px ${KO_FONT}`; ctx.fillText(text, 128, 57);
+  return tex(c, { repeat: false });
+}
+
+// 열쇠 걸이 판의 앞면: 칸마다 이름표가 붙어 있다. 칸의 가운데 = (i + 0.5) / 5
+export const KEY_SLOTS = ['11반', '10반', '9반', '8반', '학생자치실'];
+export function keyRackTexture() {
+  const W = 1024, H = 512, [c, ctx] = canvas(W, H), rand = rng(1207), n = KEY_SLOTS.length, cw = W / n;
+  ctx.fillStyle = '#cfc8b4'; ctx.fillRect(0, 0, W, H);
+  stains(ctx, W, H, rand, 12, '112,88,48', 130, 0.2);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#33463a'; ctx.fillRect(0, 0, W, 84);
+  ctx.fillStyle = '#e6e2d4'; ctx.font = `bold 46px ${KO_FONT}`; ctx.fillText('1학년  열쇠', W / 2, 45);
+  KEY_SLOTS.forEach((name, i) => {
+    const x = i * cw;
+    if (i) { ctx.fillStyle = 'rgba(60,50,34,0.55)'; ctx.fillRect(x - 2, 84, 4, H - 84); }
+    ctx.fillStyle = '#ece8dc'; ctx.fillRect(x + 12, 104, cw - 24, 62);
+    ctx.strokeStyle = 'rgba(60,56,48,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(x + 12, 104, cw - 24, 62);
+    ctx.fillStyle = '#1f1e1b'; ctx.font = `bold ${name.length > 3 ? 33 : 42}px ${KO_FONT}`; ctx.fillText(name, x + cw / 2, 137);
+    // 오래 걸려 있던 열쇠가 남긴 자국: 판이 덜 바랜 열쇠 모양 + 긁힌 자국
+    const kx = x + cw / 2, dark = 'rgba(96,82,54,0.26)';
+    ctx.strokeStyle = dark; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(kx, 262, 17, 0, 6.3); ctx.stroke();
+    ctx.fillStyle = dark; ctx.fillRect(kx - 5, 282, 10, 88); ctx.fillRect(kx + 5, 344, 11, 8); ctx.fillRect(kx + 5, 358, 11, 8);
+    for (let k = 0; k < 7; k++) { ctx.strokeStyle = `rgba(70,60,40,${0.1 + rand() * 0.2})`; ctx.lineWidth = 1.5; ctx.beginPath(); const a = kx + (rand() - 0.5) * 60, b = 300 + rand() * 110; ctx.moveTo(a, b); ctx.lineTo(a + (rand() - 0.5) * 26, b + 20 + rand() * 50); ctx.stroke(); }
+  });
+  speckle(ctx, W, H, rand, 500, '70,60,40', 0.22, 1.8);
+  return tex(c, { repeat: false });
+}

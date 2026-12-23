@@ -135,6 +135,8 @@ flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)))
 const LENS = flash.position.clone();
 held.fuse.position.set(0.2, -0.15, -0.42);
 held.fuse.rotation.set(0.25, -1.25, 0.15);
+held.councilKey.position.set(0.15, -0.12, -0.36);
+held.councilKey.rotation.set(-1.05, 0.25, 2.75, 'YXZ');      // 납작한 면과 꼬리표를 이쪽으로
 let shownItem = null;    // 지금 손에 보이는 물건
 let handLift = 0;        // 0 = 화면 아래로 내림, 1 = 들어 올림
 function updateHand(dt, want) {
@@ -207,6 +209,7 @@ const intruder = new Intruder(scene, flash, {
     else if (name === 'gone') {        // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다. 앞문은 잠그지 않고 갔다
       intruder.stop();
       frontDoor.unlocked = true;
+      officeDoor?.set(true);          // 그 사람이 지나가며 열어 둔 교무실 문: 복도로 나오면 이미 열려 있다
       objective.set('교실에서 나가기');
       leaving = true;
     }
@@ -482,7 +485,7 @@ document.addEventListener('mousedown', (e) => {
 
 // ── 이야기: 시작 컷신 → 목표 '방을 조사해보자' → 손전등과 퓨즈를 찾으면 다음 컷신 ──
 const quickbar = new Quickbar(document.getElementById('quickbar'), {
-  labels: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.label])),
+  labels: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.short || v.label])),
 });
 const objective = new Objective(document.getElementById('objective'));
 const intro = new WakeUpIntro({
@@ -838,8 +841,8 @@ function startGrab() {
 // ── 교무실 앞 천장의 손 ── 교무실에 5초 넘게 있다가 나와서 오른쪽을 보면, 천장 구멍에 늘어져 있던 손이 쓱 들어간다 (한 번만)
 const PEEK = { stay: 5, x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍 근처의 좌표 (패널에 뜨는 좌표), angle: 화면 가운데에서 이 각도(라디안) 안에 들어오면
 const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, h.z - PEEK.z) < 1);
-const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing');
-const officeBox = room.extras?.[0];
+const officeBox = room.extras?.find((e) => e.name === '2교무실');
+const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing' && it.room === '2교무실');
 const ceilingHand = peekHole && officeDoor && officeBox
   ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), officeDoor.position.x > peekHole.x ? 0 : Math.PI, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
 let stayed = 0, peeked = false, seenHand = 0;      // 교무실에 머문 시간, 이미 봤는지, 손이 눈에 들어온 시간
@@ -986,11 +989,12 @@ function resetStory(stage) {
   // 물건, 퓨즈, 불
   roomSearched = !first;
   searched.front = searched.back = !first;
-  quickbar.putAway(); quickbar.remove('fuse'); quickbar.remove('flashlight');
+  quickbar.putAway(); quickbar.remove('fuse'); quickbar.remove('flashlight'); quickbar.remove('councilKey');
   shownItem = null; handLift = 0;
   for (const m of Object.values(held)) m.visible = false;
   for (const it of interactables) {
-    if (it.kind === 'pickup') { it.taken = !first; it.object.visible = first; }
+    if (it.kind === 'pickup') { it.taken = !first && !it.later; it.object.visible = !it.taken; }      // later: 뒤에 얻는 물건은 늘 제자리에
+    if (it.kind === 'swing') { it.set(false); it.locked = it.lock; }
     if (it.kind === 'fuseBox' && it.lit) it.powered = !first;
   }
   if (!first) quickbar.add('flashlight');
@@ -1023,6 +1027,13 @@ const SCENES = {
     player.pos.set(x, 0, z + 0.75);
     player.yaw = Math.PI; player.pitch = 0;
     stayed = PEEK.stay;
+  },
+  keys() {                                                // 교무실 열쇠 걸이 앞
+    SCENES.gone();
+    const it = interactables.find((o) => o.item === 'councilKey');
+    if (!it) return;
+    player.pos.set(it.position.x + 1.05, 0, it.position.z + 0.25);
+    player.yaw = Math.atan2(player.pos.x - it.position.x, player.pos.z - it.position.z); player.pitch = 0.08;
   },
   tile() {                                                // 복도 서쪽 끝 가까이: 앞으로 걸어가면 떨어진다
     SCENES.gone();
@@ -1108,6 +1119,7 @@ function updateAim() {
   // 등이 있는 교실의 스위치는 등 상태를 따라간다 (1키로 켜고 꺼도 맞게)
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
   const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
+    : aimed.kind === 'swing' && aimed.locked && quickbar.has(aimed.locked) ? '<b>E</b> 열쇠로 열기'
     : ['door', 'swing', 'hide'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
     : aimed.kind === 'fuseBox' ? (aimed.powered ? '' : quickbar.held === 'fuse' ? '<b>E</b> 퓨즈 끼우기' : '<b>E</b> 살펴보기')
     : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
@@ -1131,6 +1143,15 @@ function interact() {
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
+    return;
+  }
+  if (aimed.kind === 'swing' && aimed.locked) {        // 잠긴 유리문: 맞는 열쇠가 있으면 E로 풀고, 한 번 더 누르면 열린다
+    if (!quickbar.has(aimed.locked)) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); toast('(잠겨 있다)', 1800); return; }
+    const key = aimed.locked;
+    for (const it of interactables) if (it.kind === 'swing' && it.locked === key) it.locked = false;       // 같은 방의 다른 문도
+    quickbar.remove(key);
+    unlockSound(doorSpot(aimed), true);
+    toast('열쇠로 잠금을 풀었다', 1800);
     return;
   }
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실 유리문

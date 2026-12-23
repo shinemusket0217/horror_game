@@ -452,11 +452,12 @@ const clunk = (a, t, out, gain = 1) => {
   burst(a, t, out, { dur: 0.03, type: 'bandpass', freq: 1500, q: 2, gain: 0.7 * gain, attack: 0.001 });
 };
 // 열쇠 꾸러미 '짤그랑' → 열쇠를 꽂으며 '드르륵' → 돌리는 '철컥'
-export function unlockSound(pos) {
+// quick: 플레이어가 열쇠 하나로 풀 때. 짤그랑거림 없이 꽂고 돌리는 부분만
+export function unlockSound(pos, quick = false) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 4, life: 2.6 }), r = Math.random;
-  for (let i = 0; i < 16; i++) metal(a, t + i * 0.055 + r() * 0.05, out, 3200 + r() * 3200, 0.12 + r() * 0.2);
+  const t = a.currentTime + (quick ? -1.2 : 0.01), out = place(a, pos, { ref: 4, life: 2.6 }), r = Math.random;
+  if (!quick) for (let i = 0; i < 16; i++) metal(a, t + i * 0.055 + r() * 0.05, out, 3200 + r() * 3200, 0.12 + r() * 0.2);
   for (let i = 0; i < 7; i++) burst(a, t + 1.25 + i * 0.035, out, { dur: 0.02, type: 'bandpass', freq: 2300 + r() * 600, q: 5, gain: 0.45, attack: 0.001 });
   for (let i = 0; i < 4; i++) metal(a, t + 1.6 + r() * 0.5, out, 3600 + r() * 2500, 0.1);
   burst(a, t + 2.15, out, { dur: 0.04, type: 'bandpass', freq: 1100, q: 3, gain: 0.5, attack: 0.001 });

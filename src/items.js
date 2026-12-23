@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { keyTagTexture } from './textures.js';
 
 // 주울 수 있는 물건의 모양 (교실에 놓인 것과 손에 든 것이 같은 모양을 쓴다).
 // 모두 +z 방향으로 길게 만든다 (손전등은 +z 끝이 렌즈).
@@ -53,9 +54,36 @@ export function fuseModel() {
   return grp;
 }
 
+// 열쇠: 놋쇠 열쇠 + 이름이 적힌 노란 꼬리표. 날 끝이 +z, 납작한 면이 +y를 본다
+export function keyModel() {
+  const grp = new THREE.Group();
+  const brass = mat('brass', { color: 0xb38b3e, metalness: 0.8, roughness: 0.35 });
+  const ring = mat('fmetal', { color: 0x4a4e54, metalness: 0.65, roughness: 0.35 });
+  const tag = mat('keytag', { color: 0xd8b23a, roughness: 0.5 });
+  const box = (w, h, d) => g(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
+  const hoop = (key, r, t, flat) => g(key, () => new THREE.TorusGeometry(r, t, 8, 20).rotateX(Math.PI / 2).scale(1, flat, 1));
+  grp.add(
+    piece(hoop('kbow', 0.012, 0.0042, 0.45), brass, 0, 0, 0, 2),
+    piece(box(0.007, 0.0032, 0.045), brass, 0, 0, 0.037, 2),
+    piece(box(0.007, 0.003, 0.004), brass, 0.005, 0, 0.056, 3),
+    piece(box(0.006, 0.003, 0.004), brass, 0.0045, 0, 0.048, 3),
+    piece(box(0.004, 0.003, 0.004), brass, 0.0045, 0, 0.041, 3),
+    piece(hoop('kring', 0.011, 0.001, 1), ring, 0, 0.001, -0.02, 1),
+  );
+  const label = new THREE.Group();                                     // 꼬리표는 고리에서 비스듬히 늘어진다
+  label.add(piece(box(0.026, 0.0024, 0.058), tag, 0, 0, 0.034, 1));
+  const face = piece(g('ktagface', () => new THREE.PlaneGeometry(0.05, 0.021).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2)), mat('ktag', { map: keyTagTexture('학생자치실'), roughness: 0.6 }), 0, 0.0014, 0.036, 2);
+  label.add(face);
+  label.position.set(-0.004, 0.0045, -0.012);
+  label.rotation.y = -0.42;
+  grp.add(label);
+  return grp;
+}
+
 export const ITEMS = {
   flashlight: { label: '손전등', model: flashlightModel, icon: 'flashlight' },
   fuse: { label: '퓨즈', model: fuseModel, icon: 'fuse' },
+  councilKey: { label: '학생자치실 열쇠', short: '자치실 열쇠', model: keyModel, icon: 'key' },
 };
 
 // 바닥·책상 위에 놓인 주울 물건. 교실 안 interactables에 넣는다.

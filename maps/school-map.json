@@ -933,6 +933,8 @@
      "doors": [
       {"side": "e", "x": 44.94, "z": 30.47, "width": 1.0}
      ],
+     "front": "glass",
+     "sign": true,
      "game": "1-8 열쇠. 위쪽만 유리"
     },
     {
@@ -1153,6 +1155,8 @@
      "z": 51.64,
      "w": 7.1,
      "d": 6.01,
+     "front": "glass",
+     "lock": "councilKey",
      "id": "4F-21",
      "kind": "special",
      "doors": [
