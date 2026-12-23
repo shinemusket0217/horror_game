@@ -782,7 +782,7 @@ export function buildClassroom(scene, { story = true } = {}) {
         const [fx, fz] = rot2((rand() - 0.5) * 0.2, -0.5, d.ry);
         b.position.set(d.x + fx, 0.11, d.z + fz);
         b.rotation.set(-Math.PI / 2, 0, (rand() - 0.5) * 1.2);
-      }
+      } else d.bag = true;                                  // 책상 위에 가방이 있다
       add(b);
     }
   }
@@ -799,15 +799,33 @@ export function buildClassroom(scene, { story = true } = {}) {
     seat: { x: wc.x + wf[0] * 0.05, z: wc.z + wf[1] * 0.05, yaw: wc.ry },
   };
 
-  // 퓨즈: 창가 쪽 맨 뒷자리 책상 두 개 중 의자가 올라가 있지 않은 책상 위
+  // 퓨즈: 서 있는 책상 가운데 아무 데나 (다시 시작할 때마다 바뀐다).
+  // 의자를 올렸거나 가방이 놓인 책상은 빼고, 옆 의자나 쓰러진 책상이 겹치는 자리도 뺀다
   if (story) {
-    const last = rowZs.length - 1;
-    const bd = desks.find((d) => d.kind === 'desk' && d.r === last && (d.key === `${last},0` || d.key === `${last},1`) && d.chair !== 'on');
-    if (bd) {
-      const [ox, oz] = rot2(0.12, -0.06, bd.ry);
-      interactables.push(placePickup(scene, 'fuse', new THREE.Vector3(bd.x + ox, DESK_TOP + 0.018, bd.z + oz), bd.ry + 1.2,
-        (x, z) => x > -HX && x < HX && z > -HZ && z < HZ));
+    const boxOf = (geos) => geos.reduce((b, g) => { g.computeBoundingBox(); return b.union(g.boundingBox); }, new THREE.Box3()).expandByScalar(0.09);
+    const chairBounds = boxOf(Object.values(chair)), deskBounds = boxOf(Object.values(desk));
+    const solids = [...chairMats.map((m) => [m, chairBounds]), ...deskMats.map((m) => [m, deskBounds])].map(([m, box]) => ({ m, box, inv: m.clone().invert() }));
+    const at = new THREE.Vector3(), spots = [];
+    for (const d of desks) {
+      if (d.kind !== 'desk' || d.chair === 'on' || d.bag) continue;
+      for (const lx of [-0.2, -0.1, 0, 0.1, 0.2]) for (const lz of [-0.12, -0.04, 0.04]) {
+        const [ox, oz] = rot2(lx, lz, d.ry), pos = new THREE.Vector3(d.x + ox, DESK_TOP + 0.018, d.z + oz);
+        if (!solids.some((o) => o.m !== d.dm && o.box.containsPoint(at.copy(pos).applyMatrix4(o.inv)))) spots.push({ d, pos });
+      }
     }
+    const free = [...new Set(spots.map((o) => o.d))];         // 책상부터 고른 뒤 그 위의 자리를 고른다 (책상마다 확률이 같게)
+    let last = null;
+    const pick = () => {
+      const rest = free.filter((d) => d !== last), own = spots.filter((o) => o.d === (last = rest[Math.floor(Math.random() * rest.length)]));
+      return own[Math.floor(Math.random() * own.length)].pos;
+    };
+    const fuse = placePickup(scene, 'fuse', pick(), Math.random() * Math.PI * 2, (x, z) => x > -HX && x < HX && z > -HZ && z < HZ);
+    fuse.scatter = () => {
+      fuse.object.position.copy(pick());
+      fuse.object.rotation.y = Math.random() * Math.PI * 2;
+      fuse.object.getWorldPosition(fuse.position);
+    };
+    interactables.push(fuse);
   }
 
   const instanced = (geo, mat, mats) => {
