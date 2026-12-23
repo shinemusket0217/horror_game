@@ -115,9 +115,11 @@ function raggedPath(ctx, x, y, rx, ry, rand, rough = 0.35) {
 
 // 복도 벽. 질감 한 장 = 가로 8 m × 세로 2.7 m (바닥부터 천장까지). 좌우로만 이어진다.
 // 천장에서 흘러내린 물 자국, 바닥 쪽 때, 크기와 자리가 제각각인 벗겨진 자리.
-export function corridorWallTexture(seed = 1717) {
+// painted: 위는 파랑, 가운데 흰 줄, 아래는 회색으로 칠한 벽 (북쪽 복도의 1학년부·창가 쪽)
+export function corridorWallTexture(seed = 1717, painted = false) {
   const w = 2048, h = 1024, W = 8, H = 2.7, [c, ctx] = canvas(w, h), rand = rng(seed);
   ctx.fillStyle = '#c1c2ba'; ctx.fillRect(0, 0, w, h);
+  if (painted) for (const [y0, y1, col] of [[1.82, H, '#667d91'], [0, 1.7, '#a3a3a5']]) { ctx.fillStyle = col; ctx.fillRect(0, (H - y1) / H * h, w, (y1 - y0) / H * h); }
   ctx.fillStyle = 'rgba(190,170,110,0.13)'; ctx.fillRect(0, 0, w, h);
   stains(ctx, w, h, rand, 60, '118,108,82', 230, 0.13);
   stains(ctx, w, h, rand, 26, '250,247,234', 170, 0.1);
@@ -153,6 +155,89 @@ export function corridorWallTexture(seed = 1717) {
   speckle(ctx, w, h, rand, 42000, '0,0,0', 0.07);
   speckle(ctx, w, h, rand, 14000, '255,255,255', 0.08);
   return tex(c);
+}
+
+// 북쪽 복도의 타일. 검은 바닥 타일(한 장 = 1.6 m, 0.4 m 타일 4×4장)과 베이지 벽 타일(한 장 = 2.4 m, 0.2 × 0.1 m 타일)
+export function hallTileTexture(kind) {
+  const s = 1024, [c, ctx] = canvas(s), floor = kind === 'black', rand = rng(floor ? 5201 : 5202), [nx, ny] = floor ? [4, 4] : [12, 24], tw = s / nx, th = s / ny;
+  ctx.fillStyle = floor ? '#77736a' : '#8d8169'; ctx.fillRect(0, 0, s, s);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const v = (rand() - 0.5) * (floor ? 9 : 14), [r, g, b] = floor ? [33, 34, 36] : [176, 160, 130], x = i * tw, y = j * th, e = floor ? 3 : 2.5;
+    ctx.fillStyle = `rgb(${r + v},${g + v},${b + v})`; ctx.fillRect(x + e, y + e, tw - 2 * e, th - 2 * e);
+    ctx.strokeStyle = floor ? 'rgba(120,120,118,0.25)' : 'rgba(226,214,188,0.4)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + e, y + th - e); ctx.lineTo(x + e, y + e); ctx.lineTo(x + tw - e, y + e); ctx.stroke();
+    if (rand() < (floor ? 0.3 : 0.07)) {                                       // 이가 나간 모서리
+      const cx = x + (rand() < 0.5 ? e : tw - e), cy = y + (rand() < 0.5 ? e : th - e), q = 7 + rand() * (floor ? 24 : 15);
+      raggedPath(ctx, cx, cy, q, q, rand, 0.3); ctx.fillStyle = floor ? '#5d5a53' : '#7d735f'; ctx.fill();
+    }
+    if (rand() < (floor ? 0.25 : 0.05)) {                                      // 금
+      let px = x + rand() * tw, py = y + e; ctx.strokeStyle = floor ? 'rgba(130,126,116,0.7)' : 'rgba(50,42,28,0.7)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(px, py);
+      for (let k = 0; k < 7; k++) { px += (rand() - 0.5) * tw * 0.3; py += (th - 2 * e) / 7; ctx.lineTo(Math.min(x + tw - e, Math.max(x + e, px)), py); } ctx.stroke();
+    }
+  }
+  stains(ctx, s, s, rand, 26, floor ? '128,120,100' : '74,58,32', floor ? 170 : 380, floor ? 0.13 : 0.12);
+  stains(ctx, s, s, rand, 10, floor ? '8,8,8' : '60,66,40', floor ? 110 : 260, floor ? 0.2 : 0.12);
+  speckle(ctx, s, s, rand, 26000, floor ? '170,168,160' : '40,30,14', 0.13, 1.6);
+  return tex(c);
+}
+
+// 북쪽 복도의 사물함(문짝마다 한 칸), 게시판, 낡은 소파. 칸 이름은 HALL_SHEET.cells
+export const HALL_SHEET = { w: 1024, h: 1280, cells: {
+  g0: [0, 0, 166, 440], g1: [170, 0, 166, 440], g2: [340, 0, 166, 440], b0: [510, 0, 166, 440], b1: [680, 0, 166, 440], b2: [850, 0, 166, 440],
+  l0: [0, 444, 188, 404], l1: [192, 444, 188, 404], l2: [384, 444, 188, 404], side: [576, 444, 200, 404], black: [780, 444, 60, 404], sofa: [844, 444, 176, 404], board: [0, 852, 1024, 428],
+} };
+export function hallSheetTexture() {
+  const { w: W, h: H, cells } = HALL_SHEET, [c, ctx] = canvas(W, H);
+  for (const [name, [x, y, w, h]] of Object.entries(cells)) {
+    const rand = rng(5300 + name.charCodeAt(0) * 7 + name.charCodeAt(1)), k = name[0], door = /^[gbl]\d$/.test(name);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y);
+    ctx.fillStyle = name === 'black' ? '#0d0d0c' : name === 'sofa' ? '#3a2a20' : name === 'board' ? '#1c2438' : k === 'g' ? '#5b6d3c' : '#a3936f'; ctx.fillRect(0, 0, w, h);
+    if (name === 'black') { ctx.restore(); continue; }
+    if (door || name === 'side') for (let i = 0; i < 150; i++) { ctx.fillStyle = `rgba(${rand() < 0.6 ? (k === 'g' ? '46,62,22' : '110,88,52') : '225,218,190'},${rand() * 0.1})`; ctx.fillRect(rand() * w, rand() * h, 1 + rand() * 2, 40 + rand() * 200); }      // 나뭇결 시트지
+    if (name === 'board') {                                                    // 남색 틀, 바랜 천, 남은 종이들
+      ctx.fillStyle = '#6f7355'; ctx.fillRect(16, 56, w - 32, h - 72); stains(ctx, w, h, rand, 24, '60,60,30', 130, 0.22);
+      ctx.fillStyle = '#b9b7a6'; ctx.font = `bold 30px ${KO_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('알 림 판', w / 2, 30);
+      const notes = [[70, 90, 150, 212, '가정통신문', -0.02], [250, 100, 210, 150, '동아리 모집', 0.03], [505, 84, 150, 212, '분실물 안내', 0.015], [700, 110, 140, 198, '복도 우측통행', -0.05], [300, 285, 170, 104, '청소 당번', -0.03], [880, 260, 96, 130, '', 0.2]];
+      for (const [nx, ny, nw, nh, t, a] of notes) {
+        ctx.save(); ctx.translate(nx + nw / 2, ny); ctx.rotate(a);
+        ctx.fillStyle = 'rgba(20,18,10,0.35)'; ctx.fillRect(-nw / 2 + 4, 5, nw, nh);
+        ctx.fillStyle = ['#b8b09a', '#aeb0a2', '#b5a88a'][Math.floor(rand() * 3)]; ctx.beginPath(); ctx.moveTo(-nw / 2, 0); ctx.lineTo(nw / 2, 0); ctx.lineTo(nw / 2, nh * (0.6 + rand() * 0.4));
+        for (let i = 9; i >= 0; i--) ctx.lineTo(-nw / 2 + nw * i / 10, nh * (0.93 + rand() * 0.07)); ctx.closePath(); ctx.fill();      // 아래가 뜯겨 나간 종이
+        if (t) { ctx.fillStyle = 'rgba(40,36,30,0.85)'; ctx.font = `bold 21px ${KO_FONT}`; ctx.fillText(t, 0, 26, nw - 16); ctx.fillStyle = 'rgba(50,46,38,0.5)'; for (let i = 0; i < (nh - 70) / 13; i++) ctx.fillRect(-nw / 2 + 12, 46 + i * 13, (nw - 24) * (0.5 + rand() * 0.5), 2.4); }
+        ctx.fillStyle = '#5c201b'; ctx.beginPath(); ctx.arc(0, 8, 5, 0, 7); ctx.fill(); ctx.restore();
+      }
+    }
+    if (door) {
+      ctx.strokeStyle = 'rgba(18,14,8,0.9)'; ctx.lineWidth = 5; ctx.strokeRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(228,220,196,0.28)'; ctx.lineWidth = 2; ctx.strokeRect(4, 4, w - 8, h - 8);
+      const low = k === 'l', lx = low ? w * 0.68 : w * 0.62, ly = low ? h * 0.13 : h * 0.4;
+      ctx.fillStyle = low ? '#6d6c66' : '#17171a'; ctx.fillRect(lx, ly, 30, 62); ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(lx + 6, ly + 22, 18, 32); ctx.fillStyle = 'rgba(210,208,198,0.4)'; ctx.fillRect(lx + 5, ly + 5, 20, 4);      // 자물쇠가 달린 손잡이
+      if (name !== 'b1') { ctx.fillStyle = '#aaa593'; ctx.fillRect(lx - 2, ly - 30, 34, 20); ctx.fillStyle = 'rgba(40,38,34,0.7)'; ctx.fillRect(lx + 5, ly - 23, 8 + rand() * 12, 6); } else { ctx.fillStyle = 'rgba(190,180,150,0.5)'; raggedPath(ctx, lx + 14, ly - 20, 15, 9, rand, 0.4); ctx.fill(); }      // 번호표
+      if (name === 'g2' || name === 'l1') { ctx.fillStyle = 'rgba(196,188,160,0.75)'; raggedPath(ctx, w * 0.32, h * 0.3, 24, 17, rand, 0.4); ctx.fill(); }                 // 떼다 만 스티커
+      if (name === 'g1' || name === 'b2') for (let i = 0; i < 7; i++) { ctx.strokeStyle = `rgba(224,216,196,${0.3 + rand() * 0.3})`; ctx.lineWidth = 1 + rand() * 1.6; const a = h * (0.5 + rand() * 0.3); ctx.beginPath(); ctx.moveTo(w * (0.15 + rand() * 0.2), a); ctx.lineTo(w * (0.6 + rand() * 0.3), a + 30 + rand() * 90); ctx.stroke(); }      // 긁힌 자국
+    }
+    if (name === 'sofa') for (let i = 0; i < 40; i++) { ctx.strokeStyle = `rgba(${rand() < 0.5 ? '16,10,6' : '120,94,70'},${0.2 + rand() * 0.3})`; ctx.lineWidth = 0.6 + rand() * 1.4; let a = rand() * w, b = rand() * h; ctx.beginPath(); ctx.moveTo(a, b); for (let j = 0; j < 5; j++) ctx.lineTo(a += (rand() - 0.5) * 40, b += (rand() - 0.5) * 40); ctx.stroke(); }      // 갈라진 가죽
+    if (name !== 'board') {
+      stains(ctx, w, h, rand, 9, '70,56,30', h * 0.4, 0.22);
+      const g = ctx.createLinearGradient(0, h * 0.6, 0, h); g.addColorStop(0, 'rgba(40,32,18,0)'); g.addColorStop(1, 'rgba(40,32,18,0.55)'); ctx.fillStyle = g; ctx.fillRect(0, h * 0.6, w, h * 0.4);
+    }
+    speckle(ctx, w, h, rand, w * h / 90, '0,0,0', 0.15, 1.4);
+    ctx.restore();
+  }
+  return tex(c, { repeat: false });
+}
+
+// 벽에서 튀어나온 방 이름표들 (한 줄에 하나)
+export function signTexture(names) {
+  const w = 512, h = 160, [c, ctx] = canvas(w, h * names.length), rand = rng(5400);
+  names.forEach((name, i) => {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, i * h, w, h); ctx.clip(); ctx.translate(0, i * h);
+    ctx.fillStyle = '#b9b6a8'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#4c5f33'; ctx.fillRect(0, 0, w * 0.45, 26); ctx.fillStyle = '#8a5c33'; ctx.fillRect(w * 0.45, 0, w * 0.55, 26);
+    ctx.fillStyle = '#1e1e20'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    let size = 84; do ctx.font = `bold ${size--}px ${KO_FONT}`; while (ctx.measureText(name).width > w - 44);
+    ctx.fillText(name, w / 2, 96);
+    stains(ctx, w, h, rand, 8, '84,68,40', 150, 0.24); speckle(ctx, w, h, rand, 900, '0,0,0', 0.16, 1.4); ctx.restore();
+  });
+  return tex(c, { repeat: false });
 }
 
 // 복도 바닥. 질감 한 장 = 6 m, 1 m 타일 6×6장. 타일마다 색이 조금씩 다르고, 몇 장은 금이 가거나 모서리가 깨졌다.

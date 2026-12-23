@@ -1160,6 +1160,7 @@ function interact() {
     toast('열쇠로 잠금을 풀었다', 1800);
     return;
   }
+  if (aimed.kind === 'swing' && aimed.slide) { if (aimed.toggle(aimed.opened ? DOOR_SHUT : DOOR_OPEN)) doorSound(aimed.opened, doorSpot(aimed)); return; }     // 1학년부의 유리 미닫이문
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실 유리문
   if (aimed.kind === 'open') {                        // 교무실의 장, 서랍, 전자레인지
     if (aimed.locked) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); return; }

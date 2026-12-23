@@ -152,11 +152,12 @@ npx serve .
 | `src/classroom.js` | 교실·가구 배치와 충돌 상자. 책상과 의자는 인스턴싱으로 한 번에 그림 |
 | `src/office.js` | 교무실 안 (칸막이 책상, 의자, 책상 위 물건, 여닫는 서랍·장·전자레인지(E키), 서랍이나 장 속 아무 데나 들어 있는 학생자치실 열쇠, 어질러진 책상, 탁자 위 전자레인지·복합기, 키 큰 아이보리색 나무 장). 괴물이 나가면 교무실 유리문이 열려 있다. 맵의 방에 `"interior": "office"`를 적으면 들어감 |
 | `src/officefront.js` | 교무실 앞면 (유리벽, 여닫는 유리문, 복도의 수납장과 카트). 맵의 방에 `"front": "glass"`를 적으면 들어감 |
-| `src/classfront.js` | 교실과 같은 복도 쪽 칸막이(미닫이문·유리창·채광창)를 방 길이에 맞춰 세운다. 길수록 창이 많아진다. 맵에 `"front": "classroom"`을 적은 방(4층 미술실1)에 들어가고, 문은 잠겨 있다 |
-| `src/glassfront.js` | 1학년부·학생자치실의 유리벽과 유리문. `"interior"` 없이 `"front": "glass"`만 적은 방에 들어가고, 맵의 `"glass"`에 구간이 있으면 그만큼만 유리가 된다. `"lock": "councilKey"`처럼 적으면 그 열쇠로만 열린다 |
+| `src/northhall.js` | 4층 북쪽 복도(홈베이스~미술실1): 나무 미닫이문과 창, 칠한 벽, 사물함, 1학년부의 유리 미닫이문, 관리 시설 철문, 골목 둘. 맵의 `northHall`에 벽 조각을 북쪽부터 순서대로 적는다(`t` 종류, `z`, `d`). 방의 `"hall": "e"`나 `"w"`는 그쪽 벽을 여기서 세운다는 뜻. 나무 문은 모두 잠겨 있다 |
+| `src/hallkit.js` | 복도에 두는 물건(분리수거함, 노란 상자, 대걸레)과 색칠 도구. `corridorend.js`와 `northhall.js`가 같이 쓴다 |
+| `src/glassfront.js` | 학생자치실의 유리벽과 유리문. `"interior"` 없이 `"front": "glass"`만 적은 방에 들어가고, 맵의 `"glass"`에 구간이 있으면 그만큼만 유리가 된다. `"lock": "councilKey"`처럼 적으면 그 열쇠로만 열린다 |
 | `src/glasskit.js` | 위 두 파일이 같이 쓰는 유리벽 재료, 깨진 유리, 여닫는 유리문 |
 | `src/peel.js` | 뜯으려다 겉장만 벗겨져 하얀 속지가 보이는 스티커 (CCTV 안내문, 소화기 표지, 출입금지, 교무실 안내문, 소화전 사용방법) |
-| `src/railwindow.js` | 복도의 큰 창(미닫이, 돌 창턱, 안전봉 두 줄). 복도 끝과, 맵의 층에 적는 `corridorBays`(기둥 사이 벽)에 쓴다 |
+| `src/railwindow.js` | 복도의 큰 창(미닫이, 돌 창턱, 안전봉 두 줄). 복도 끝과, 맵의 층에 적는 `corridorBays`(기둥 사이 벽), `northHall`의 `windows`에 쓴다 |
 | `src/corridorend.js` | 4층 복도 끝(1-11 앞): 계단 문 옆 칠한 벽, 소화전함·소화기함·비상등, 기둥, 창과 봉, 청소함·분리수거함·대걸레. 맵의 층에 적는 `corridorEnd`(위치)와 `windows`의 `"type": "rails"`(창)을 읽는다 |
 | `src/corridor.js` | 복도 꾸미기 (낡은 벽·바닥·천장, 금, 빠진 천장 타일, 판자로 막은 창). 맵의 층에 적는 `windows`, `noWindows`, `ceilingDamage`를 읽음 |
 | `maps/school-map.json`의 `ceilingDamage` | 천장 타일이 꼭 빠져 있을 자리. `"type": "wires"`는 타일이 이미 떨어져 깨져 있고 전선 두 가닥이 나온 자리 (`corridor.js`) |

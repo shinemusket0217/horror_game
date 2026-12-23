@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TEX as T, part, tube, merge, matrix } from './classroom.js';
 import { FRONT_SHEET } from './textures.js';
 
-// 스테인리스 틀에 끼운 유리벽과 유리문에 쓰는 도구. 교무실(officefront.js)과 1학년부·학생자치실(glassfront.js)이 같이 쓴다.
+// 스테인리스 틀에 끼운 유리벽과 유리문에 쓰는 도구. 교무실(officefront.js), 학생자치실(glassfront.js), 1학년부(northhall.js)가 같이 쓴다.
 // 좌표: +z = 복도 쪽, 바닥 y = 0. Z = 유리 면
 export const P = 0.07, DOOR = 1.0, HEAD = 2.1, RAIL = 0.93, SEE = 0.62;   // 틀 굵기, 문 폭, 문 높이, 가운데 가로대, 안이 보이는 폭
 export const FROST = [[0.42, 0.72], [0.735, 1.32], [1.335, 1.65]];         // 불투명 시트를 붙인 높이. 사이사이는 가는 투명 줄

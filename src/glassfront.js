@@ -3,7 +3,7 @@ import { TEX as T, matrix } from './classroom.js';
 import { P, DOOR, HEAD, RAIL, SEE, glassKit, glassDoor } from './glasskit.js';
 import { wallUV } from './corridor.js';
 
-// 1학년부·학생자치실의 복도 쪽 유리벽. 2교무실(officefront.js)과 같은 틀·유리·유리문이다.
+// 학생자치실의 복도 쪽 유리벽. 2교무실(officefront.js)과 같은 틀·유리·유리문이다.
 // 문 옆 0.6 m만 안이 보이고, 나머지는 유리 뒤에 두께 30 cm 벽이 있다.
 // 맵의 방에 "front": "glass"가 있고 "interior"가 없으면 school.js가 부른다. 벽의 일부만 유리면 맵의 "glass"에 적은 구간만 바꾼다.
 //
