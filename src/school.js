@@ -4,6 +4,7 @@ import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, M
 import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildGlassFront } from './glassfront.js';
+import { buildStairDoors } from './firedoors.js';
 import { FALL_SPOT } from './falltile.js';
 import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoardedWindow } from './corridor.js';
 
@@ -718,6 +719,7 @@ export function buildFloor(scene, map, floorNo) {
     const b = fitWalls(plan);
     if (plain) rectBox(b, M.door);
     else if (b.type === 'shutter') shutter(b);
+    else if (b.type === 'stairDoors') buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall: M.wall, colliders });
     else {
       fireDoor(b);
       box(b.x, b.x + b.w, opt.doorHeight, CH, b.z, b.z + b.d, M.wall);

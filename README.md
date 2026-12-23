@@ -102,7 +102,7 @@ npx serve .
 - 벽은 처음 교실의 복도 벽처럼 오래된 페인트(벗겨진 자국) + 아래 걸레받이. 복도를 향한 바깥벽에는 5.5 m마다 어두운 창(폭 2 m, 나무 창살). 복도 바닥·천장과 특별실 안은 아직 회색 상자
 - `doors`, `wallHoles`, `innerDoors` 자리는 벽을 뚫음 (문 높이 2.1 m, 벽 구멍 높이 1.9 m — 파일 `meta`에 `doorHeight`, `holeHeight`가 있으면 그 값)
 - `kind: open`은 벽 없음, `kind: void`는 바닥·천장 없음
-- `walls`, `pillars`, `barriers`(문은 문 높이의 회색 철제 방화문, 셔터는 셔터함과 레일이 달린, 바닥까지 내려온 방화셔터), `elevator`(통로 + 닫힌 문), `breakableWalls`, `collapsed`(잔해 더미, 못 지나감), `fireAlarm`도 세움
+- `walls`, `pillars`, `barriers`(문은 문 높이의 회색 철제 방화문, 셔터는 셔터함과 레일이 달린, 바닥까지 내려온 방화셔터, `stairDoors`는 계단실 방화문 두 짝(`firedoors.js`, `"open": true`면 열린 모습)), `elevator`(통로 + 닫힌 문), `breakableWalls`, `collapsed`(잔해 더미, 못 지나감), `fireAlarm`도 세움
 - 계단은 아직 자리만 어둡게 표시 (바닥에 이름)
 - 방 이름표가 첫 번째 문 위 복도 쪽에 붙음
 - 좌표는 코드에 없고 전부 파일에서 읽음 (`src/school.js`)

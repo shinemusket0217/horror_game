@@ -1324,3 +1324,62 @@ export function keyRackTexture() {
   speckle(ctx, W, H, rand, 500, '70,60,40', 0.22, 1.8);
   return tex(c, { repeat: false });
 }
+
+// 계단실 방화문(firedoors.js)의 문짝 두 개와 CCTV 안내문. east 문짝은 경첩이 오른쪽, west는 왼쪽 (복도에서 볼 때)
+export const FIRE_LEAF = { w: 1024, h: 1120, cells: { west: [0, 0, 508, 830], east: [512, 0, 508, 830], sign: [0, 836, 400, 282] } };
+export function fireLeafTexture() {
+  const { w: W, h: H, cells } = FIRE_LEAF, rand = rng(2093), [c, ctx] = canvas(W, H);
+  const at = (name, draw) => { const [x, y, w, h] = cells[name]; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); draw(w, h); ctx.restore(); };
+  const blob = (x, y, r, sq) => { ctx.beginPath(); for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2, q = r * (0.5 + rand() * 0.8); ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * sq); } ctx.closePath(); ctx.fill(); };
+  for (const name of ['west', 'east']) at(name, (w, h) => {
+    ctx.fillStyle = '#c9c2ac'; ctx.fillRect(0, 0, w, h);
+    stains(ctx, w, h, rand, 14, '120,104,70', 190, 0.13);
+    stains(ctx, w, h, rand, 7, '84,78,62', 120, 0.12);
+    const g = ctx.createLinearGradient(0, h * 0.72, 0, h);                       // 아래쪽 물때
+    g.addColorStop(0, 'rgba(74,58,34,0)'); g.addColorStop(1, 'rgba(66,48,26,0.5)');
+    ctx.fillStyle = g; ctx.fillRect(0, h * 0.72, w, h * 0.28);
+    const free = name === 'west' ? w - 32 : 32;                                 // 손잡이 둘레의 손때
+    const hand = ctx.createRadialGradient(free, h * 0.55, 20, free, h * 0.55, 150);
+    hand.addColorStop(0, 'rgba(60,50,34,0.2)'); hand.addColorStop(1, 'rgba(60,50,34,0)');
+    ctx.fillStyle = hand; ctx.fillRect(0, h * 0.4, w, h * 0.35);
+    for (let i = 0; i < 9; i++) {                                               // 허리 높이에 부딪혀 벗겨진 칠
+      const x = 30 + rand() * (w - 60), y = h * (0.47 + rand() * 0.11), r = 3 + rand() * 9;
+      ctx.fillStyle = 'rgba(232,226,208,0.8)'; blob(x, y, r * 1.35, 0.8);
+      ctx.fillStyle = rand() < 0.6 ? '#7d7c70' : '#6d5136'; blob(x, y, r, 0.8);
+    }
+    for (let i = 0; i < 16; i++) {                                              // 바닥에서 올라온 녹
+      const x = rand() * w, y = h - rand() * rand() * 70, r = 4 + rand() * 13;
+      ctx.fillStyle = `rgba(${96 + rand() * 40 | 0},${54 + rand() * 16 | 0},26,${0.35 + rand() * 0.4})`; blob(x, y, r, 0.6);
+    }
+    for (let i = 0; i < 7; i++) {                                               // 흘러내린 자국
+      const x = rand() * w, y = rand() * h * 0.4, l = 80 + rand() * 260, s = ctx.createLinearGradient(0, y, 0, y + l);
+      s.addColorStop(0, 'rgba(98,76,44,0.26)'); s.addColorStop(1, 'rgba(98,76,44,0)');
+      ctx.fillStyle = s; ctx.fillRect(x, y, 2 + rand() * 5, l);
+    }
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 22; i++) {                                              // 긁힌 자국
+      const x = rand() * w, y = h * (0.35 + rand() * 0.6), a = (rand() - 0.5) * 0.9, l = 10 + rand() * 60;
+      ctx.strokeStyle = rand() < 0.5 ? 'rgba(80,72,56,0.35)' : 'rgba(236,230,214,0.35)'; ctx.lineWidth = 0.8 + rand();
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+    }
+    speckle(ctx, w, h, rand, 1400, '60,50,34', 0.16, 1.3);
+    ctx.strokeStyle = 'rgba(70,62,46,0.4)'; ctx.lineWidth = 3; ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+  });
+  at('sign', (w, h) => {
+    ctx.fillStyle = '#ddd8c9'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#1b1b1c'; ctx.lineWidth = 22; ctx.strokeRect(18, 18, w - 36, h - 36);
+    ctx.fillStyle = '#1b1b1c';                                                  // 카메라 그림
+    ctx.fillRect(42, 48, 9, 74); ctx.fillRect(42, 92, 34, 9);
+    ctx.save(); ctx.translate(112, 84); ctx.rotate(0.2);
+    ctx.beginPath(); ctx.moveTo(-54, -20); ctx.quadraticCurveTo(0, -44, 58, -14); ctx.lineTo(58, 2); ctx.lineTo(-42, 20); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(34, 16, 17, 21, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ddd8c9'; ctx.beginPath(); ctx.ellipse(36, 17, 9, 12, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1b1b1c'; ctx.beginPath(); ctx.arc(38, 18, 5, 0, 7); ctx.fill(); ctx.restore();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#a8382c'; ctx.font = `bold 62px ${KO_FONT}`; ctx.fillText('CCTV', 278, 96, 170);
+    ctx.fillStyle = '#1b1b1c'; ctx.font = `bold 58px ${KO_FONT}`; ctx.fillText('녹화중입니다', w / 2, 192, w - 76);
+    stains(ctx, w, h, rand, 5, '128,98,48', 130, 0.24);
+    speckle(ctx, w, h, rand, 200, '70,56,34', 0.2, 1.4);
+  });
+  return tex(c, { repeat: false });
+}
