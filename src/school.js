@@ -6,6 +6,7 @@ import { buildOfficeFront } from './officefront.js';
 import { buildGlassFront } from './glassfront.js';
 import { buildStairDoors } from './firedoors.js';
 import { buildCorridorEnd } from './corridorend.js';
+import { bayWindows, buildBayWindows } from './railwindow.js';
 import { FALL_SPOT } from './falltile.js';
 import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoardedWindow } from './corridor.js';
 
@@ -30,6 +31,7 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //   windows        판자로 막은 창 { x, z, side, width } (바깥벽 위의 점)
 //   pillars        "late": true면 나중에 세운 기둥. 천장 타일과 금의 자리를 고를 때 세지 않아서 다른 곳은 그대로 남는다
 //   corridorEnd    1-11 앞 복도 끝의 칠한 벽·소화전함·창·청소도구 (corridorend.js). x + w = 막다른 벽면, z = 계단 쪽 벽면
+//   corridorBays   기둥 사이 벽에 큰 창을 낸다 { x, w = 기둥 사이, z = 벽면, windows = 1이면 왼쪽 기둥 옆에 하나 } (railwindow.js)
 //   noWindows      이 사각형 안의 바깥벽에는 저절로 생기는 어두운 창을 내지 않는다
 //   ceilingDamage  천장 타일이 꼭 빠져 있을 자리 { x, z, type: miss | gap | hang | wires } (나머지는 알아서 흩는다. wires = 떨어져 깨진 타일과 늘어진 전선 두 가닥)
 //   벽             오래된 페인트 + 걸레받이 (corridor.js). 복도를 향한 바깥벽에는 어두운 창.
@@ -459,6 +461,8 @@ export function buildFloor(scene, map, floorNo) {
   // 맵에 직접 적은 창: 벽에 창 높이만큼 구멍을 뚫고 판자로 막은 창을 넣는다 (side = 창이 난 바깥벽 쪽)
   const BOARD = { y0: 0.95, y1: 2.3 }, boarded = plain ? [] : (F.windows || []);
   for (const w of boarded) holes.push({ orient: w.side === 'n' || w.side === 's' ? 'x' : 'z', x: w.x, z: w.z, half: w.width / 2, h: w.y1 ?? BOARD.y1, sill: w.y0 ?? BOARD.y0 });
+  const bays = plain ? [] : (F.corridorBays || []);
+  for (const w of bays.flatMap(bayWindows)) holes.push({ orient: 'x', x: (w.L + w.R) / 2, z: w.z - T / 2, half: (w.R - w.L) / 2, h: w.y1, sill: w.y0 });
   for (const d of F.innerDoors || []) holes.push({ orient: null, x: d.x, z: d.z, half: d.width / 2, h: opt.doorHeight });
 
   // 엘리베이터: 통로 벽 + 문 자리에 구멍, 문짝은 닫힌 채로
@@ -609,6 +613,7 @@ export function buildFloor(scene, map, floorNo) {
     // 복도를 걷는 사람(intruder.js)이 지나가는 줄: 1-11 앞 복도 남쪽
     const start = prefabs.find((p) => p.room.prefab), noHang = (x, z) => start && Math.abs(z - start.group.position.z) < 6.9;
     buildCorridor(scene, { ...plan, wired, faces, keepOut, panels, rand: rnd, Y, H: CH, ceiling: M.ceiling, noHang });
+    buildBayWindows(scene, bays, { Y, depth: T, wood: M.wood });
     for (const w of boarded) {
       if (w.type === 'rails') continue;                          // 복도 끝의 창 (corridorend.js)
       const [nx, nz] = { e: [-1, 0], w: [1, 0], n: [0, 1], s: [0, -1] }[w.side], g = new THREE.Group();

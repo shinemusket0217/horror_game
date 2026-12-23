@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { part, tube, merge, matrix, boxUV } from './classroom.js';
-import { END_SHEET, END_WALL, endSheetTexture, endWallTexture, terrazzoTexture, glassCrackTexture } from './textures.js';
+import { part, tube, merge, matrix } from './classroom.js';
+import { END_SHEET, END_WALL, endSheetTexture, endWallTexture } from './textures.js';
 import { wallUV } from './corridor.js';
+import { railWindow, railWindowMaterials } from './railwindow.js';
 
 // 4층 복도 끝 (1-11 앞): 계단 방화문 옆 벽부터 막다른 벽의 창까지. 실제 복도 사진을 보고 만들었다. (맵의 "corridorEnd")
 //   계단 쪽 벽(N): [파란 칠 + 계단 그림][흰 띠][회갈색/파란 칸, 비상등][흰 띠][회색 벽: 소화전함, 피난안내도, 소화기함]
@@ -18,12 +19,8 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     print: std({ map, roughness: 0.6, ...front }),                               // 앞면 그림과 안내문
     art: std({ map: endWallTexture(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
     steel: std({ color: 0x8b8a86, metalness: 0.5, roughness: 0.4 }),
-    alu: std({ color: 0xa8aaa8, metalness: 0.6, roughness: 0.5 }),
     lamp: std({ color: 0xb01a12, emissive: 0xff1808, emissiveIntensity: 0.9, roughness: 0.3 }),       // 소화전 위치표시등: 비상 전원이라 아직 켜져 있다
-    night: std({ color: 0x0b0f16, roughness: 0.1, metalness: 0.4, emissive: 0x16243a, emissiveIntensity: 0.12 }),
-    stone: std({ map: terrazzoTexture(), color: 0x9a948a, roughness: 0.4 }),
-    crack: std({ map: glassCrackTexture(), transparent: true, depthWrite: false, roughness: 0.15, metalness: 0.2, ...front }),
-    wall, wood, skirting: skirtingMat,
+    ...railWindowMaterials(wood),
   };
   const N = matrix(0, 0, Z), E = matrix(x1, 0, Z, 0, -Math.PI / 2, 0);
   // 문 벽과 옆방 벽이 맞닿은 자리: 속에 묻힌 옆면이 칠 위로 가는 선처럼 비치므로 그 면을 뺀다
@@ -42,7 +39,6 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
   let side = N;
   const bins = {}, put = (k, geo, at) => { if (at) geo.applyMatrix4(at); (bins[k] ||= []).push(geo.applyMatrix4(side)); };
   const slab = (u0, u1, y0, y1, d0, d1) => part(u1 - u0, y1 - y0, d1 - d0, (u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2);
-  const wooden = (...a) => { const g = slab(...a), [u0, u1, y0, y1, d0, d1] = a; return boxUV(g, u1 - u0, y1 - y0, d1 - d0, 1); };
   const cellUV = (geo, name, f) => {
     const [sx, sy, sw, sh] = END_SHEET.cells[name], p = geo.attributes.position, uv = geo.attributes.uv;
     for (let i = 0; i < p.count; i++) { const [a, b] = f(i, p, uv); uv.setXY(i, (sx + 2 + a * (sw - 4)) / END_SHEET.w, 1 - (sy + 2 + (1 - b) * (sh - 4)) / END_SHEET.h); }
@@ -130,22 +126,7 @@ export function buildCorridorEnd(scene, { door, x1, Y, CH, win, wall, wood, skir
     scene.add(m, s);
     block(0, PILLAR.w, PILLAR.d);
   }
-  {                                                                                // 창: 아래는 미닫이 두 짝, 위는 고정창 두 칸. 봉 두 줄
-    const { y0, y1 } = win, c = win.z - Z, L = c - win.width / 2, R = c + win.width / 2, T = 0.07, tr = y0 + (y1 - y0) * 0.68, f0 = -0.15, f1 = -0.05;
-    put('night', slab(L, R, y0, y1, win.depth * -1, f0 + 0.03));
-    put('stone', slab(L - 0.04, R + 0.04, y0 - 0.04, y0 + 0.002, -0.02, 0.05)); put('stone', slab(L, R, y0 - 0.001, y0 + 0.002, -win.depth, 0));
-    for (const a of [[L, R, y0, y0 + T], [L, R, y1 - T, y1], [L, R, tr, tr + T], [L, L + T, y0 + T, y1 - T], [R - T, R, y0 + T, y1 - T], [c - T / 2, c + T / 2, y0 + T, tr], [c - T / 2, c + T / 2, tr + T, y1 - T]]) put('wood', wooden(...a, f0, f1));
-    for (const [a, b, d] of [[L + T, c + 0.03, 0.02], [c - 0.03, R - T, 0]]) {      // 미닫이 창짝의 틀
-      const q0 = f0 + 0.035 + d, q1 = q0 + 0.03, s = 0.045;
-      for (const e of [[a, b, y0 + T, y0 + T + s], [a, b, tr - s, tr], [a, a + s, y0 + T, tr], [b - s, b, y0 + T, tr]]) put('wood', wooden(...e, q0, q1));
-    }
-    put('crack', new THREE.PlaneGeometry(0.9, 0.9).translate(c + 0.55, (y0 + tr) / 2 + 0.05, f0 + 0.036));
-    put('crack', new THREE.PlaneGeometry(0.42, 0.42).rotateZ(1.9).translate(L + 0.4, tr + T + 0.16, f0 + 0.036));
-    for (const y of [1.4, 1.62]) {
-      put('alu', tube(0.014, win.width + 0.1, c, y, 0.12, 0, 0, Math.PI / 2));
-      for (const u of [L - 0.05, R + 0.05]) { put('alu', disc(0.026, 0.008, u, y, 0)); put('alu', disc(0.011, 0.13, u, y, 0)); }
-    }
-  }
+  railWindow(put, { L: win.z - Z - win.width / 2, R: win.z - Z + win.width / 2, y0: win.y0, y1: win.y1, depth: win.depth, cracks: [[1, false, 0.9, 0], [0, true, 0.42, 1.9]] });
   {                                                                                // 청소함: 오른쪽 절반은 위가 뚫려 빗자루가 꽂혀 있다
     const u0 = 0.43, w = 0.82, h = 1.1, D = 0.44, u1 = u0 + w, mid = u0 + w * 0.44;
     put('sheet', paint(slab(u0, u1, 0, h, 0.01, D), 'beige'));
