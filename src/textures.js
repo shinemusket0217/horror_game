@@ -1311,7 +1311,7 @@ export function knurlTexture() {
 // 교무실의 키 큰 아이보리색 나무 장, 전자레인지, 복합기 (office.js)
 export const OFFICE_GEAR = { size: 1024, cells: {
   leaf0: [0, 0, 172, 1024], leaf1: [176, 0, 172, 1024], ivory: [352, 0, 160, 500], inside: [352, 504, 160, 300], plastic: [352, 808, 160, 212],
-  oven: [516, 0, 508, 300], tray: [516, 304, 508, 170], panel: [516, 478, 400, 130], charcoal: [516, 612, 200, 200], glass: [720, 612, 300, 200], shirt: [516, 816, 200, 204], coffee: [720, 816, 300, 204],
+  oven: [516, 0, 508, 300], tray: [516, 304, 508, 170], panel: [516, 478, 400, 130], charcoal: [516, 612, 200, 200], glass: [720, 612, 300, 200], coffee: [720, 816, 300, 204],
   white: [920, 478, 50, 130], metal: [974, 478, 50, 130],
 } };
 export function officeGearTexture() {
@@ -1352,7 +1352,6 @@ export function officeGearTexture() {
   at('plastic', '#b9b6aa', (w, h) => dirt(w, h, 0.7));
   at('charcoal', '#2b2b2c', (w, h) => speckle(ctx, w, h, rand, 900, '190,186,176', 0.14));
   at('glass', '#0b0c0e', (w, h) => { stains(ctx, w, h, rand, 5, '120,116,100', 90, 0.12); speckle(ctx, w, h, rand, 500, '200,196,184', 0.18); });
-  at('shirt', '#a39d8c', (w, h) => { for (let k = 0; k < 9; k++) shade(k * w / 9, 0, w / 9, h, (k + 1) * w / 9, 0, 'rgba(40,36,28,0.05)', 'rgba(40,36,28,0.5)'); dirt(w, h, 1.3); });
   at('coffee', '#4e3a26', (w, h) => {                                              // 말라붙은 커피: 가장자리로 갈수록 짙다
     const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.4); g.addColorStop(0, 'rgba(104,82,56,0.7)'); g.addColorStop(0.62, 'rgba(84,62,40,0.4)'); g.addColorStop(1, 'rgba(44,26,12,0.85)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); speckle(ctx, w, h, rand, 900, '30,18,8', 0.3);

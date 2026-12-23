@@ -198,23 +198,22 @@ export function buildOffice(parent, { W, D, H }) {
   };
 
   // 책상 밑 바퀴 달린 3단 서랍. open: 위에서부터 칸마다 빠져나온 길이. live: 칸마다 열고 닫을 수 있다
-  const pedestal = (at, open = [], live = null) => {
+  const pedestal = (at, open = [], live = false) => {
     put('white', part(0.4, 0.56, 0.54, 0, 0.34, 0), at);
     [[0.535, 0.13], [0.385, 0.13], [0.185, 0.23]].forEach(([y, h], i) => {
       const o = open[i] || 0, y0 = y - h / 2 + 0.015;
       put('dark', part(0.39, 0.008, 0.008, 0, y + h / 2 + 0.008, 0.272), at);
       put('screen', part(0.38, h, 0.002, 0, y, 0.271), at);                  // 빈 속
-      const build = (m) => {                                                 // 앞판, 손잡이, 뒤로 뻗은 통 (닫혀 있으면 몸통 속에 묻힌다)
+      const build = (m) => {                                                 // 앞판, 손잡이, 뒤로 뻗은 통 (닫혀 있으면 몸통 속에 묻힌다. 바닥은 어두워야 은색 열쇠가 눈에 띈다)
         gear(part(0.384, h, 0.016, 0, y, 0.276), 'white', m); gear(part(0.14, 0.014, 0.022, 0, y + h / 2 - 0.035, 0.29), 'metal', m);
-        gear(part(0.34, 0.006, 0.36, 0, y0, 0.088), 'metal', m); gear(part(0.34, h - 0.04, 0.006, 0, y - 0.008, -0.09), 'metal', m);
+        gear(part(0.34, 0.006, 0.36, 0, y0, 0.088), 'charcoal', m); gear(part(0.34, h - 0.04, 0.006, 0, y - 0.008, -0.09), 'metal', m);
         for (const s of [-1, 1]) gear(part(0.006, h - 0.04, 0.36, s * 0.17, y - 0.008, 0.088), 'metal', m);
-        live?.[i]?.(m.clone().multiply(matrix(0, y0 + 0.004, 0.1)));         // 든 것
       };
       if (!live) { build(at.clone().multiply(matrix(0, 0, o))); return; }
       const box = new THREE.Box3(new THREE.Vector3(-0.192, y - h / 2, 0), new THREE.Vector3(0.192, y + h / 2, 0.3));
       const slide = (k) => k * 0.3;
-      const [kx, ky, kz] = live[i]?.key || [0, 0, 0.1], door = openable({ what: 'drawer', name: '서랍', base: at, build, box: (k) => { box.min.z = 0.262 - slide(k); return box; }, start: o / 0.3, sec: [0.55, 0.45], move: (leaf, k) => { leaf.position.z = slide(k); } });
-      hiding.push({ leaf: door.leaf, at: new THREE.Vector3(kx, y0 + 0.009 + ky, kz), ry: 1.2, doors: [door] });
+      const door = openable({ what: 'drawer', name: '서랍', base: at, build, box: (k) => { box.min.z = 0.262 - slide(k); return box; }, start: o / 0.3, sec: [0.55, 0.45], move: (leaf, k) => { leaf.position.z = slide(k); } });
+      hiding.push({ leaf: door.leaf, at: new THREE.Vector3(0, y0 + 0.009, 0.13), ry: 1.2, doors: [door] });
     });
     for (const a of [-0.16, 0.16]) for (const b of [-0.22, 0.22]) put('dark', tube(0.025, 0.03, a, 0.028, b, 0, 0, Math.PI / 2), at);
   };
@@ -352,11 +351,6 @@ export function buildOffice(parent, { W, D, H }) {
   const on = (s, x, z, ry = 0) => world(s, x, Y, z, ry);
   const [A, B, C, E] = seats;                    // 안쪽 왼쪽, 안쪽 오른쪽, 문 쪽 왼쪽, 문 쪽 오른쪽 (문에서 봤을 때)
   seats.forEach((s, i) => desk(s.at, i === 0 || i === 3 ? 1 : -1));
-  // 서랍에 든 것 (m = 서랍 바닥 가운데)
-  const pensIn = (m) => { for (let i = 0; i < 4; i++) gear(tube(0.004, 0.14, -0.05 + i * 0.035, 0.005, 0.02 - i * 0.012, Math.PI / 2, 0.5 * (i % 3) - 0.4, 0), i % 2 ? 'charcoal' : 'metal', m); gear(part(0.05, 0.03, 0.1, 0.11, 0.015, -0.03, 0, 0.4), 'charcoal', m); };
-  const bookIn = (m) => { gear(part(0.15, 0.022, 0.21, -0.06, 0.011, -0.03, 0, 0.2), 'charcoal', m); gear(part(0.146, 0.016, 0.21, -0.058, 0.011, -0.031, 0, 0.2), 'white', m); };
-  const papersIn = (m) => { gear(part(0.206, 0.02, 0.29, 0.03, 0.01, -0.02, 0, -0.08), 'white', m); put('sheet', print('letter', 0.206, 0.29), m.clone().multiply(matrix(0.03, 0.0212, -0.02, 0, -0.08, 0))); };
-  pensIn.key = [-0.1, 0, 0.12]; bookIn.key = [0.09, 0, 0.13]; papersIn.key = [0.03, 0.0215, 0.09];      // 열쇠가 놓이는 자리 (서랍 좌표)
   // A: 채점하다 만 자리. 모니터가 뒤로 넘어가 화면이 깨졌고, 연필꽂이가 쏟아졌고, 마우스는 책상 끝에 매달려 있다
   tumble(on(A, -0.2, -0.05, 0.3), -1.4, 0, 0, (m) => monitor(m, 0.03)); shards('screen', on(A, -0.13, 0.12), 12, 0.13, 0.017);
   keyboard(on(A, -0.43, 0.13, -0.42)); for (let i = 0; i < 9; i++) put('dark', part(0.015, 0.008, 0.015, 0, 0.0045, 0), on(A, -0.2 + near(0.2), 0.14 + near(0.06), mess() * 3));      // 빠진 글쇠
@@ -365,7 +359,7 @@ export function buildOffice(parent, { W, D, H }) {
   papers(on(A, 0.47, 0.17, -0.3), 'exam', 30); [[0.36, 0.0, 0.5], [0.56, 0.31, -0.7], [0.3, -0.17, -0.2], [0.57, -0.12, 1.2]].forEach(([x, z, r], i) => loose(on(A, x, z, r).multiply(matrix(0, i === 1 ? 0.034 : 0, 0)), i % 2 ? 'exam' : 'letter', i));
   tumble(on(A, -0.56, -0.2, 0.5), 0, 0, Math.PI / 2, (m) => put('dark', new THREE.CylinderGeometry(0.036, 0.034, 0.1, 14), m));
   for (let i = 0; i < 6; i++) pen(on(A, -0.52 + near(0.13), -0.08 + near(0.09), 0.4 + near(0.9)).multiply(matrix(0, i * 0.0006, 0)), i);
-  tower(world(A, -0.49, 0, -0.05, 0.24)); pedestal(world(A, 0.4, 0, 0.09, -0.17), [], [pensIn, bookIn, papersIn]); pin(A, 'memo0', 0.075, 0.075, 0.3, 1.02, 0.06); pin(A, 'memo1', 0.075, 0.075, 0.4, 0.99, -0.42);
+  tower(world(A, -0.49, 0, -0.05, 0.24)); pedestal(world(A, 0.4, 0, 0.09, -0.17), [], true); pin(A, 'memo0', 0.075, 0.075, 0.3, 1.02, 0.06); pin(A, 'memo1', 0.075, 0.075, 0.4, 0.99, -0.42);
   // B: 책이 많은 자리. 책이 쓰러졌고, 모니터는 앞으로 엎어졌고, 키보드는 줄에 매달려 있다
   books(on(B, -0.66, -0.22), 0, 13, (i, x, w, h) => {
     if (i < 5) return null;
@@ -377,7 +371,7 @@ export function buildOffice(parent, { W, D, H }) {
   tumble(on(B, 0.33, -0.08, -0.22), 1.5, 0, 0, (m) => monitor(m)); shards('screen', on(B, 0.3, 0.14), 9, 0.09, 0.015);
   wire([[0.42, 0.006, -0.05], [0.46, 0.005, 0.14], [0.47, 0.005, 0.215], [0.47, -0.006, 0.238], [0.468, -0.08, 0.246], [0.44, -0.17, 0.25]], world(B, 0, Y, 0));
   keyboard(world(B, 0.4, Y - 0.245, 0.243).multiply(matrix(0, 0, 0, 0, 0, 0.2)).multiply(matrix(0, 0, 0, Math.PI / 2, 0, 0)));
-  loose(on(B, -0.3, 0.38, 0.6), 'letter', 0); loose(on(B, -0.52, 0.02, -0.3), 'table', 1); tumble(on(B, -0.2, 0.3, 0.5), 0, 0, Math.PI / 2, mug); pedestal(world(B, -0.4, 0, 0.08, -0.12), [0.05], [papersIn, null, bookIn]);
+  loose(on(B, -0.3, 0.38, 0.6), 'letter', 0); loose(on(B, -0.52, 0.02, -0.3), 'table', 1); tumble(on(B, -0.2, 0.3, 0.5), 0, 0, Math.PI / 2, mug); pedestal(world(B, -0.4, 0, 0.08, -0.12), [0.05], true);
   tumble(world(B, 0.3, 0, 0.04, 0.5), 0, 0, Math.PI / 2, tower);              // 컴퓨터는 옆으로 넘어졌다
   pin(B, 'table', 0.21, 0.297, 0.02, 1.0, 0.16);
   // C: 비어 가는 자리. 수화기가 줄에 매달려 있고, 컵이 깨졌고, 달력은 엎어졌다
@@ -401,7 +395,7 @@ export function buildOffice(parent, { W, D, H }) {
   [[0.33, 0.12, 0.9], [0.44, 0.26, 0.4], [0.27, 0.05, 1.5], [0.58, 0.35, -0.3]].forEach(([x, z, r], i) => loose(on(E, x, z, r), ['letter', 'exam', 'table', 'exam'][i], i));
   tumble(on(E, 0.22, -0.27, 0.2), 0, 0, Math.PI / 2, (m) => put('dark', new THREE.CylinderGeometry(0.036, 0.034, 0.1, 14), m));
   for (let i = 0; i < 5; i++) pen(on(E, 0.18 + near(0.12), -0.16 + near(0.06), near(1.4)).multiply(matrix(0, 0.006, 0)), i);
-  tower(world(E, -0.5, 0, -0.04, -0.2)); pedestal(world(E, 0.4, 0, 0.09, 0.19), [0, 0.07], [bookIn, pensIn, papersIn]);
+  tower(world(E, -0.5, 0, -0.04, -0.2)); pedestal(world(E, 0.4, 0, 0.09, 0.19), [0, 0.07], true);
   pin(E, 'letter', 0.21, 0.297, 0.55, 1.03, -0.03); pin(E, 'memo3', 0.075, 0.075, 0.18, 1.05, 0.1); pin(E, 'memo0', 0.075, 0.075, 0.28, 1.02, -0.6);
 
   // ── 의자: 저마다 다르게 빠져 있고, 하나는 넘어져 있다 ──
@@ -479,17 +473,10 @@ export function buildOffice(parent, { W, D, H }) {
       gear(part(iw, t, CD, 0, CH - t / 2, CD / 2), 'ivory', at);
       put('dark', part(iw - 0.02, FOOT, CD - 0.05, 0, FOOT / 2, (CD - 0.05) / 2), at);
       gear(part(iw - t * 2, CH - FOOT - t, 0.01, 0, FOOT + (CH - FOOT - t) / 2, 0.006), 'inside', at); gear(part(iw - t * 2, 0.01, CD - 0.03, 0, FOOT + 0.006, (CD - 0.03) / 2), 'inside', at);
-      if (open) {                                                                 // 열린 틈으로 보이는 속: 어두운 안벽, 선반, 옷걸이 봉, 걸린 옷 두 벌
+      if (open) {                                                                 // 열린 틈으로 보이는 속: 어두운 안벽, 선반, 옷걸이 봉. 열쇠가 잘 보이게 비워 둔다
         for (const s of [-1, 1]) gear(part(0.004, CH - FOOT - t, CD - 0.04, s * (iw / 2 - t - 0.003), FOOT + (CH - FOOT - t) / 2, (CD - 0.04) / 2), 'inside', at);
         gear(part(iw - t * 2, 0.016, CD - 0.05, 0, 1.86, (CD - 0.05) / 2), 'inside', at);
         put('alu', tube(0.011, iw - t * 2, 0, 1.78, CD / 2, 0, 0, Math.PI / 2), at);
-        for (const [x, name, len] of [[-0.17, 'shirt', 0.78], [0.02, 'charcoal', 1.1]]) {
-          const g = cushion(0.44, len, 0.09, 0.044), p = g.attributes.position;
-          for (let k = 0; k < p.count; k++) { const v = p.getY(k) / len + 0.5; p.setX(k, p.getX(k) * (v > 0.86 ? 1 - (v - 0.86) * 3.6 : 0.92 + 0.08 * Math.sin(v * 9))); p.setZ(k, p.getZ(k) * (1 + 0.25 * Math.sin(p.getX(k) * 40))); }
-          g.computeVertexNormals();
-          const m = at.clone().multiply(matrix(x, 1.7 - len / 2, CD / 2, 0, Math.PI / 2 - 0.25, 0));
-          gear(g, name, m); put('alu', tube(0.0025, 0.1, 0, len / 2 + 0.04, 0), m);
-        }
       }
       const doors = [];
       for (const s of [-1, 1]) {                                                  // 문짝: 원점 = 경첩 쪽 아래. 가운데 장만 열리고 나머지는 잠겨 덜컹거린다
