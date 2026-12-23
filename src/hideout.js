@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GlassBurst } from './glassburst.js';
+import { TvStatic } from './tvstatic.js';
 
 // 숨는 곳: 앞벽 왼쪽 구석. 방 조사가 끝나면 벽에 걸린 TV가 삐걱거리기 시작하고(loosen), TV가 시야에 들어오면
 // 떨어진다(fall): 똑바로 떨어져 아래 모서리가 흰 충전함 윗면에 부딪히고 → 그 모서리를 축으로 화면 쪽으로 넘어가 →
@@ -46,6 +47,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
   cr.position.set(0.1, 0.05, TV.d / 2 + 0.004);
   cr.renderOrder = 1;
   g.add(cr);
+  const fizz = new TvStatic(g, TV);
   // TV가 떨어진 뒤 벽에 남는 거치대
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.008), bracket);
   plate.position.set(TV.x, TV.y, fz + 0.004);
@@ -115,7 +117,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
   const hideout = {
     group: g,
     collider: { x: rest.x, z: rest.z, hx: TV.w / 2, hz: 0.24, rot: -SKEW },
-    onCreak: () => {}, onSlam: () => {}, onHit: () => {}, onCrash: () => {},
+    onCreak: () => {}, onFizz: () => {}, onSlam: () => {}, onHit: () => {}, onCrash: () => {},
     get mode() { return mode; },
     loosen() { if (mode === 'hung') { mode = 'loose'; t = 0; this.onCreak(); } },
     fall() {
@@ -127,6 +129,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
     },
     hang() {                              // 떨어지기 전으로 (장면 다시 보기)
       burst.clear();
+      fizz.off();
       mode = 'hung';
       t = 0;
       g.position.copy(home);
@@ -138,6 +141,11 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
       pivot.copy(end);
       place(SKEW);
       if (!burst.mesh.visible) { splash(); burst.finish(); }      // 떨어지는 걸 건너뛰었어도 파편은 바닥에 있다
+    },
+    // 컷신이 시작된 뒤 t초: 화면이 조금씩 치지직거린다. null이면 끈다
+    crackle(t) {
+      const hit = t === null ? fizz.off() : fizz.update(t);
+      if (hit) this.onFizz(hit[1] - hit[0], hit[2]);
     },
     update(dt) {
       burst.update(dt);

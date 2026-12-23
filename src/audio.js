@@ -313,6 +313,25 @@ export function stopCreak() {
   creakOut = null;
 }
 
+// 떨어진 TV 화면이 '치지직' (dur초, k: 세기): 잘게 끊기는 잡음 + 전기가 떠는 '지지지'
+export function tvFizzSound(dur, k, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 2.6, max: 1, life: dur + 0.4 }), r = Math.random;
+  for (let s = 0; s < dur; s += 0.012 + r() * 0.03) {
+    if (r() < 0.15) s += 0.03 + r() * 0.05;                     // 뚝뚝 끊긴다
+    burst(a, t + s, out, { dur: 0.02 + r() * 0.05, type: 'bandpass', freq: 2600 + r() * 4200, q: 0.7, gain: (0.45 + r() * 1.0) * k, attack: 0.001 });
+  }
+  const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+  o.type = 'sawtooth'; o.frequency.value = 120;
+  f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 1.2;
+  g.gain.setValueAtTime(0, t);
+  for (let s = 0; s < dur; s += 0.03 + r() * 0.04) g.gain.setValueAtTime(r() < 0.3 ? 0 : (0.18 + r() * 0.4) * k, t + s);
+  g.gain.setValueAtTime(0, t + dur);
+  o.connect(f).connect(g).connect(out);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
 // 떨어지던 TV의 모서리가 충전함(흰 철제 상자)에 부딪힐 때 (녹음)
 export function tvSlamSound(pos) {
   const a = ac();

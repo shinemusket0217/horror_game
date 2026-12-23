@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -521,6 +521,7 @@ function readyTv() {                       // 1-11의 TV를 찾아 소리를 잇
   const { hideout } = hide.it;
   const at = () => hideout.group.getWorldPosition(new THREE.Vector3());
   hideout.onCreak = () => tvCreakSound(at());
+  hideout.onFizz = (dur, k) => tvFizzSound(dur, k, at());
   hideout.onSlam = () => tvSlamSound(at());
   hideout.onHit = (k) => tvHitSound(k, at());
   hideout.onCrash = () => { tvCrashSound(at()); if (tvDrop) tvDrop.after = 0; };
@@ -579,6 +580,7 @@ const roomCut = new RoomCutscene({
   onDone() {
     skipEl.classList.remove('show');
     player.keys.clear();
+    hide.it.hideout.crackle(null);
     hide.it.hideout.settle();              // 건너뛰었어도 TV는 떨어진 상태로
     hide.it.enabled = true;
     checkpoint = { pos: player.pos.clone(), yaw: player.yaw, pitch: player.pitch };
@@ -1233,6 +1235,7 @@ function frame(timestamp) {
     // 컷신: 걷기·마우스 시선은 막고 카메라는 컷신이 움직인다 (마우스를 풀면 멈춤)
     tvAim.lerp(hide.it.hideout.group.getWorldPosition(_tv), 1 - Math.exp(-dt * 9));
     const g = roomCut.update(player.locked ? dt : 0, camera.position.y);
+    hide.it.hideout.crackle(roomCut.active ? roomCut.t : null);
     player.keys.clear();
     player.pos.set(g.x, 0, g.z);
     player.yaw = g.yaw;
