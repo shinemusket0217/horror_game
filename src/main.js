@@ -950,8 +950,7 @@ function updateLurker(dt) {
   if (player.rooted && !revealDark && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((c) => player.keys.has(c))) { revealDark = 4; toast('(손전등부터 켜 보자)', 1800); }
   if (waiting && s === 'done' && lightOn && at) {
     lurker.show(); revealSound();
-    lurker.update(dt, camera.position, true);
-    stare.k = 1; rise.start();
+    rise.start(camera.position); rise.update(0, inOffice(player.pos)); lurker.update(0, camera.position, true); stare.k = 1;
     player.rooted = false; player.leash = null;
   }
   if (lurker.seen && !lurker.standing) {      // 책상 사이 통로까지는 따라 들어가지 않고 문 쪽에서 기다린다 (길을 막아 버리면 나올 수가 없다)
