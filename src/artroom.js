@@ -177,7 +177,7 @@ export function buildArtRoom(scene, { room, Y, CH, T: WALL, depth, win, wall, wo
 
   // ── 선생님 책상 ── 칠판 앞. 한 번도 치운 적 없는 물건 더미
   {
-    const Z = 11.95, y = TOP + 0.002, on = (X, dz = 0, r = 0, v = y) => matrix(X, v, Z + dz, 0, r, 0);
+    const Z = D - 2.35, y = TOP + 0.002, on = (X, dz = 0, r = 0, v = y) => matrix(X, v, Z + dz, 0, r, 0);
     for (const X of [3.95, 5.46]) table(matrix(X, 0, Z, 0, Math.PI / 2, 0), 1); solid(4.7, Z, 1.52, 0.38);
     pic('papers', part(0.16, 0.17, 0.2, 0, 0.085, 0), on(3.38, 0.2, 0.06)); carton(on(3.62, 0.2, -0.05), 0.3, 0.1, 0.26, 'box_white'); pic('mat', part(0.3, 0.02, 0.22, 0, 0.01, 0), on(3.62, 0.2, 0.2, y + 0.1));
     for (const [X, dz, n, c, r] of [[3.4, -0.18, 5, 'box_red', 0.3], [3.72, -0.17, 4, 'navy', -0.2], [4.02, -0.2, 6, 'black', 0.1], [4.05, 0.14, 4, 'box_black', -0.35], [4.36, -0.16, 5, 'cream', 0.2]]) pile(on(X, dz, r), n, 0.27, 0.2, 0.026, c);
@@ -206,14 +206,19 @@ export function buildArtRoom(scene, { room, Y, CH, T: WALL, depth, win, wall, wo
     for (let i = 0; i < 3; i++) dab('beige', part(0.13, 0.006, 0.2, 0, 0, 0.14, 0, 0, 0.3), h.clone().multiply(matrix(0, -0.225, 0, 0, i * 2.094, 0)));
   };
   fan(2.3, 3.5); fan(6.0, 3.9, 0.1, 0.05); fan(4.1, 6.4); fan(2.2, 8.9, -0.55, 0.3); fan(6.1, 9.3);
-  for (const [X, Z] of [[1.7, 1.5], [4.6, 1.7], [7.0, 2.2], [1.6, 6.2], [6.3, 6.6], [3.2, 10.4], [6.4, 11.4]]) { put('steel', slab(X - 0.17, X + 0.17, CH - 0.012, CH, Z - 0.62, Z + 0.62)); put('lower', slab(X - 0.15, X + 0.15, CH - 0.016, CH - 0.011, Z - 0.6, Z + 0.6)); }
+  for (const [X, Z] of [[1.7, 1.5], [4.6, 1.7], [7.0, 2.2], [1.6, 6.2], [6.3, 6.6], [3.2, 10.4], [6.4, 11.4], [3.2, 13.6]]) { put('steel', slab(X - 0.17, X + 0.17, CH - 0.012, CH, Z - 0.62, Z + 0.62)); put('lower', slab(X - 0.15, X + 0.15, CH - 0.016, CH - 0.011, Z - 0.6, Z + 0.6)); }
   dab('beige', slab(3.65, 4.55, CH - 0.045, CH, 3.6, 4.5)); for (const [a, b, c, d] of [[3.72, 4.48, 3.67, 3.71], [3.72, 4.48, 4.39, 4.43], [3.72, 3.76, 3.73, 4.37], [4.44, 4.48, 3.73, 4.37]]) put('dark', slab(a, b, CH - 0.048, CH - 0.044, c, d)); dab('grey', slab(3.86, 4.34, CH - 0.049, CH - 0.044, 3.82, 4.28));      // 냉난방기
   { const m = matrix(4.95, CH - 0.3, 9.3); dab('white', part(0.34, 0.1, 0.27, 0, 0, 0), m); put('dark', tube(0.035, 0.03, 0.08, 0, 0.14, Math.PI / 2), m); put('alu', rod([4.95, CH, 9.3], [4.95, CH - 0.25, 9.3], 0.016, 8)); dab('white', cushion(0.22, 0.04, 0.22, 0.015).translate(2.9, CH - 0.03, 6.9)); }      // 빔프로젝터, 무선 공유기
   for (const [X, Z] of [[3.1, 5.2], [5.3, 8.1]]) { dab('white', tube(0.13, 0.012, X, CH - 0.006, Z)); dab('grey', tube(0.105, 0.003, X, CH - 0.013, Z)); }
-  { put('dark', slab(4.2, 6.2, CH - 0.1, CH - 0.06, 12.75, 12.79)); for (const X of [4.4, 5.2, 6.0]) put('dark', rod([X, CH, 12.77], [X, CH - 0.08, 12.77], 0.01, 6)); for (const [X, r] of [[4.45, 0.5], [4.95, 0.35], [5.5, 0.6], [6.0, 0.4]]) dab('black', new THREE.CylinderGeometry(0.035, 0.055, 0.15, 12).applyMatrix4(matrix(X, CH - 0.17, 12.8, -r, 0, 0))); }      // 조명 레일
+  { put('dark', slab(4.2, 6.2, CH - 0.1, CH - 0.06, D - 1.44, D - 1.4)); for (const X of [4.4, 5.2, 6.0]) put('dark', rod([X, CH, D - 1.42], [X, CH - 0.08, D - 1.42], 0.01, 6)); for (const [X, r] of [[4.45, 0.5], [4.95, 0.35], [5.5, 0.6], [6.0, 0.4]]) dab('black', new THREE.CylinderGeometry(0.035, 0.055, 0.15, 12).applyMatrix4(matrix(X, CH - 0.17, D - 1.39, -r, 0, 0))); }      // 조명 레일
   at(FLOOR);
   for (let i = 0; i < 9; i++) dab(['white', 'cream', 'white', 'sky'][i % 4], part(0.21, 0.002, 0.297, 0, 0, 0), matrix(0.4 + rand() * 6, 0.003 + i * 0.0006, 1.2 + rand() * 9.6, 0, rand() * 3, 0));
   pin('fallen2', 0.27, 0.36, lying(3.05, 0.004, 6.2, 0.6));
+
+  {                                                                                 // 동쪽 장의 끝에 이어진 두 칸 (교과실과의 벽을 남쪽으로 옮기면서 늘었다)
+    at(EAST); const a = 9.62 + 5 * UNIT; row(a, ['blue', 'yellow'].slice(0, Math.floor((D - 0.05 - a) / UNIT)));
+    for (const [u, n, c] of [[a + 0.24, 6, 'navy'], [a + 0.66, 4, 'cream']]) pile(matrix(u, LOW + 0.026, 0.24, 0, 0.12, 0), n, 0.3, 0.22, 0.03, c); at(FLOOR);
+  }
 
   K.flush();
   return { extras: [{ name: room.name, cluster: `room:${room.name}`, x0, x1, z0, z1 }] };

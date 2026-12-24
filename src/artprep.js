@@ -22,20 +22,20 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
 
   const A = artKit(K, { rand, x0, z0, colliders }), { dab, flat, solid, leaves, side, body, shell, glazed, bottle, pile, basket, carton, stock, chair, sink } = A;
 
-  // ── 미술실로 이어지는 여닫이문 ── 방 구석에 붙어 있고, 이쪽(방 안)으로 열려 복도 쪽 벽에 기댄다. x = -세계 x, +z = 미술실 쪽
-  at(matrix(door.x, 0, room.z - t, 0, Math.PI, 0));
-  leafDoor(-DOOR / 2, DOOR / 2, { thick: WALL, room: room.name });
+  // ── 미술실로 이어지는 여닫이문 ── 방 구석에 붙어 있고, 미술실 쪽으로 열려 그 방의 복도 쪽 벽에 기댄다 (이쪽은 바로 옆에 긴 책상이 있다). x = 세계 x, +z = 이쪽
+  at(matrix(door.x, 0, room.z + t));
+  leafDoor(-DOOR / 2, DOOR / 2, { thick: WALL, room: room.name, right: false });
 
   // ── 북쪽 벽 ──
   at(NORTH);
   for (const u of [1.31, 1.49]) { dab('white', slab(u - 0.035, u + 0.035, 1.12, 1.24, 0, 0.012)); dab('white', slab(u - 0.016, u + 0.016, 1.15, 1.21, 0.012, 0.02)); }      // 전등 스위치
   {                                                                                 // 풀색 통에 꽂아 둔 대걸레 자루, 그 뒤의 종이상자
-    const c = 1.46, w = 0.36, h = 0.46, d = 0.3, m = matrix(c, 0, 0.42, 0, 0.1, 0);
+    const c = 1.58, w = 0.36, h = 0.46, d = 0.3, m = matrix(c, 0, 0.19, 0, 0.04, 0);
     for (const g of [part(w, h, 0.012, 0, h / 2, d / 2), part(w, h, 0.012, 0, h / 2, -d / 2), part(0.012, h, d, -w / 2, h / 2, 0), part(0.012, h, d, w / 2, h / 2, 0), part(w, 0.012, d, 0, 0.01, 0)]) dab('lime', taper(g, h, 0.82), m);
-    for (const [a, b, col] of [[[1.4, 0.05, 0.42], [1.36, 1.32, 0.05], 'grey'], [[1.52, 0.05, 0.44], [1.5, 1.38, 0.05], 'grey'], [[1.55, 0.05, 0.36], [1.64, 0.95, 0.08], 'cobalt']]) {
+    for (const [a, b, col] of [[[1.52, 0.05, 0.22], [1.44, 1.32, 0.04], 'grey'], [[1.62, 0.05, 0.24], [1.6, 1.38, 0.04], 'grey'], [[1.66, 0.05, 0.18], [1.74, 0.95, 0.05], 'cobalt']]) {
       put('steel', rod(a, b, 0.012, 8)); dab(col, rod(b, b.map((v, i) => v + (v - a[i]) * 0.09), 0.016, 8));
     }
-    carton(matrix(1.33, 0, 0.75, 0, 0.35, 0), 0.34, 0.24, 0.26); solid(1.45, 0.45, 0.24, 0.42);
+    carton(matrix(1.6, 0, 0.53, 0, 0.2, 0), 0.34, 0.24, 0.26); solid(1.6, 0.34, 0.2, 0.34);
   }
   const G = [1.82, 1.82 + UNIT, 1.82 + UNIT * 2], T0 = G[2], P0 = T0 + UNIT * 2, P1 = P0 + UNIT;
   for (const a of [G[0], G[1]]) {                                                   // 세로 칸막이가 있는 유리장: 위는 책과 화첩, 아래는 세워 둔 그림판
@@ -66,6 +66,8 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
     for (let i = 0; i < 12; i++) dab('brown', new THREE.IcosahedronGeometry(0.035 + rand() * 0.03, 0), matrix((rand() - 0.5) * 0.3, 0.1 + rand() * 0.07, (rand() - 0.5) * 0.2, rand() * 3, rand() * 3, 0).premultiply(m));
     solid(c, d, 0.52, 0.24);
   }
+
+  for (let i = 0; i < 4; i++) dab('kraft', part(0.44, 1.16 - i * 0.05, 0.012, 0, 0.58 - i * 0.025, 0), matrix(6.75 + i * 0.03, 0, 0.03 + i * 0.02, -0.02, 0.02 * i, 0));      // 책상 뒤에 세워 둔 골판지
 
   // ── 남쪽 벽 ── x = 방 좌표의 -x
   at(SOUTH);
@@ -100,7 +102,7 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
   at(FLOOR);
   old('wall', slab(0, 0.26, 0, CH, D - 0.42, D)); put('skirting', slab(0, 0.272, 0, 0.1, D - 0.432, D)); block(0, 0.26, D - 0.42, D);
   for (const X of [2.7, 5.5]) for (const Z of [1.0, D - 1.05]) { put('steel', slab(X - 0.62, X + 0.62, CH - 0.012, CH, Z - 0.17, Z + 0.17)); put('lower', slab(X - 0.6, X + 0.6, CH - 0.016, CH - 0.011, Z - 0.15, Z + 0.15)); }      // 꺼진 전등
-  dab('white', tube(0.05, 0.035, 4.6, CH - 0.018, 2.5)); dab('white', tube(0.028, 0.02, 4.6, CH - 0.045, 2.5));
+  dab('white', tube(0.05, 0.035, 4.1, CH - 0.018, D / 2)); dab('white', tube(0.028, 0.02, 4.1, CH - 0.045, D / 2));
 
   // ── 동쪽 끝의 책상들과 그 위 ──
   const legs = deskGeometry();
@@ -110,7 +112,7 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
     return (u, v, r = 0, y = 0.751) => m.clone().multiply(matrix(u, y, v, 0, r, 0));
   };
   {
-    const q = Math.PI / 2, far = desk(8.0, 1.24, -q), far2 = desk(8.02, 1.93, -q + 0.04), mid = desk(7.5, 1.2, -q), near = desk(7.0, 1.3, -q - 0.06);
+    const q = Math.PI / 2, far = desk(8.0, 0.5, -q), far2 = desk(8.02, 1.19, -q + 0.04), mid = desk(7.5, 0.46, -q), near = desk(7.0, 0.52, -q - 0.06);
     dab('black', part(0.26, 0.03, 0.2, 0, 0.015, 0), far(-0.16, 0, 0.1)); flat('study', 0.3, 0.26, far(0.15, 0.02, -0.06));
     dab('white', new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.85, 0.7, 1.15), far(0.16, 0.02, 0.3));           // 하얀 가면
     for (const s of [-1, 1]) put('dark', new THREE.SphereGeometry(0.013, 8, 6).scale(1.2, 0.5, 0.8).translate(s * 0.026, 0.046, -0.018), far(0.16, 0.02, 0.3));
@@ -125,79 +127,77 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
     put('steel', new THREE.TorusGeometry(0.03, 0.0035, 5, 10, Math.PI * 1.3).translate(0, -0.12, 0.24), near(0.27, 0));
   }
   {                                                                                 // 파란 손수레에 실린 노란 바구니
-    const m = matrix(6.2, 0, 2.62, 0, 0.16, 0), h = [[-0.36, 0.14, -0.17], [-0.38, 0.8, -0.17], [-0.38, 0.86, -0.11], [-0.38, 0.86, 0.11], [-0.38, 0.8, 0.17], [-0.36, 0.14, 0.17]].map((v) => new THREE.Vector3(...v));
+    const m = matrix(5.3, 0, D - 0.82, 0, 0.06, 0), h = [[-0.36, 0.14, -0.17], [-0.38, 0.8, -0.17], [-0.38, 0.86, -0.11], [-0.38, 0.86, 0.11], [-0.38, 0.8, 0.17], [-0.36, 0.14, 0.17]].map((v) => new THREE.Vector3(...v));
     dab('cobalt', part(0.72, 0.03, 0.42, 0, 0.135, 0), m); for (const s of [-1, 1]) for (const u of [-0.28, 0.28]) { put('dark', tube(0.045, 0.03, u, 0.045, s * 0.15, Math.PI / 2), m); put('steel', part(0.05, 0.04, 0.05, u, 0.1, s * 0.15), m); }
     put('steel', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(h, false, 'catmullrom', 0.2), 30, 0.014, 7), m);
-    basket(matrix(0.03, 0.152, 0, 0, 0.1, 0).premultiply(m), 1.28); solid(6.2, 2.62, 0.4, 0.24, 0.16);
+    basket(matrix(0.03, 0.152, 0, 0, 0.1, 0).premultiply(m), 1.28); solid(5.3, D - 0.82, 0.4, 0.24, 0.06);
   }
 
   // ── 동쪽 벽: 상자 더미, 늘어진 전선, 금이 가고 벽돌이 드러난 자리 ── x = 방 좌표의 z
   at(EAST);
   {
-    carton(matrix(0.72, 0, 0.26, 0, 0.05, 0), 0.5, 0.88, 0.42); dab('black', cushion(0.46, 0.5, 0.34, 0.15).applyMatrix4(matrix(0.7, 1.12, 0.25, 0, 0.2, 0.08))); dab('navy', cushion(0.3, 0.6, 0.12, 0.05).applyMatrix4(matrix(0.84, 0.86, 0.47, 0.06, 0, -0.1)));
-    carton(matrix(1.42, 0, 0.24, 0, -0.03, 0), 0.76, 0.52, 0.42); dab('cobalt', cushion(0.6, 0.4, 0.2, 0.03).applyMatrix4(matrix(1.38, 0.72, 0.3))); carton(matrix(1.44, 0.92, 0.2), 0.7, 0.12, 0.34); dab('carton', part(0.72, 0.34, 0.26, 0, 0.17, 0), matrix(1.46, 1.04, 0.19, 0, 0.04, -0.02));
-    for (const [u, r] of [[1.52, 0.03], [1.63, -0.02]]) { dab('red', tube(0.043, 0.86, 0, 0.43, 0), matrix(u, 0.12, 0.49, 0, 0, r)); dab('black', tube(0.02, 0.004, 0, 0.863, 0), matrix(u, 0.12, 0.49, 0, 0, r)); }
-    for (let i = 0; i < 4; i++) dab('kraft', part(0.44, 1.16 - i * 0.05, 0.012, 0, 0.58 - i * 0.025, 0), matrix(2.08 + i * 0.03, 0, 0.17 + i * 0.045, -0.09, 0.08 * i, 0));
-    block(0.45, 2.34, 0, 0.42);
-    for (const [w, h, u, d, r] of [[0.52, 0.8, 4.58, 0.15, 0.02], [0.42, 0.72, 4.66, 0.19, -0.03]]) dab('kraft', part(w, h, 0.01, 0, h / 2, 0), matrix(u, 0, d, -0.15, 0, r));
-    put('dark', rod([1.78, CH, 0.012], [1.84, 2.0, 0.012], 0.006, 6));                 // 천장에서 내려온 전선과 비뚤어진 몰딩
-    for (const [p, q] of [[[1.84, 2.02], [2.4, 1.12]], [[2.4, 1.12], [2.37, 0.62]]]) dab('white', part(0.026, Math.hypot(q[0] - p[0], q[1] - p[1]), 0.014, 0, 0, 0), matrix((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0.008, 0, 0, Math.atan2(q[0] - p[0], p[1] - q[1])));
+    carton(matrix(0.29, 0, 0.25, 0, 0.05, 0), 0.5, 0.88, 0.42); dab('black', cushion(0.46, 0.5, 0.34, 0.15).applyMatrix4(matrix(0.28, 1.12, 0.25, 0, 0.1, 0.05))); dab('navy', cushion(0.3, 0.6, 0.12, 0.05).applyMatrix4(matrix(0.41, 0.86, 0.47, 0.06, 0, -0.1)));
+    carton(matrix(0.98, 0, 0.24, 0, -0.03, 0), 0.76, 0.52, 0.42); dab('cobalt', cushion(0.6, 0.4, 0.2, 0.03).applyMatrix4(matrix(0.94, 0.72, 0.3))); carton(matrix(1.0, 0.92, 0.2), 0.7, 0.12, 0.34); dab('carton', part(0.72, 0.34, 0.26, 0, 0.17, 0), matrix(1.0, 1.04, 0.19, 0, 0.04, -0.02));
+    for (const [u, r] of [[1.08, 0.03], [1.19, -0.02]]) { dab('red', tube(0.043, 0.86, 0, 0.43, 0), matrix(u, 0.12, 0.49, 0, 0, r)); dab('black', tube(0.02, 0.004, 0, 0.863, 0), matrix(u, 0.12, 0.49, 0, 0, r)); }
+    block(0, 1.4, 0, 0.45);
+    put('dark', rod([1.18, CH, 0.012], [1.24, 2.0, 0.012], 0.006, 6));                 // 천장에서 내려온 전선과 비뚤어진 몰딩
+    for (const [p, q] of [[[1.24, 2.02], [1.68, 1.12]], [[1.68, 1.12], [1.65, 0.62]]]) dab('white', part(0.026, Math.hypot(q[0] - p[0], q[1] - p[1]), 0.014, 0, 0, 0), matrix((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0.008, 0, 0, Math.atan2(q[0] - p[0], p[1] - q[1])));
   }
   {
-    const c = 3.42, { w, h, y0 } = BRICK, sheet = new THREE.ShapeGeometry(new THREE.Shape(BRICK.outer.map(([u, v]) => new THREE.Vector2(u / BRICK.pw - 0.5, 0.5 - v / BRICK.ph)))), uv = sheet.attributes.uv;
+    const c = D - 1.14, { w, h, y0 } = BRICK, sheet = new THREE.ShapeGeometry(new THREE.Shape(BRICK.outer.map(([u, v]) => new THREE.Vector2(u / BRICK.pw - 0.5, 0.5 - v / BRICK.ph)))), uv = sheet.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + 0.5, uv.getY(i) + 0.5);
     M.brick = std({ map: T.brickPatchTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     put('brick', sheet.scale(w, h, 1), matrix(c, y0 + h / 2, 0.005));
-    for (const [u, y, s] of [[-0.95, 2.0, 1.0], [0.95, 1.9, 1.1], [-1.05, 0.7, 0.9], [1.05, 0.75, 1.0], [0.2, 2.25, 0.8]]) crack(c + u, y, 0.001, s);
+    for (const [u, y, s] of [[-0.85, 2.05, 1.0], [0.6, 2.15, 0.95], [-0.72, 0.7, 0.7], [0.75, 0.75, 0.75], [-0.1, 2.25, 0.8]]) crack(c + u, y, 0.001, s);
     for (let i = 0; i < 16; i++) {                                                     // 떨어진 회벽과 벽돌 조각
-      const s = 0.03 + rand() ** 2 * 0.09, u = c + (rand() - 0.5) * 1.7, d = 0.06 + rand() ** 1.6 * 0.75;
+      const s = 0.03 + rand() ** 2 * 0.09, u = c + (rand() - 0.5) * 1.6, d = 0.06 + rand() ** 1.6 * 0.75;
       if (i % 4) put('white', new THREE.CylinderGeometry(s, s * 0.9, 0.018, 5).scale(1, 1, 0.7), matrix(u, 0.009, d, 0, rand() * 6, 0)); else put('sheet', paint(part(0.1, 0.055, 0.08, 0, 0.028, 0), 'red'), matrix(u, 0, d, 0, rand() * 6, 0));
     }
     toWorld(frameAt()(c), { kind: 'stuck', label: '벽 살펴보기', message: '(벽이 갈라져 있다. 세게 부딪히면 무너질 것 같다)', cue: 'blackout', position: new THREE.Vector3(c, 1.2, 0), box: new THREE.Box3(new THREE.Vector3(c - w / 2, y0, -0.05), new THREE.Vector3(c + w / 2, y0 + h, 0.04)), inside: (x, d) => Math.abs(x - c) < 1.3 && d > 0 && d < 2 }, room.name);
   }
 
-  // ── 서쪽 벽의 긴 책상 ── 복도 문을 닫고 옆으로 밀면 딸린 의자들까지 함께 가서 문을 막는다. x = 방 좌표의 -z (왼쪽이 남쪽)
+  // ── 서쪽 벽의 긴 책상 ── 복도 문을 닫고 옆으로 밀면 딸린 의자까지 함께 가서 문을 막는다. x = 방 좌표의 -z (왼쪽이 남쪽)
   at(WEST);
   {
-    const c0 = -2.1, c1 = c0 - 0.98, TOP = 0.72, g = frameAt()(c0), group = new THREE.Group(), load = {};
+    const c0 = -1.27, L = 0.65, TOP = 0.72, g = frameAt()(c0), group = new THREE.Group(), load = {};
     const entry = interactables.find((it) => it.kind === 'swing' && it.lock === 'artKey');      // 복도에서 들어오는 문
+    const c1 = z0 - entry.frame.localToWorld(entry.box.getCenter(new THREE.Vector3())).z;      // 막았을 때: 문 한가운데
     A.into(load);
     const on = (u, d, r = 0, y = TOP) => matrix(u, y, d, 0, r, 0);
-    sink('dark', part(1.8, 0.034, 0.76, 0, TOP - 0.021, 0.45)); dab('side', part(1.78, 0.006, 0.74, 0, TOP - 0.003, 0.45));
-    for (const u of [-0.8, 0.8]) for (const d of [0.16, 0.74]) { sink('dark', rod([u * 0.97, TOP - 0.03, d], [u * 1.03, 0.02, d], 0.028, 10)); }
-    dab('board', part(0.84, 0.64, 0.02, 0, 0.32, 0), on(0.24, 0.16, 0).multiply(matrix(0, 0, 0, -0.14, 0, 0)));                 // 벽에 기대 둔 하얀 칠판
+    sink('dark', part(L * 2, 0.034, 0.76, 0, TOP - 0.021, 0.45)); dab('side', part(L * 2 - 0.02, 0.006, 0.74, 0, TOP - 0.003, 0.45));
+    for (const u of [-0.56, 0.56]) for (const d of [0.16, 0.74]) { sink('dark', rod([u * 0.97, TOP - 0.03, d], [u * 1.03, 0.02, d], 0.028, 10)); }
+    dab('board', part(0.84, 0.64, 0.02, 0, 0.32, 0), on(0.21, 0.16, 0).multiply(matrix(0, 0, 0, -0.14, 0, 0)));                 // 벽에 기대 둔 하얀 칠판
     {                                                                               // 유리 상자 속의 붉은 꽃
-      const m = on(-0.42, 0.33, 0.04); sink('glass', part(0.42, 0.36, 0.32, 0, 0.182, 0), m); dab('black', cushion(0.4, 0.08, 0.3, 0.03).translate(0, 0.041, 0), m);
+      const m = on(-0.43, 0.32, 0.04); sink('glass', part(0.42, 0.36, 0.32, 0, 0.182, 0), m); dab('black', cushion(0.4, 0.08, 0.3, 0.03).translate(0, 0.041, 0), m);
       for (const [x, z, x2, y2, z2] of [[-0.06, 0.04, -0.1, 0.13, 0.08], [0.0, 0, 0.05, 0.21, 0.02], [0.05, -0.02, 0.1, 0.27, -0.03]]) {
         dab('leaf', rod([x, 0.06, z], [x2, y2, z2], 0.004, 5), m);
         for (let i = 0; i < 6; i++) dab('red', new THREE.IcosahedronGeometry(0.024 + rand() * 0.012, 0), matrix(x2 + (rand() - 0.5) * 0.05, y2 + 0.01 + rand() * 0.03, z2 + (rand() - 0.5) * 0.05, rand() * 3, rand() * 3, 0).premultiply(m));
       }
     }
     {                                                                               // 주전자, 색연필, 종이상자
-      const m = on(-0.76, 0.26, 0.5); sink('steel', new THREE.LatheGeometry([[0, 0.012], [0.075, 0.012], [0.078, 0.03], [0.062, 0.19], [0.05, 0.215], [0, 0.222]].map(([r, y]) => new THREE.Vector2(r, y)), 20), m);
+      const m = on(-0.08, 0.39, 0.5); sink('steel', new THREE.LatheGeometry([[0, 0.012], [0.075, 0.012], [0.078, 0.03], [0.062, 0.19], [0.05, 0.215], [0, 0.222]].map(([r, y]) => new THREE.Vector2(r, y)), 20), m);
       sink('dark', tube(0.082, 0.014, 0, 0.007, 0), m); sink('dark', new THREE.TorusGeometry(0.075, 0.012, 6, 14, Math.PI).rotateZ(-Math.PI / 2).translate(0.055, 0.12, 0), m); sink('dark', tube(0.02, 0.02, 0, 0.23, 0), m);
-      carton(on(-0.7, 0.55, 0.12), 0.32, 0.05, 0.24); dab('pencils', part(0.25, 0.085, 0.15, 0, 0.0425, 0), on(-0.68, 0.7, 0.06)); flat('pencils', 0.25, 0.15, on(-0.68, 0.7, 0.06, TOP + 0.086));
-      dab('black', part(0.42, 0.022, 0.28, 0, 0.011, 0), on(-0.12, 0.64, -0.05)); sink('frost', cushion(0.34, 0.03, 0.2, 0.012).translate(0, 0.038, 0), on(-0.13, 0.63, 0.1));
+      carton(on(-0.48, 0.66, 0.08), 0.3, 0.05, 0.24); dab('pencils', part(0.25, 0.085, 0.15, 0, 0.0425, 0), on(-0.47, 0.67, 0.16, TOP + 0.05)); flat('pencils', 0.25, 0.15, on(-0.47, 0.67, 0.16, TOP + 0.136));
+      dab('black', part(0.42, 0.022, 0.28, 0, 0.011, 0), on(-0.11, 0.66, -0.05)); sink('frost', cushion(0.34, 0.03, 0.2, 0.012).translate(0, 0.038, 0), on(-0.12, 0.65, 0.1));
     }
     {                                                                               // 물감 묻은 판과 그림들, 은박으로 싼 두개골
-      dab('side', part(0.56, 0.05, 0.42, 0, 0.025, 0), on(0.56, 0.56, 0.08)); flat('swatch', 0.54, 0.4, on(0.56, 0.56, 0.08, TOP + 0.05));
-      dab('study', part(0.3, 0.018, 0.24, 0, 0.009, 0), on(0.66, 0.42, 0.25, TOP + 0.053)); dab('flowers', part(0.3, 0.018, 0.24, 0, 0.009, 0), on(0.65, 0.42, 0.32, TOP + 0.071)); dab('sky', tube(0.12, 0.01, 0, 0.005, 0), on(0.42, 0.6, 0, TOP + 0.053));
-      const m = on(0.67, 0.4, 0.5, TOP + 0.089).multiply(new THREE.Matrix4().makeScale(0.75, 0.75, 0.75));
+      dab('side', part(0.5, 0.05, 0.42, 0, 0.025, 0), on(0.38, 0.56, 0.06)); flat('swatch', 0.48, 0.4, on(0.38, 0.56, 0.06, TOP + 0.05));
+      dab('study', part(0.3, 0.018, 0.24, 0, 0.009, 0), on(0.47, 0.44, 0.2, TOP + 0.053)); dab('flowers', part(0.3, 0.018, 0.24, 0, 0.009, 0), on(0.46, 0.44, 0.27, TOP + 0.071)); dab('sky', tube(0.12, 0.01, 0, 0.005, 0), on(0.27, 0.62, 0, TOP + 0.053));
+      const m = on(0.48, 0.42, 0.5, TOP + 0.089).multiply(new THREE.Matrix4().makeScale(0.75, 0.75, 0.75));
       sink('steel', new THREE.SphereGeometry(0.072, 14, 10).scale(0.86, 0.9, 1.08).translate(0, 0.1, -0.012), m); sink('steel', cushion(0.082, 0.062, 0.07, 0.022).translate(0, 0.036, 0.036), m);
       for (const s of [-1, 1]) sink('dark', new THREE.SphereGeometry(0.019, 8, 6).scale(1, 0.95, 0.6).translate(s * 0.026, 0.088, 0.054), m); sink('dark', new THREE.ConeGeometry(0.01, 0.022, 3).translate(0, 0.064, 0.068), m);
-      const b = on(0.8, 0.2, 0.1); for (const q of [part(0.18, 0.13, 0.008, 0, 0.065, 0.075), part(0.18, 0.13, 0.008, 0, 0.065, -0.075), part(0.008, 0.13, 0.15, -0.09, 0.065, 0), part(0.008, 0.13, 0.15, 0.09, 0.065, 0), part(0.18, 0.01, 0.15, 0, 0.005, 0), part(0.02, 0.05, 0.1, 0, 0.15, 0)]) dab('navy', q, b);
-      dab('white', part(0.4, 0.34, 0.34, 0.5, 0.18, 0.36)); dab('grey', part(0.36, 0.14, 0.004, 0.5, 0.26, 0.532)); dab('grey', part(0.36, 0.14, 0.004, 0.5, 0.1, 0.532));
+      const b = on(0.02, 0.62, 0.1, 0.0); for (const q of [part(0.18, 0.13, 0.008, 0, 0.065, 0.075), part(0.18, 0.13, 0.008, 0, 0.065, -0.075), part(0.008, 0.13, 0.15, -0.09, 0.065, 0), part(0.008, 0.13, 0.15, 0.09, 0.065, 0), part(0.18, 0.01, 0.15, 0, 0.005, 0), part(0.02, 0.05, 0.1, 0, 0.15, 0)]) dab('navy', q, b);
+      dab('white', part(0.4, 0.34, 0.34, 0.34, 0.18, 0.36)); dab('grey', part(0.36, 0.14, 0.004, 0.34, 0.26, 0.532)); dab('grey', part(0.36, 0.14, 0.004, 0.34, 0.1, 0.532));
     }
-    chair(matrix(-1.17, 0, 0.46, 0, 1.25, 0), { fold: true }); chair(matrix(-1.05, 0.02, 0.56, 0, 1.15, 0), { fold: true });        // 겹쳐 세운 의자
-    chair(matrix(-0.62, 0, 1.12, 0, 0.2, 0)); chair(matrix(0.3, 0, 1.06, 0, -0.14, 0));
+    chair(matrix(-0.24, 0, 1.08, 0, 0.2, 0));
     A.into();
 
     for (const [mat, list] of Object.entries(load)) { const m = new THREE.Mesh(merge(list), M[mat]); m.castShadow = mat !== 'glass' && mat !== 'frost'; m.receiveShadow = true; m.renderOrder = mat === 'frost' ? 2 : mat === 'glass' ? 1 : 0; group.add(m); }
     group.position.x = c0; group.userData.dynamic = true; g.add(group);
-    const solids = [[-0.91, 0.91, 0.06, 0.84], [-1.42, -0.91, 0.18, 0.86], [-0.9, -0.34, 0.84, 1.38], [0.02, 0.58, 0.84, 1.33]].map(([a, b, d0, d1]) => ({ mid: (a + b) / 2, half: (b - a) / 2, far: d1, c: block(c0 + a, c0 + b, d0, d1, true) }));
+    const solids = [[-L, L, 0.06, 0.84], [-0.52, 0.04, 0.84, 1.34]].map(([a, b, d0, d1]) => ({ mid: (a + b) / 2, half: (b - a) / 2, far: d1, c: block(c0 + a, c0 + b, d0, d1, true) }));
     const box = new THREE.Box3(new THREE.Vector3(0, 0, 0.06), new THREE.Vector3(0, TOP + 0.36, 0.84));
     let k = 0, to = 0, who = null;
-    const place = () => { const x = c0 + (c1 - c0) * k * k * (3 - 2 * k); group.position.x = x; for (const s of solids) s.c.z = z0 - x - s.mid; box.min.x = x - 0.91; box.max.x = x + 0.91; };
+    const place = () => { const x = c0 + (c1 - c0) * k * k * (3 - 2 * k); group.position.x = x; for (const s of solids) s.c.z = z0 - x - s.mid; box.min.x = x - L; box.max.x = x + L; };
     place();
     updates.push((dt) => {
       if (k === to) return;
@@ -209,7 +209,7 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
       kind: 'push', box, position: new THREE.Vector3(c0, 0.7, 0.84), get label() { return to ? '책상 치우기' : '책상으로 문 막기'; },
       get refuse() { return entry.opened ? '(문부터 닫아야 한다)' : ''; },
       toggle(p) { if (k !== to) return false; to = 1 - to; who = p; return true; }, set() { k = to = 0; place(); },
-      inside: (x, d) => d > 0 && d < 2.6 && x > c1 - 1.7 && x < c0 + 1.4,
+      inside: (x, d) => d > 0 && d < 2.6 && x > c1 - 1.2 && x < c0 + 1.2,
     }, room.name);
     Object.defineProperty(entry, 'blocked', { get: () => (to || k ? '(책상에 막혀 열리지 않는다)' : '') });
   }

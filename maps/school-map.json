@@ -990,7 +990,7 @@
      "x": 48.88,
      "z": 0.89,
      "w": 7.59,
-     "d": 12.22,
+     "d": 13.4934,
      "interior": "artroom",
      "id": "4F-06",
      "kind": "special",
@@ -1004,9 +1004,9 @@
     {
      "name": "미술 교과실",
      "x": 48.88,
-     "z": 13.11,
+     "z": 14.3834,
      "w": 7.59,
-     "d": 4.43,
+     "d": 3.1566,
      "id": "4F-07",
      "interior": "artprep",
      "kind": "utility",
@@ -1317,7 +1317,7 @@
    ],
    "breakableWalls": [],
    "innerDoors": [
-    {"between": ["미술실1", "미술 교과실"], "x": 49.448, "z": 13.11, "width": 1.138, "full": true}
+    {"between": ["미술실1", "미술 교과실"], "x": 49.448, "z": 14.3834, "width": 1.138, "full": true}
    ],
    "exits": [],
    "walls": [
