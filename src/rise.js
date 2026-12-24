@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bendLeg } from './limbs.js';
 // 교무실의 괴물이 불빛 속에서 몸을 일으켜 걸어 나온다 (lurker.js의 몸을 움직인다)
 //   불이 켜졌을 때는 이미 이쪽으로 몸을 기울여 오는 중이다. 얼굴을 코앞까지 들이민 다음, 허리 → 등 → 목 순서로 천천히 펴면서 짚었던 손을 하나씩 떼고, 플레이어 쪽으로 한 발씩 다가온다
 //   발은 디딘 자리에 붙어 있고(다리는 발에 맞춰 굽는다), 한 걸음마다 다음 디딜 자리를 새로 정한다
@@ -100,12 +101,7 @@ export class Rise {
 
   // 발목을 f에 두고 무릎을 앞으로 굽힌다
   leg(S, f) {
-    const L = this.lurker, { joint: J, body, root } = L, thigh = J['thigh' + S], shin = J['shin' + S], foot = J['foot' + S], a = shin.position.length(), b = foot.position.length();
-    const from = body.worldToLocal(thigh.getWorldPosition(new THREE.Vector3())), to = body.worldToLocal(root.localToWorld(new THREE.Vector3(f.x, f.y, f.z))).sub(from), d = min(to.length(), (a + b) * 0.999); to.normalize();
-    const knee = new THREE.Vector3(sign(S) * 0.12, 0, 1); knee.addScaledVector(to, -knee.dot(to)).normalize();
-    const c = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), up = to.clone().multiplyScalar(c * a).addScaledVector(knee, sqrt(1 - c * c) * a), low = to.clone().multiplyScalar(d).sub(up).normalize(); up.normalize();
-    const swing = (q, v, w) => new THREE.Quaternion().setFromUnitVectors(v.clone().normalize().applyQuaternion(q), w).multiply(q), turn = (j, q) => { j.quaternion.copy(L.above(j).invert().multiply(q)); j.updateWorldMatrix(false, false); };
-    const qa = swing(L.above(thigh), shin.position, up), qb = swing(qa, foot.position, low);
-    turn(thigh, qa); turn(shin, qb); turn(foot, new THREE.Quaternion().setFromEuler(this._e.set(f.pitch, f.yaw - body.rotation.y, 0, 'YXZ')));
+    const { joint, body, root } = this.lurker;
+    bendLeg(body, joint, S, body.worldToLocal(root.localToWorld(new THREE.Vector3(f.x, f.y, f.z))), new THREE.Quaternion().setFromEuler(this._e.set(f.pitch, f.yaw - body.rotation.y, 0, 'YXZ')));
   }
 }

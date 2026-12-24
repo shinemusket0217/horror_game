@@ -38,17 +38,19 @@ function skinTexture() {
 }
 
 // 뼈에 들러붙은 마른 가죽. 점마다 구워 둔 살빛(rgb)과 번들거림(a: 0 = 빛을 되비치지 않는 구멍 속, 1 = 젖은 눈알)에, 서 있을 때의 자리로 세 방향에서 입힌 결을 더한다
-let skin = null;
-export function strangerSkin() {
-  if (skin) return skin;
-  const detail = { value: skinTexture() };
-  skin = new THREE.MeshStandardMaterial({ color: 0x9da0a8, vertexColors: true, roughness: 0.62 });
+// ink: 새까만 몸 (1-11에 온 사람). 색만 다르고 셰이더는 같다. 얼굴은 교무실에서 처음 보여 줄 것이라 번들거림까지 지워 윤곽만 남긴다
+let detail = null; const skins = {};
+export function strangerSkin(ink = false) {
+  if (skins[ink]) return skins[ink];
+  detail ||= { value: skinTexture() };
+  const skin = skins[ink] = new THREE.MeshStandardMaterial({ color: ink ? 0x0c0c0e : 0x9da0a8, vertexColors: true, roughness: 0.62 }), inky = { value: ink ? 1 : 0 };
+  skin.userData.unique = true;
   skin.customProgramCacheKey = () => 'stranger';
   skin.onBeforeCompile = (s) => {
-    s.uniforms.uDetail = detail;
+    s.uniforms.uDetail = detail; s.uniforms.uInk = inky;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest, vRestN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vRestN = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vRest, vRestN; uniform sampler2D uDetail;
+      varying vec3 vRest, vRestN; uniform sampler2D uDetail; uniform float uInk;
       vec3 skinDetail() { vec3 w = pow(abs(normalize(vRestN)), vec3(4.0)); w /= w.x + w.y + w.z; vec3 p = vRest * 3.4;
         return texture2D(uDetail, p.zy).rgb * w.x + texture2D(uDetail, p.xz + 0.37).rgb * w.y + texture2D(uDetail, p.xy + 0.71).rgb * w.z; }`)
       .replace('#include <color_fragment>', `vec3 dt = skinDetail(); vec3 base = pow(vColor.rgb, vec3(2.2));
@@ -61,19 +63,20 @@ export function strangerSkin() {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float h = (dt.r * 0.0026 + dt.g * 0.0010) * dry * smoothstep(0.02, 0.2, base.g) * smoothstep(0.1, 0.55, abs(dot(normal, normalize(vViewPosition)))); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
         vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - g); }`)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float wet = smoothstep(0.1, 0.32, vColor.a) * (1.0 - 0.6 * smoothstep(0.85, 1.0, vColor.a)) * max(smoothstep(0.93, 0.99, vColor.a), smoothstep(0.004, 0.02, base.g)); material.specularColor *= wet; material.specularColorBlended *= wet; material.specularF90 *= wet; }');      // 구멍 속은 번들거리지 않는다
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float wet = smoothstep(0.1, 0.32, vColor.a) * (1.0 - 0.6 * smoothstep(0.85, 1.0, vColor.a)) * max(smoothstep(0.93, 0.99, vColor.a), smoothstep(0.004, 0.02, base.g)) * mix(1.0, 0.6 * smoothstep(2.0, 1.85, vRest.y), uInk); material.specularColor *= wet; material.specularColorBlended *= wet; material.specularF90 *= wet; }');      // 구멍 속은 번들거리지 않는다
   };
   return skin;
 }
 
 // 관절마다의 자리(at)는 서 있을 때의 월드 방향 그대로다: 관절.rotation이 0이면 선 자세
-export async function makeStranger() {
+export async function makeStranger({ ink = false } = {}) {
   const { geo, bones } = await load(), joints = bones.map((b) => Object.assign(new THREE.Bone(), { name: b.name })), v = (p) => new THREE.Vector3(p[0] / 100, p[1] / 100, p[2] / 100);
-  const body = new THREE.SkinnedMesh(geo, strangerSkin()); body.receiveShadow = true; body.frustumCulled = false;
+  const body = new THREE.SkinnedMesh(geo, strangerSkin(ink)); body.receiveShadow = true; body.frustumCulled = false;
   bones.forEach((b, i) => { const j = joints[i]; j.position.copy(v(b.a)); j.userData.tip = v(b.b).sub(v(b.a)); if (b.parent < 0) body.add(j); else { j.position.sub(v(bones[b.parent].a)); joints[b.parent].add(j); } });
   body.updateMatrixWorld(true); body.bind(new THREE.Skeleton(joints), new THREE.Matrix4());
   body.normalizeSkinWeights?.();
   const joint = Object.fromEntries(joints.map((j) => [j.name, j]));
+  if (ink) return { body, joint };
   // 목구멍: 턱을 크게 벌리면(maul.js) 틈으로 가슴이 비치는 것을 까맣게 막는다. 교무실의 어둠(lurker.js)과 같은 종류의 재질이라, 이것을 시작할 때 그려 두면 둘 다 나타날 때 멈칫하지 않는다
   const throat = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, fog: false }));
   throat.position.set(0, -0.056, 0.026); throat.scale.set(0.05, 0.043, 0.046); joint.head.add(throat);

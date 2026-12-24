@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { above, reachArm, handTurn, curlHand } from './limbs.js';
 // 교무실의 괴물. 얼굴이 처음 보이는 자리다.
 //   손전등이 꺼져 있는 동안(blackout.js) 문에서 봐서 책상부터 안쪽은 새까만 어둠(shade)이라 보이지 않는다.
 //   건전지를 갈고 불을 켜면 어둠이 걷히고, 바로 코앞에 얼굴이 있다. 통로에 서서 한 손은 책상 칸막이, 한 손은 벽을 짚고
@@ -11,9 +12,7 @@ const FEET = { x: 1.458, z: 2.373, yaw: -0.72 }, SPOT = { x: 0.5, back: 0.3 }, T
 const BLOCK = { x: 1.25, z: 2.66, r: 0.55 };      // 숙인 몸이 막는 자리
 const SHADE = [[3.3, 0.12], [3.2, 0.16], [3.1, 0.26], [3.0, 0.45], [2.9, 1]], EDGE = 3.05;      // 어둠: 문 쪽에서 안으로 갈수록 짙은 막 [z, 진하기]
 
-const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-const frame = (a, b) => { const x = a.clone().normalize(), z = new THREE.Vector3().crossVectors(x, b).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z)); };
-const carry = (a0, b0, a1, b1) => frame(a1, b1).multiply(frame(a0, b0).invert());      // 방향 a0, b0를 a1, b1로 옮기는 회전
+const X = new THREE.Vector3(1, 0, 0);
 
 export class Lurker {
   // stranger: { body, joint } (stranger.js) · desk: 짚을 칸막이 { x: 끝, y: 윗면, z: 가운데 }
@@ -57,22 +56,12 @@ export class Lurker {
   }
   // 손목을 at에 두고 팔을 뻗는다 (root 좌표)
   reach(S, { at, palm, fingers, curl, elbow = this.pose.elbow[S] }) {
-    const { joint: J, body } = this, s = S === 'L' ? 1 : -1, arm = J['arm' + S], fore = J['fore' + S], hand = J['hand' + S], u0 = fore.position.clone(), f0 = hand.position.clone(), a = u0.length(), b = f0.length();
-    const inv = body.quaternion.clone().invert(), local = (v) => v.clone().applyQuaternion(inv);                 // root의 방향 → 몸의 방향
-    const from = body.worldToLocal(arm.getWorldPosition(new THREE.Vector3())), to = local(at.clone().sub(body.position)).sub(from), d = Math.min(to.length(), (a + b) * 0.998); to.normalize();
-    const pole = new THREE.Vector3(...elbow); pole.addScaledVector(to, -pole.dot(to)).normalize();   // 팔꿈치가 나가는 쪽
-    const c = (a * a + d * d - b * b) / (2 * a * d), up = to.clone().multiplyScalar(c * a).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - c * c)) * a), low = to.clone().multiplyScalar(d).sub(up);
-    const turn = (j, q) => { j.quaternion.copy(this.above(j).invert().multiply(q)); j.updateWorldMatrix(false, false); };
-    const swing = (q, v, w) => new THREE.Quaternion().setFromUnitVectors(v.clone().normalize().applyQuaternion(q), w).multiply(q), spin = (ax, a, q) => new THREE.Quaternion().setFromAxisAngle(ax, a).multiply(q);
-    const u = up.clone().normalize(), l = low.clone().normalize(), qh = carry(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-s, 0, 0), local(fingers), local(palm)), qa = swing(this.above(arm), u0, u), qf = swing(qa, f0, l);
-    // 손바닥을 맞추느라 비트는 각도를 어깨, 팔꿈치, 손목이 셋으로 나눈다. 한 관절에 몰리면 살이 꼬여 뒤집힌다
-    const rel = qh.clone().multiply(qf.clone().invert()), tw = 2 * Math.atan2(rel.x * l.x + rel.y * l.y + rel.z * l.z, rel.w), t = Math.atan2(Math.sin(tw), Math.cos(tw)) / 3;
-    turn(arm, spin(u, t, qa)); turn(fore, spin(l, 2 * t, qf)); turn(hand, qh);
+    const { joint, body } = this, inv = body.quaternion.clone().invert(), local = (v) => v.clone().applyQuaternion(inv);      // root의 방향 → 몸의 방향
+    reachArm(body, joint, S, { at: local(at.clone().sub(body.position)), hand: handTurn(S, local(fingers), local(palm)), elbow: new THREE.Vector3(...elbow) });
     this.curl(S, curl);
   }
-  curl(S, c) { const s = S === 'L' ? 1 : -1; c.forEach((c3, i) => c3.forEach((k, j) => this.joint[`f${i}${j + 1}${S}`].quaternion.setFromAxisAngle(i === 4 ? X : Z, i === 4 ? -k : -s * k))); }
-  // 관절 위쪽까지의 회전 (몸의 방향에서)
-  above(j) { const q = new THREE.Quaternion(); for (let p = j.parent; p && p !== this.body; p = p.parent) q.premultiply(p.quaternion); return q; }
+  curl(S, c) { curlHand(this.joint, S, c); }
+  above(j) { return above(this.body, j); }
   // 서 있는 모습 구경하기 (H 패널): 월드의 p에서 yaw 쪽을 본다
   stand(p, yaw) { this.rest(); this.head.rotation.x = NOD + 0.22; this.scene.add(this.body); this.body.position.copy(p); this.body.rotation.y = yaw; this.body.visible = this.standing = true; }
 

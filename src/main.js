@@ -213,6 +213,7 @@ let searching = false;      // 목표 '교무실 수색하기'가 떠 있는 동
 let escapeIn = 0;           // 목표를 이룬 뒤 '4층을 빠져나갈 방법을 찾아보기'가 뜨기까지 남은 초 (0 = 기다리지 않음)
 const ESCAPE_AFTER = 2.2;   // 줄이 그어진 것을 볼 틈
 const intruder = new Intruder(scene, flash, {
+  figure: stranger && await makeStranger({ ink: true }),      // 교무실의 괴물과 같은 몸, 색만 검다
   onStep(p) { distantStep(p.setY(room.groundY + 0.1)); },
   onDoor(k) { frontDoor.slide(k); frontDoor.enabled = k === 0; },      // 열려 있는 동안은 '문 열기'가 뜨지 않는다
   // 플레이어가 숨은 뒤 들어왔다 나가는 동안 일어나는 일
