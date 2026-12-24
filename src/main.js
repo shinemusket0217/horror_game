@@ -491,9 +491,8 @@ document.addEventListener('mousedown', (e) => {
   if (closeup.on) { closeup.click(); return; }
   if (quickbar.held === 'flashlight') {
     clickSound();
-    if (blackout.fitted) { blackout.tryOn(); flashOn = true; return; }
     if (blackout.flat) { cellHint(); return; }
-    if (blackout.dead || blackout.state === 'weak') { if (blackout.dark) toast('(켜지지 않는다)', 1200); return; }
+    if (blackout.dead) { if (blackout.dark) toast('(켜지지 않는다)', 1200); return; }
     flashOn = !flashOn;
   } else if (quickbar.held === 'battery') {           // 챙겨 둔 건전지를 손전등에 끼운다
     if (!blackout.flat) { toast('(손전등에 들어가는 건전지다. 아직은 필요 없다)', 2000); return; }
@@ -519,23 +518,23 @@ function changeCells(pos) {
 }
 const crackedWall = (room.interactables || []).find((i) => i.cue === 'blackout');
 const blackout = new Blackout({
-  drips: room.drips || [], wall: crackedWall?.position,
+  drips: room.drips || [], wall: crackedWall?.position, rooms: room.art || [],
   on: {
     spare: () => quickbar.has('battery'),
     died(state, dud) {
       flashOn = lightOn = false;
-      toast(dud ? '(켜지지 않는다. 이 건전지도 다 된 것 같다)' : state === 'flat' ? '(손전등이 꺼졌다. 챙겨 둔 건전지가 있다)' : '(손전등이 꺼졌다. 건전지가 다 된 것 같다)', 2700);
+      toast(dud ? '(또 꺼졌다. 이 건전지도 다 된 것 같다)' : state === 'flat' ? '(손전등이 꺼졌다. 챙겨 둔 건전지가 있다)' : '(손전등이 꺼졌다. 건전지가 다 된 것 같다)', 2700);
     },
     goal(state, dud) {
       escapeIn = 0;
       objective.set(state === 'flat' ? '손전등 건전지 갈기' : dud ? '교무실에서 다른 건전지 찾기' : '교무실에서 건전지 찾기');
       if (state === 'flat') cellHint();
     },
-    changed(state) {                                      // done 다음: 여기서 불을 켜는 순간 괴물이 나타난다 (아직 없다)
+    changed() {                                      // 두 번째(done)에는 여기서 불을 켜는 순간 괴물이 나타난다 (아직 없다)
       player.frozen = false; flashOn = false;
       toast('건전지를 갈았다 — 좌클릭으로 켠다', 3000);
       objective.complete();
-      if (state === 'done') escapeIn = ESCAPE_AFTER;
+      escapeIn = ESCAPE_AFTER;
     },
   },
 });
@@ -1119,14 +1118,14 @@ const SCENES = {
     player.pos.set(it.position.x + (east ? 0.85 : 0), 0, it.position.z + (east ? 0 : -1.0));      // 컴퓨터는 남쪽 벽, 열쇠는 문 쪽(동쪽)에서
     player.yaw = east ? Math.PI / 2 : Math.PI; player.pitch = Math.atan2(it.position.y - room.groundY - player.eye, east ? 0.85 : 1.0);
   },
-  art() {                                                 // 미술실 안의 준비실 문 앞(열쇠를 들고)과 준비실 안을 오간다
-    const inner = SCENES.art.inner = !SCENES.art.inner;
+  art() {                                                 // 미술실의 잠긴 문 앞(열쇠를 들고)과 준비실 안을 오간다
+    const locked = SCENES.art.locked = !SCENES.art.locked;
     SCENES.gone();
-    const it = interactables.find((i) => i.kind === 'swing' && i.room === '미술준비실');
+    const it = interactables.find((i) => i.kind === 'swing' && i.room === (locked ? '미술실1' : '미술준비실'));
     if (!it) return;
-    const out = it.frame.localToWorld(it.box.getCenter(new THREE.Vector3()));
-    player.pos.set(out.x + (inner ? 0 : 0.3), 0, out.z + (inner ? -1.0 : 2.0)); player.yaw = inner ? Math.PI : -2.1; player.pitch = -0.05;
-    if (inner) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else it.locked = false;
+    const at = it.frame.localToWorld(it.box.getCenter(new THREE.Vector3()));
+    player.pos.set(at.x + (locked ? -1.1 : 0.3), 0, at.z + (locked ? 0 : 2.0)); player.yaw = locked ? -Math.PI / 2 : -2.1; player.pitch = -0.05;
+    if (locked) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else for (const d of interactables) if (d.lock === 'artKey') d.locked = false;
     takeCell();
   },
   flashDies() {                                           // 준비실의 금 간 벽 앞에서 손전등이 깜빡이다 꺼진다

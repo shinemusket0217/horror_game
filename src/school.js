@@ -918,6 +918,7 @@ export function buildFloor(scene, map, floorNo) {
     moonSpot: prefabs.find((p) => p.lit)?.moonSpot,
     // 교실마다: 그 교실 자리(플레이어가 어느 교실에 있는지, 어느 교실을 그릴지)와 등이 있는지
     extras,
+    art: F.rooms.filter((r) => (F.innerDoors || []).some((d) => d.between?.includes(r.name))).map((r) => ({ x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d })),      // 미술실과 준비실
     drips: F.rooms.filter((r) => r.name.startsWith('화장실') && r.doors?.length).map((r) => new THREE.Vector3(r.doors[0].x, Y + 0.9, r.doors[0].z)).filter((p, i, l) => !l.slice(0, i).some((q) => q.distanceTo(p) < 8)),      // 물방울 소리가 새어 나오는 화장실 문 (나란한 두 곳은 하나로)
     shutter,
     mirror,

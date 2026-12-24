@@ -32,7 +32,7 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
     board.castShadow = board.receiveShadow = knob.receiveShadow = true; glass.renderOrder = 1;
     leaf.add(board, glass, knob);
   }
-  const own = [], { door: gate, update } = hinged(leaf, ga, own, { door0: a + F, LW, D: Z - 0.05, Z, lock: 'artKey' });
+  const own = [], { door: gate, update } = hinged(leaf, ga, own, { door0: a + F, LW, D: Z - 0.05, Z });
   for (const k of own) {
     const v = new THREE.Vector3(k.x, 0, k.z).applyMatrix4(K.side);
     k.turn = Math.PI;

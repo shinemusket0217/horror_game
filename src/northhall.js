@@ -102,19 +102,20 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     put('alu', slab(l, r, 0, 0.012, -WT, 0));
     block(a, c + 0.02, -WT, 0); block(b - 0.045, b, -WT, 0);
     const shut = block(c + 0.02, b - 0.045, -WT, 0), home = shut.hx, leaf = leaves[1], start = leaf.position.x;
-    let k = 0, to = 0, sec = 1;
+    let k = 0, to = 0, sec = 1, shake = 0;
     updates.push((dt) => {
+      if (shake > 0) { shake = Math.max(0, shake - dt); leaf.position.x = start + (k ? WAY : 0) - Math.abs(Math.sin(shake * 45)) * 0.008 * Math.min(1, shake * 4); }      // 잠긴 문을 당겨 볼 때 덜컹
       if (k === to) return;
       k = to ? Math.min(1, k + dt / sec) : Math.max(0, k - dt / sec);
       leaf.position.x = start + WAY * k * k * (3 - 2 * k);
       if (k === to && !to) shut.hx = home;
     });
     toWorld(g, {
-      kind: 'swing', slide: true, position: new THREE.Vector3(c, 1.1, -0.03), box: new THREE.Box3(new THREE.Vector3(a, 0, -0.12), new THREE.Vector3(b, h, 0.03)), lock: false, locked: false,
+      kind: 'swing', slide: true, position: new THREE.Vector3(c, 1.1, -0.03), box: new THREE.Box3(new THREE.Vector3(a, 0, -0.12), new THREE.Vector3(b, h, 0.03)), lock: o.lock || false, locked: o.lock || false,
       get label() { return to ? '문 닫기' : '문 열기'; }, get opened() { return to === 1; },
       toggle(s) { if (k !== to) return false; to = 1 - to; sec = s; shut.hx = -1; return true; },
       set(open) { k = to = open ? 1 : 0; leaf.position.x = start + WAY * k; shut.hx = open ? -1 : home; },
-      rattle() {},
+      rattle() { if (k === to && !to) shake = 0.4; },
       inside: (x, d) => x > a - 0.8 && x < b + 0.8 && Math.abs(d) < 1.9 && !(to && x > c - 0.2 && x < b + 0.2 && d > -0.35 && d < 0.27),      // 문간에 서 있을 때는 닫지 못한다
     }, o.room);
   };
