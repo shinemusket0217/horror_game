@@ -139,11 +139,11 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
     pane('glass', l + m, r - m, y0, y1, d - 0.066);
     return knobDoor(l, r, { Z: d - 0.085, D: d - 0.06, right: true, lock, room });
   };
-  // 흰 철문 (잠김). y0: 바닥에서 떠 있는 높이
-  const steelDoor = (a, b, room, { y0 = 0.12, y1 = 2.14, depth = WT, label = true, recess = 0 } = {}) => {
+  // 흰 철문 (잠김). y0: 바닥에서 떠 있는 높이, mat: 둘레의 벽
+  const steelDoor = (a, b, room, { y0 = 0.12, y1 = 2.14, depth = WT, label = true, recess = 0, mat = 'wall' } = {}) => {
     const c = (a + b) / 2, g = frameAt()(c), t = 0.05;
-    if (y0 > 0.05) { old('wall', slab(a, b, 0, y0, -depth, 0)); base(a, b, 0); }
-    old('wall', slab(a, b, y1, CH, -depth, 0));
+    if (y0 > 0.05) { old(mat, slab(a, b, 0, y0, -depth, 0)); base(a, b, 0); }
+    old(mat, slab(a, b, y1, CH, -depth, 0));
     for (const q of [[a, a + t, y0, y1], [b - t, b, y0, y1], [a + t, b - t, y1 - t, y1], [a + t, b - t, y0, y0 + t * 0.6]]) put('white', slab(...q, -depth, 0.022));
     const leaf = new THREE.Mesh(cellUV(part(b - a - 2 * t - 0.01, y1 - y0 - t * 1.6 - 0.01, 0.04, 0, 0, 0), 'white', (i, p, uv) => [uv.getX(i), 0.42 + uv.getY(i) * 0.58]), M.sheet);
     leaf.position.set(c, (y0 + y1) / 2 - 0.01, -0.015 - recess); leaf.userData.dynamic = true; leaf.castShadow = leaf.receiveShadow = true;

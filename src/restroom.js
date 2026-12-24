@@ -92,7 +92,7 @@ export function restKit(K) {
   return { cell, rest, flat, within, wall, mould, door, plate, person, switches, tact, staff };
 }
 
-// ── 1-7 맞은편 화장실 ── plan: 맵의 restFront { z: 앞벽의 면, parts: 서쪽부터 [wall 파란 벽 | nook 들어간 자리와 남자 화장실 | closet 청소실 | door 여자 화장실] }
+// ── 1-7 맞은편 화장실 ── plan: 맵의 restFront { z: 앞벽의 면, parts: 서쪽부터 [wall 파란 벽 | steel 교직원 화장실 앞과 같은 철문 (관리 시설) | nook 들어간 자리와 남자 화장실 | closet 청소실 | door 여자 화장실] }
 export function buildRestFront(scene, { plan, Y, CH, wall: paint, wood, skirting, colliders, interactables }) {
   const rand = T.rng(8300), x0 = plan.parts[0].x, end = plan.parts.at(-1), x1 = end.x + end.w, DEEP = 1.5, IN = 1.25;
   const K = hallWork(scene, { Y, CH, rand, zones: ['restroom'], zoneAt: () => 0, wall: paint, wood, skirting, colliders, interactables });
@@ -104,6 +104,7 @@ export function buildRestFront(scene, { plan, Y, CH, wall: paint, wood, skirting
   K.at(front);
   const make = {
     wall: (a, b) => { R.wall(a, b, 'blue'); if (b - a > 1.2) cracks(a, b, 0); },
+    steel: (a, b, o) => { K.steelDoor(a, b, o.room, { y0: 0.3, y1: 2.22, label: false, mat: 'blue' }); R.mould(a, b); crack(a + 0.2, 2.42, 0, 0.4); },
     nook: (a, b) => {
       const step = 0.12;                                                               // 서쪽 벽은 안쪽에서 한 번 더 물러난다
       jamb(a, 1, -0.72, -WT, step); jamb(a - step, 1, -DEEP, -0.72); jamb(b, -1, -DEEP, -WT);
@@ -148,7 +149,7 @@ export function buildRestFront(scene, { plan, Y, CH, wall: paint, wood, skirting
       R.flat('band', a - 0.46, a, 1.03, 1.33); R.switches(a - 0.2); R.person(a - 0.21, 1.46, 0.4, 'pale', true); R.plate(a - 0.14, 'signW'); R.tact((a + b) / 2 - 0.1, 0.45);
     },
   };
-  for (const o of plan.parts) make[o.t](o.x, o.x + o.w);
+  for (const o of plan.parts) make[o.t](o.x, o.x + o.w, o);
   {                                                                                    // 청소실 왼쪽의 스위치, 오른쪽의 비상등과 콘센트
     const c = plan.parts.find((o) => o.t === 'closet'), l = c.x, r = c.x + c.w, box = (...q) => R.rest(slab(...q), 'pale');
     R.flat('band', l - 0.49, l, 1.03, 1.33); R.switches(l - 0.2);
