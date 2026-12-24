@@ -784,17 +784,27 @@ export function buildFloor(scene, map, floorNo) {
     return { ...b, [u]: b[u] - lo, [w]: b[w] + lo + hi };
   };
   let stairDoor = null;
+  // E를 눌러도 꼼짝 않는 것 (방화문, 셔터): 안내 글만 뜬다. b = 막고 있는 자리, 앞뒤 어느 쪽에서든 된다
+  const stuck = (b, h, label, message, on = () => true) => interactables.push({
+    kind: 'stuck', label, message, get enabled() { return on(); },
+    position: new THREE.Vector3(b.x + b.w / 2, Y + 1.1, b.z + b.d / 2), frame: new THREE.Object3D(),
+    box: new THREE.Box3(new THREE.Vector3(b.x, Y, b.z), new THREE.Vector3(b.x + b.w, Y + h, b.z + b.d)),
+    inside: (x, z) => x > b.x - 1.9 && x < b.x + b.w + 1.9 && z > b.z - 1.9 && z < b.z + b.d + 1.9,
+  });
+  const PUSH = ['밀어 보기', '(있는 힘껏 밀어봤지만 열리지 않는다)'];
   for (const plan of F.barriers || []) {
     const b = fitWalls(plan);
     if (plain) rectBox(b, M.door);
-    else if (b.type === 'shutter') buildShutter(b);
+    else if (b.type === 'shutter') { buildShutter(b); stuck(b, CH, '들어 올리기', '(꿈쩍도 하지 않는다)', () => !shutter.open); }
     else if (home && b.name === '비상문') continue;                  // homebase.js가 단다
     else if (b.type === 'stairDoors') stairDoor = buildStairDoors(scene, b, { Y, H: CH, box, skirting, wall: M.wall, colliders });
     else {
       fireDoor(b);
+      stuck(b, opt.doorHeight, ...PUSH);
       box(b.x, b.x + b.w, opt.doorHeight, CH, b.z, b.z + b.d, M.wall);
     }
   }
+  if (stairDoor && !F.barriers.find((b) => b.type === 'stairDoors').open) stuck(stairDoor.leaf, stairDoor.H, ...PUSH);
   if (F.corridorEnd && stairDoor) {
     const win = F.windows.find((w) => w.type === 'rails');
     buildCorridorEnd(scene, { door: stairDoor, x1: F.corridorEnd.x + F.corridorEnd.w, Y, CH, win: { ...win, depth: T }, wall: M.wall, wood: M.wood, skirtingMat: M.skirting, colliders });

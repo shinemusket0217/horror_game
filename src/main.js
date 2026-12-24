@@ -1131,7 +1131,7 @@ function updateAim() {
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
   const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
     : aimed.kind === 'swing' && aimed.locked && quickbar.has(aimed.locked) ? '<b>E</b> 열쇠로 열기'
-    : ['door', 'swing', 'hide', 'open'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
+    : ['door', 'swing', 'hide', 'open', 'stuck'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
     : aimed.kind === 'fuseBox' ? (aimed.powered ? '' : quickbar.held === 'fuse' ? '<b>E</b> 퓨즈 끼우기' : '<b>E</b> 살펴보기')
     : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
   if (!text) aimed = null;
@@ -1176,6 +1176,7 @@ function interact() {
     if (sec && aimed.what === 'oven') ovenSound(aimed.opened, sec, doorSpot(aimed));
     return;
   }
+  if (aimed.kind === 'stuck') { toast(aimed.message, 2400); return; }     // 방화문, 셔터 (소리는 나중에)
   if (aimed.kind === 'door' && aimed.unlocked) {      // 그 사람이 나간 뒤: 마음대로 여닫는다
     if (aimed.opened) { aimed.close(DOOR_SHUT); doorSound(false, doorSpot(aimed)); }
     else { aimed.open(DOOR_OPEN); doorSound(true, doorSpot(aimed)); }
