@@ -474,7 +474,7 @@ export function dripSound(pos) {                                                
   const a = ac();
   if (!a || a.state !== 'running') return;
   drips = (drips + 1 + Math.floor(Math.random() * 2)) % 3;
-  sample(a, a.currentTime + 0.01, place(a, pos, { ref: 5, max: 1.2, fall: 1.1, life: 1.4 }), `drip${drips + 1}`, { gain: 0.55, rate: 0.93 + Math.random() * 0.1 });
+  sample(a, a.currentTime + 0.01, place(a, pos, { ref: 5, max: 1.2, fall: 1.1, life: 1.4 }), `drip${drips + 1}`, { gain: 0.44, rate: 0.93 + Math.random() * 0.1 });
 }
 export function farCreakSound(pos) {                                                  // 지나온 쪽 멀리서 문이 천천히 삐걱인다
   const a = ac();
