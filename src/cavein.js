@@ -3,11 +3,11 @@ import { TEX as T, merge, tube, part } from './classroom.js';
 import { rng, concreteTexture, dustPuffTexture } from './textures.js';
 
 // 복도가 무너진다. 달려오는 플레이어의 눈앞에서 천장이 내려앉아 길을 막고, 같이 떨어진 보가 옆 교실(1-7)의 뒷문을 뚫고 들어가 문을 부순다
-//   천장 타일이 먼저 우수수 떨어지고(0초~) → 위층 바닥이 통째로 쏟아지고(0.45초~) → 보가 잔해 위로 떨어졌다가 문을 들이받는다(HIT) → 먼지가 이쪽으로 밀려온다
+//   천장 타일이 먼저 우수수 떨어지고(0초~) → 위층 바닥이 통째로 쏟아지고(0.45초~) → 보가 잔해 위로 떨어져 문을 들이받고, 멈추지 않고 책상까지 밀어내며 교실 안으로 미끄러져 들어간다(hit) → 먼지가 이쪽으로 밀려온다
 //   떨어지는 조각은 저마다 '처음 자리'와 '끝난 자리'가 정해져 있고, 그 사이를 중력대로 떨어져 한 번 튀고 멎는다. 같은 재질끼리 한 덩어리로 그리고, 움직이는 동안만 꼭짓점을 옮긴다
 // 좌표: 가로·세로는 월드, y는 바닥에서 높이. 문은 남쪽 벽에 있고 교실은 그 남쪽(+z)이다. 플레이어는 동쪽(+x)에서 달려온다
-export const CAVE = { hit: 1.5, land: 1.15, end: 7 };      // 보가 문을 들이받는 때, 큰 덩어리가 바닥에 닿는 때, 다 멎는 때
-const STAND = 2.9, LEAD = 1.3;                             // 다 무너졌을 때 플레이어가 잔해에서 이만큼(m) 떨어져 있게, 달리는 빠르기만큼(초) 미리 시작한다
+export const CAVE = { hit: 1.3, land: 0.98, end: 7 };      // 보가 문을 들이받는 때, 큰 덩어리가 바닥에 닿는 때, 다 멎는 때
+const STAND = 1.5, LEAD = 1.2;                             // 다 무너졌을 때 플레이어가 잔해에서 이만큼(m) 떨어져 있게, 달리는 빠르기만큼(초) 미리 시작한다
 const G = 9.8, CELL = 0.6, THICK = 0.014, TOP = 1.5;       // 천장 타일 한 칸과 두께, 잔해 더미의 높이
 const { min, max, sin, cos, PI, sqrt, abs, hypot, floor } = Math, clamp = (v, a, b) => min(b, max(a, v)), mix = (a, b, k) => a + (b - a) * k;
 const ease = (t, a, b) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -36,7 +36,9 @@ export class CaveIn {
     // 막는 자리: 잔해 더미, 문으로 뚫고 들어간 보. 무너지기 전에는 꺼 둔다
     const c = (x, z, hx, hz, rot = 0) => { const k = { x, z, hx: -1, hz, rot, on: hx }; colliders.push(k); return k; };
     const w = area.x1 + 0.06, z0 = side[0] - 0.6, z1 = side[1] + 0.03;
-    this.blocks = [c((area.x0 + w) / 2, (z0 + z1) / 2, (w - area.x0) / 2, (z1 - z0) / 2), c(this.beam.to.x, this.beam.to.z, 0.17, 1.1, this.beam.yaw)];
+    this.blocks = [c((area.x0 + w) / 2, (z0 + z1) / 2, (w - area.x0) / 2, (z1 - z0) / 2), c(this.beam.to.x, this.beam.to.z, 0.17, 1.15, this.beam.yaw)];
+    this.blocks[1].low = true;
+    this._desks(scene, colliders);
     scene.add(root);
     this.t = -1;
   }
@@ -140,7 +142,7 @@ export class CaveIn {
   // ── 위층 바닥 ── 넓적한 판과 덩어리들. 밑에 깔릴 것부터 얹는다
   _heavy() {
     const { r, H, area: a } = this, [n, s] = this.side, above = (x, z, i) => ({ pos: V(clamp(x + (r() - 0.5) * 0.7, a.x0 + 0.3, a.x1 - 0.3), H + 0.35 + r() * 0.5, clamp(z + (r() - 0.5) * 0.7, a.z0 + 0.25, a.z1 - 0.25)), rot: quat((r() - 0.5) * 0.7, r() * 6.3, (r() - 0.5) * 0.7) });
-    const drop = (geo, x, z, rad, thick, o = {}) => { const to = this.lay(x, z, rad, thick, o); return this.put('concrete', geo, above(x, z), to, { delay: 0.42 + r() * 0.38, hop: 0.01 + r() * 0.05, ...o }); };
+    const drop = (geo, x, z, rad, thick, o = {}) => { const to = this.lay(x, z, rad, thick, o); return this.put('concrete', geo, above(x, z), to, { delay: 0.22 + r() * 0.38, hop: 0.01 + r() * 0.05, ...o }); };
     for (let i = 0; i < 62; i++) {                           // 덩어리: 앞쪽 비탈과 바닥에 많다
       const q = 0.12 + r() * r() * 0.32, x = a.x1 + 0.4 - r() ** 1.5 * 2.6, z = mix(n + 0.2, s - 0.25, r());
       if (x > a.x1 && z > s - 0.9) continue;                 // 문 앞은 비워 둔다
@@ -154,8 +156,8 @@ export class CaveIn {
       this.put('concrete', plate(r, w, d, th, 9), ...pose, o); this.put('metal', merge(rods(r, w, d, 7)), ...pose, o);
     };
     const X1 = a.x1;
-    big([X1 - 1.0, 1.36, n + 1.18], [0.22, 0.25, -0.98], 1.9, 1.7, 0.17, 0.5, [X1 - 1.4, H + 0.4, n + 1.3]);
-    big([X1 - 1.35, 1.42, n + 2.75], [-0.3, -0.2, -0.72], 1.6, 1.35, 0.16, 0.58, [X1 - 1.6, H + 0.45, n + 2.7]);
+    big([X1 - 1.0, 1.36, n + 1.18], [0.22, 0.25, -0.98], 1.9, 1.7, 0.17, 0.3, [X1 - 1.4, H + 0.4, n + 1.3]);
+    big([X1 - 1.35, 1.42, n + 2.75], [-0.3, -0.2, -0.72], 1.6, 1.35, 0.16, 0.38, [X1 - 1.6, H + 0.45, n + 2.7]);
     for (let i = 0; i < 20; i++) { const q = 0.09 + r() * 0.17, x = X1 + 0.1 - r() * 2.2; drop(lump(r, q * 1.4, q * 0.8, q), x, mix(n + 0.2, s - 0.4, r()), q * 0.5, q * 0.6, { tilt: 0.6, delay: 0.7 + r() * 0.7 }); }
     for (let i = 0; i < 34; i++) {                           // 반대쪽(서쪽) 비탈: 1-6에서 나오면 이쪽이 보인다
       const wide = i % 4 === 0, q = 0.14 + r() * r() * 0.34, x = a.x0 - 0.3 + r() * 1.7, z = mix(n + 0.2, s - 0.25, r());
@@ -163,31 +165,38 @@ export class CaveIn {
     }
     // 배관과 천장 틀
     const pole = (geo, from, to, delay) => this.put('steel', geo, from, to, { delay, hop: 0.06 });
-    pole(tube(0.045, 2.4, 0, 0, 0, 0, 0, PI / 2), { pos: V(X1 - 1.7, H + 0.17, n + 0.75), rot: quat(0, 0, 0) }, { pos: V(X1 - 0.55, 1.12, n + 2.05), rot: quat(0, 0.7, -0.62) }, 0.5);
+    pole(tube(0.045, 2.4, 0, 0, 0, 0, 0, PI / 2), { pos: V(X1 - 1.7, H + 0.17, n + 0.75), rot: quat(0, 0, 0) }, { pos: V(X1 - 0.55, 1.12, n + 2.05), rot: quat(0, 0.7, -0.62) }, 0.32);
     for (let i = 0; i < 9; i++) {
       const l = 0.55 + r() * 0.8, x = X1 + 0.5 - r() * 1.9, z = mix(n + 0.45, s - 1.0, r()), to = this.lay(x, z, 0.12, 0.03, { tilt: 0.35 });
       to.pos.y += 0.03; pole(merge([part(l, 0.003, 0.024, 0, 0, 0), part(l, 0.03, 0.003, 0, 0.015, 0)]), { pos: V(clamp(x, a.x0 + 0.5, X1 - 0.5), H + 0.02, clamp(z, a.z0 + 0.3, a.z1 - 0.3)), rot: quat(0, 0, 0) }, to, 0.15 + r() * 0.4);
     }
   }
 
-  // ── 보 ── 북쪽 끝이 잔해에 먼저 닿고, 남쪽 끝이 내려오면서 미끄러져 문을 뚫는다
+  // ── 보 ── 북쪽 끝이 잔해에 먼저 닿고, 남쪽 끝(앞머리)이 내려오면서 문을 뚫는다. 부딪혀도 되튀지 않고, 바닥으로 떨어지며 그 기세로 교실 안까지 미끄러진다
   _beam() {
     const { r, H, area: a } = this, L = 2.5, s = this.side[1], x = this.gate = a.x1 + 0.4;      // x: 문에서 보가 지나가는 자리 (문의 서쪽 끝 안쪽)
-    const yaw = 0.26, to = V(x - 0.2, 0.86, s - 0.94), rest = quat(0.55, yaw, 0.22), from = V(a.x1 - 0.35, H + 0.42, a.z1 - L / 2 - 0.05);
-    const keys = [[0.45, from, quat(0, 0, 0)], [CAVE.land + 0.08, V(a.x1 - 0.15, 1.62, s - 1.6), quat(-0.12, 0.16, 0.05)], [CAVE.hit, V(x - 0.28, 1.32, s - 1.2), quat(0.12, 0.24, 0.1)], [CAVE.hit + 0.13, V(x - 0.2, 1.2, s - 0.82), quat(0.24, yaw, 0.14)], [CAVE.hit + 0.42, to, rest], [CAVE.hit + 0.5, V(to.x, to.y + 0.025, to.z), quat(0.535, yaw, 0.21)], [CAVE.hit + 0.58, to, rest]];
-    const path = { end: CAVE.hit + 0.7, at: (t, p, q) => {
-      let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
-      const [t0, p0, q0] = keys[i], [t1, p1, q1] = keys[i + 1], k = clamp((t - t0) / (t1 - t0), 0, 1), e = i === 0 || i === 3 ? k * k : i === 1 ? k * (0.6 + 0.4 * k) : 1 - (1 - k) ** 2;
-      p.lerpVectors(p0, p1, e); q.slerpQuaternions(q0, q1, e);
+    const IN = 1.69, SLIDE = 0.95, REST = { nose: 0.24, tail: 0.5 };                            // 문을 지나 들어가는 거리, 멈출 때까지, 다 멎었을 때 앞머리와 꼬리의 높이
+    // 앞머리의 자리와 기울기 (앞이 숙은 각도, 도는 각도, 구른 각도)
+    const keys = [[0.28, a.x1 - 0.35, H + 0.42, s - 0.75, 0, 0, 0], [CAVE.land + 0.05, x - 0.34, 1.62, s - 0.64, -0.1, 0.1, 0.05], [CAVE.hit, x - 0.02, 1.22, s + 0.02, 0.12, 0.1, 0.09]];
+    const nose = V(), path = { end: CAVE.hit + SLIDE + 0.05, at: (t, p, q) => {
+      if (t < CAVE.hit) {
+        const i = t < keys[1][0] ? 0 : 1, k = clamp((t - keys[i][0]) / (keys[i + 1][0] - keys[i][0]), 0, 1), e = i ? k * (0.5 + 0.5 * k) : k * k, [, nx, ny, nz, rx, ry, rz] = keys[i].map((v, j) => mix(v, keys[i + 1][j], e));
+        nose.set(nx, ny, nz); q.copy(quat(rx, ry, rz));
+      } else {
+        const u = t - CAVE.hit, e = 1 - (1 - min(1, u / SLIDE)) ** 2, [, nx, ny, nz, rx, ry, rz] = keys[2], up = ny + L * sin(rx);
+        nose.set(nx + 0.19 * e, max(REST.nose, ny - 1.2 * u - G / 2 * u * u), nz + IN * e);
+        q.copy(quat(Math.asin(clamp((max(REST.tail, up - 0.3 * u - 4.4 * u * u) - nose.y) / L, -1, 1)), ry, mix(rz, 0.02, min(1, u / 0.4))));
+      }
+      p.set(0, 0, -L / 2).applyQuaternion(q).add(nose);
     } };
-    const geo = lump(r, 0.3, 0.36, L, [2, 2, 10], 0.05), bars = [];
+    const geo = lump(r, 0.3, 0.36, L, [2, 2, 10], 0.032), bars = [];
     for (const [u, v] of [[-0.09, -0.12], [0.1, -0.11], [-0.08, 0.12], [0.09, 0.11]]) for (const e of [-1, 1]) {
       const l = 0.14 + r() * 0.3, b = (q) => V(u + (r() - 0.5) * 0.16 * q, v + (r() - 0.6) * 0.2 * q, e * (L / 2 - 0.06 + l * q));
       bars.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([b(0), b(0.5), b(1)]), 6, 0.009, 5));
     }
-    const pose = { pos: from, rot: quat(0, 0, 0) };
+    const pose = { pos: V(), rot: quat(0, 0, 0) }, to = V(); path.at(99, to, _q);
     this.put('concrete', geo, pose, pose, { path }); this.put('metal', merge(bars), pose, pose, { path });
-    this.beam = { to, yaw };
+    this.beam = { to, yaw: keys[2][5], nose: (t) => { path.at(t, _v, _q); return nose.z; } };
   }
 
   // ── 부스러기 ── 타일 조각과 자잘한 것들은 더미가 다 쌓인 뒤 그 위에 얹는다
@@ -196,7 +205,7 @@ export class CaveIn {
     for (const [geo, pos, [x, z], delay] of this.late) this.put('tile', geo, { pos, rot: quat(0, 0, 0) }, this.lay(x, z, 0.16, THICK, { tilt: 0.25 }), { delay, hop: 0.02 + r() * 0.05 });
     for (let i = 0; i < 90; i++) {
       const q = 0.014 + r() * r() * 0.06, far = r() ** 2 * 2.6, x = a.x1 + 0.45 - r() * 1.2 + far, z = mix(n + 0.12, s - 0.1, r()), y = this.height(x, z);
-      const early = i < 14, delay = early ? r() * 0.2 : i > 78 ? 1.6 + r() * 2.6 : 0.5 + r() * 0.5, to = { pos: V(x, y + q * 0.35, z), rot: quat(0, r() * 6.3, 0) };
+      const early = i < 14, delay = early ? r() * 0.2 : i > 78 ? 1.4 + r() * 2.6 : 0.35 + r() * 0.5, to = { pos: V(x, y + q * 0.35, z), rot: quat(0, r() * 6.3, 0) };
       this.put('crumb', new THREE.BoxGeometry(q * 1.3, q * 0.7, q), { pos: V(clamp(x - far * 0.8, a.x0 + 0.2, a.x1 - 0.1), H + (early ? -0.01 : 0.15), clamp(z, a.z0 + 0.1, a.z1 - 0.1)), rot: quat(r() * 3, r() * 3, r() * 3) }, to, { delay, hop: 0.02 + r() * 0.12, hidden: true });
     }
   }
@@ -237,8 +246,8 @@ export class CaveIn {
     // 위쪽 조각: 서쪽 위 모서리에 매달려 돌아 늘어진다
     const a = 1 - Math.exp(-s * 4.2) * cos(s * 8.5);
     up.position.copy(o.up).add(_v.set(0.03, -0.015, 0.13 * ease(s, 0, 0.15))); up.quaternion.copy(quat(-0.2 * a, 0.1 * a, -0.78 * a));
-    // 아래쪽 조각: 보에 밀려 안으로 넘어진다
-    const k = ease(s, 0, 0.42); low.position.set(o.low.x + 0.02 * k, mix(o.low.y, 0.3, k), o.low.z + 0.92 * k ** 0.7); low.quaternion.copy(quat(1.33 * k, -0.2 * k, 0.1 * k));
+    // 아래쪽 조각: 보에 밀려 넘어진 채 바닥을 쓸고 들어간다
+    const k = ease(s, 0, 0.36), e = 1 - (1 - min(1, s / 0.95)) ** 2; low.position.set(o.low.x + 0.02 * k, mix(o.low.y, 0.03, k), o.low.z + 1.5 * e); low.quaternion.copy(quat(PI / 2 * k, 0.16 * e, 0));
     // 옆 문짝: 충격에 레일에서 빠져 잠깐 섰다가, 교실 안으로 넘어져 바닥을 친다
     const f = max(0, s - 0.05), T1 = 0.62, u = f / T1, land = max(0, f - T1), b = u < 1 ? 0.1 * u + (PI / 2 - 0.1) * u ** 2.3 : PI / 2 - 0.11 * abs(sin(min(land, 0.3) / 0.3 * PI)) * (land < 0.3 ? 1 : 0);
     const slide = 0.16 * ease(f, 0, 0.7);
@@ -247,6 +256,32 @@ export class CaveIn {
       const T1 = (c.v.y + sqrt(c.v.y ** 2 + 2 * G * (c.a.y - 0.01))) / G, q = min(s, T1), sl = s > T1 ? 0.12 * (1 - Math.exp(-(s - T1) * 7)) : 0;
       c.m.position.set(c.a.x + c.v.x * (q + sl), max(0.008, c.a.y + c.v.y * q - G * q * q / 2), c.a.z + c.v.z * (q + sl));
       c.m.quaternion.copy(quat(s < T1 ? c.roll * (1 - q / T1) : 0, c.yaw + (s < T1 ? q * 5 : T1 * 5), 0));
+    }
+  }
+
+  // ── 밀려나는 책상 ── 보가 미끄러져 들어가는 줄에 놓인 책상(과 그 위에 얹힌 의자)을 찾아 둔다. 앞의 것이 밀리다 뒤의 것에 닿으면 같이 밀린다
+  _desks(scene, colliders) {
+    const s = this.side[1], reach = (k) => abs(k.hx * sin(k.rot)) + abs(k.hz * cos(k.rot)); let back = null;
+    this.desks = colliders.filter((k) => k.low && k !== this.blocks[1] && k.hx > 0 && abs(k.x - this.gate) < 0.35 && k.z > s + 0.8 && k.z < s + 2.7).sort((a, b) => a.z - b.z).map((k, i) => {
+      const e = reach(k), gap = back === null ? 0 : max(0, k.z - e - back), d = { k, x: k.x, z: k.z, rot: k.rot, gap, edge: k.z - e, turn: i % 2 ? -0.3 : 0.45, side: i % 2 ? 0.1 : -0.06, parts: [] }; back = k.z + e; return d;
+    });
+    if (!this.desks.length) return;
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      if (!o.isInstancedMesh) return;
+      for (let i = 0; i < o.count; i++) {
+        const m = new THREE.Matrix4(); o.getMatrixAt(i, m); m.premultiply(o.matrixWorld); const e = m.elements;
+        if (abs(e[13] - this.root.position.y) < 1.5) for (const d of this.desks) if (hypot(e[12] - d.x, e[14] - d.z) < 0.3) d.parts.push({ o, i, m, inv: o.matrixWorld.clone().invert() });
+      }
+    });
+  }
+  _shove(front) {                                            // front: 보의 앞머리가 와 있는 자리 (없으면 제자리로)
+    let push = front === undefined ? 0 : max(0, front - (this.desks[0]?.edge ?? Infinity));
+    for (const d of this.desks) {
+      push = max(0, push - d.gap); if (d.push === push) continue; d.push = push;
+      const a = d.turn * push, x = d.x + d.side * push, z = d.z + push; Object.assign(d.k, { x, z, rot: d.rot + a });
+      const move = new THREE.Matrix4().makeTranslation(x, 0, z).multiply(new THREE.Matrix4().makeRotationY(a)).multiply(new THREE.Matrix4().makeTranslation(-d.x, 0, -d.z));
+      for (const { o, i, m, inv } of d.parts) { o.setMatrixAt(i, _m.copy(inv).multiply(move).multiply(m)); o.instanceMatrix.needsUpdate = true; }
     }
   }
 
@@ -327,6 +362,7 @@ export class CaveIn {
     if (this.wreck) this.wreck.visible = false;
     for (const p of this.puffs) p.m.visible = false;
     for (const b of this.blocks) b.hx = -1;
+    this._shove();
     this.door?.wreck?.(false);
   }
   // from: 플레이어 자리, speed: 이쪽(서쪽)으로 오는 빠르기 (m/s)
@@ -351,6 +387,7 @@ export class CaveIn {
     this._move();
     if (!this.crashed && t >= CAVE.land) { this.crashed = true; this.onCrash?.(_v.set(this.area.x1 - 0.6, this.root.position.y + 0.6, mid)); }
     if (!this.smashed && t >= CAVE.hit) { this.smashed = true; this.blocks[1].hx = this.blocks[1].on; this.door?.wreck?.(true); this.onSmash?.(_v.set(this.gate, this.root.position.y + 1, this.side[1])); }
+    if (this.smashed && t < CAVE.hit + 1.2) this._shove(this.beam.nose(t));
     this._swing(t);
     this._puff(eye);
   }
