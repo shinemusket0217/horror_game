@@ -318,7 +318,7 @@ function updateVisibility() {
   const reach = workLight ? 60 : settings.fogDistance + 1;
   zones.forEach((z, i) => {
     const d = Math.hypot(Math.max(z.x0 - p.x, 0, p.x - z.x1), Math.max(z.z0 - p.z, 0, p.z - z.z1));
-    const show = inZone ? i === activeZone : d < reach;
+    const show = inZone ? i === activeZone || i === zones[activeZone].link : d < reach;
     for (const o of clusters[i] || []) o.visible = show;
   });
   for (const e of room.extras) {
@@ -1085,6 +1085,10 @@ const SCENES = {
     if (!cavein) return;
     player.pos.set(cavein.area.x1 + 12.5, 0, (cavein.side[0] + cavein.side[1]) / 2); player.yaw = Math.PI / 2; player.pitch = -0.03;
     caveReady = true;
+  },
+  ruin() {                                                // 1-7 안: 다 무너진 뒤, 뒷문 구멍으로 막 들어온 자리
+    SCENES.collapse(); if (!cavein) return;
+    cavein.finish(camera.position); player.pos.set(cavein.gate + 0.85, 0, cavein.side[1] + 1.1); player.yaw = Math.PI; player.pitch = -0.05;
   },
   model() {                                               // 괴물의 선 모습: 불 켠 채 복도에서 둘러본다
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';

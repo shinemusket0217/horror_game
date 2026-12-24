@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng, woodTexture, fireDoorTexture, shutterTexture, SHUTTER_SLATS } from './textures.js';
 import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, MOON as CLASS_MOON } from './classroom.js';
+import { breachTunnel } from './ruin.js';
 import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildPlainRoom } from './plainroom.js';
@@ -24,7 +25,7 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //                  kind: open → 벽 없음, void → 바닥(과 천장) 없음
 //   빈 곳          복도
 //   doors          방 벽에 문 구멍 (side 쪽 벽, x/z가 문 가운데)
-//   wallHoles      from~to 사이 벽에 구멍
+//   wallHoles      from~to 사이 벽에 구멍 (h = 높이). "broken": true면 두 교실의 벽까지 뚫고, between의 뒤쪽 교실을 달아나는 길로 꾸민다 (ruin.js)
 //   innerDoors     방과 방 사이 문 구멍
 //   walls, pillars, barriers, elevator, breakableWalls, collapsed, fireAlarm, stairs도 세운다
 //   prefab         방에 "prefab": "classroom"이 있거나 kind가 classroom이면 회색 상자 대신 직접 만든
@@ -322,7 +323,10 @@ export function buildFloor(scene, map, floorNo) {
     scene.add(g);
     g.updateMatrixWorld(true);
     // 등이 살아 있는 교실(1-11)에만 처음 찾을 물건(손전등·퓨즈)을 둔다
-    const built = P.build(g, { story: !!PREFABS[r.prefab] });
+    // 옆 교실과의 벽이 뚫려 있으면 (wallHoles의 "broken"): between의 앞이 뒷벽, 뒤가 앞벽 쪽 교실. 뒤쪽 교실이 달아나는 길 (ruin.js)
+    const broken = (F.wallHoles || []).find((w) => w.broken && w.between.includes(r.name)), after = broken?.between[1] === r.name;
+    const breach = broken && { wall: after ? 'front' : 'back', x: new THREE.Vector3((broken.from[0] + broken.to[0]) / 2, Y, (broken.from[1] + broken.to[1]) / 2).applyMatrix4(g.matrixWorld.clone().invert()).x };
+    const built = P.build(g, { story: !!PREFABS[r.prefab], breach, ruin: after });
     g.updateMatrixWorld(true);
     const toWorld = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld);
     for (const k of built.colliders) {
@@ -391,6 +395,12 @@ export function buildFloor(scene, map, floorNo) {
       moonSpot: { position: moonPos, target: moonTarget, angle: Math.atan(reach / moonPos.distanceTo(moonTarget)) + 0.04 },
     });
   }
+  // 두 교실 사이의 뚫린 벽 속: 어느 쪽 교실에 있든 옆 교실까지 보이도록 서로 이어 둔다 (link)
+  for (const w of (F.wallHoles || []).filter((o) => o.broken)) {
+    const [a, b] = w.between.map((n) => prefabs.findIndex((p) => p.room.name === n)); if (a < 0 || b < 0) continue;
+    prefabs[a].link = b; prefabs[b].link = a;
+    breachTunnel(prefabs[b].group, { x0: prefabs[a].footprint.x1 - 0.2, x1: prefabs[b].footprint.x0 + 0.2, z: (w.from[1] + w.to[1]) / 2, Y, wall: M.wall, colliders });
+  }
   // 유리벽으로 바꿀 구간 (문이 난 벽을 따라 잰 좌표). 맵의 "glass"에 적혀 있으면 그만큼만, 없으면 벽 전체
   const frontRange = (r) => {
     const horiz = 'ns'.includes(r.doors[0].side), from = horiz ? r.x : r.z, to = from + (horiz ? r.w : r.d), k = horiz ? 0 : 1;
@@ -444,7 +454,11 @@ export function buildFloor(scene, map, floorNo) {
     extras.push({ name: r.name, cluster: g.userData.cluster, x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d });
   }
   for (const f of fillers) {
-    if (f.x1 - f.x0 > 0.01 && f.z1 - f.z0 > 0.01) box(f.x0, f.x1, 0, CH, f.z0, f.z1, M.wall, { collide: true });
+    if (f.x1 - f.x0 <= 0.01 || f.z1 - f.z0 <= 0.01) continue;
+    const w = (F.wallHoles || []).find((o) => o.broken && o.from[0] > f.x0 - TOL && o.from[0] < f.x1 + TOL && o.from[1] > f.z0 && o.to[1] < f.z1);
+    if (!w) { box(f.x0, f.x1, 0, CH, f.z0, f.z1, M.wall, { collide: true }); continue; }
+    for (const [a, b] of [[f.z0, w.from[1]], [w.to[1], f.z1]]) box(f.x0, f.x1, 0, CH, a, b, M.wall, { collide: true });
+    box(f.x0, f.x1, w.h, CH, w.from[1], w.to[1], M.wall);
   }
 
   // 창밖 밤 풍경: 같은 쪽을 보는 교실들이 판 하나를 같이 쓴다 (교실에서 창 쪽으로 45 m)
@@ -486,7 +500,7 @@ export function buildFloor(scene, map, floorNo) {
   for (const w of F.wallHoles || []) {
     const [ax, az] = w.from, [bx, bz] = w.to;
     const horiz = Math.abs(bx - ax) >= Math.abs(bz - az);
-    holes.push({ orient: horiz ? 'x' : 'z', x: (ax + bx) / 2, z: (az + bz) / 2, half: Math.hypot(bx - ax, bz - az) / 2, h: opt.holeHeight, closed: w.closed });
+    holes.push({ orient: horiz ? 'x' : 'z', x: (ax + bx) / 2, z: (az + bz) / 2, half: Math.hypot(bx - ax, bz - az) / 2, h: w.h ?? opt.holeHeight, closed: w.closed });
   }
   // 맵에 직접 적은 창: 벽에 창 높이만큼 구멍을 뚫고 판자로 막은 창을 넣는다 (side = 창이 난 바깥벽 쪽)
   const BOARD = { y0: 0.95, y1: 2.3 }, boarded = plain ? [] : (F.windows || []);
@@ -940,7 +954,7 @@ export function buildFloor(scene, map, floorNo) {
     ceilingHoles,
     fallTile,
     caveIn,
-    zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit })),
+    zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit, link: p.link })),
     dustBounds(sp) {
       const r = sp.room;
       return { x0: r.x + 0.2, x1: r.x + r.w - 0.2, z0: r.z + 0.2, z1: r.z + r.d - 0.2 };

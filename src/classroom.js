@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as TX from './textures.js';
 import { placePickup } from './items.js';
 import { buildHideout, TV, CHARGER } from './hideout.js';
+import { breachWall, brokenBoard, ruinBoards, ruinCeiling, ruinDesks } from './ruin.js';
 
 // 질감은 인자가 같으면 한 번만 만든다 (학교 맵에 교실을 여러 개 넣어도 캔버스를 다시 그리지 않고,
 // 재질 합치기에서 같은 재질로 묶일 수 있게)
@@ -173,7 +174,9 @@ export function cityBackdrop(width = 140) {
 
 // scene: 교실을 담을 부모 (학교 맵에서 자리를 잡아 돌려 둔 그룹). 여기서 다루는 좌표는 모두 그 안의 지역 좌표다
 // story: 처음 찾을 물건(손전등·퓨즈)을 둘지
-export function buildClassroom(scene, { story = true } = {}) {
+// breach: 옆 교실과의 벽에 뚫린 구멍 { wall: 'front' | 'back', x } (x = 구멍 가운데의 지역 좌표)
+// ruin: 달아나는 길이 되는 교실 (ruin.js)
+export function buildClassroom(scene, { story = true, breach = null, ruin = false } = {}) {
   const colliders = [];
   const interactables = [];   // E키로 쓸 수 있는 것들 (지역 좌표)
   const lampUnits = [];
@@ -261,13 +264,15 @@ export function buildClassroom(scene, { story = true } = {}) {
   // ── 바닥·천장 ──
   floorPlane(-HX, HX, -HZ, HZ, M.floor);
   // 그림자를 막도록 두께 있는 천장. 크기를 텍스 0.6 m의 배수로 맞춰 격자가 x = -4.7 + 0.6k, z = -4.8 + 0.6k에 온다.
-  slab(-HX - 0.2, HX + 0.1, H, H + 0.12, -4.8, 4.8, M.ceiling, { tile: 1.2 });
+  if (ruin) ruinCeiling({ scene, M, add, H }); else slab(-HX - 0.2, HX + 0.1, H, H + 0.12, -4.8, 4.8, M.ceiling, { tile: 1.2 });
 
   // ── 앞·뒤 벽 ──
-  slab(-HX - 0.2, HX + 0.1, 0, H, -HZ - 0.2, -HZ, M.paint, { collide: true });
-  slab(-HX - 0.2, HX + 0.1, 0, H, HZ, HZ + 0.2, M.paint, { collide: true });
+  for (const [wall, z0, z1] of [['front', -HZ - 0.2, -HZ], ['back', HZ, HZ + 0.2]]) {
+    if (breach?.wall === wall) breachWall({ M, add, colliders, H, wall, x: breach.x, x0: -HX - 0.2, x1: HX + 0.1, z0, z1 });
+    else slab(-HX - 0.2, HX + 0.1, 0, H, z0, z1, M.paint, { collide: true });
+  }
   // 걸레받이
-  for (const z of [-HZ + 0.006, HZ - 0.006]) slab(-HX, HX, 0, 0.1, z - 0.006, z + 0.006, M.skirting, { cast: false });
+  for (const z of [-HZ + 0.006, HZ - 0.006]) for (const [a, b] of breach?.wall === (z < 0 ? 'front' : 'back') ? [[-HX, breach.x - 0.68], [breach.x + 0.68, HX]] : [[-HX, HX]]) slab(a, b, 0, 0.1, z - 0.006, z + 0.006, M.skirting, { cast: false });
 
   // ── 창가 벽 (x = -3.75 ~ -3.95) ──
   const winY0 = 0.95, winY1 = 2.3;
@@ -427,7 +432,7 @@ export function buildClassroom(scene, { story = true } = {}) {
       which,
       get label() { return open ? '문 닫기' : '문 열기'; },
       get opened() { return open > 0; },
-      message: which === 'front' || !story ? '(잠겨있는 듯 하다)' : '(열리지 않는다)',      // 1-11이 아닌 교실은 앞뒤 문이 다 잠겨 있다
+      message: ruin && which === 'front' ? '(안에서 무언가로 막혀 있다)' : which === 'front' || !story ? '(잠겨있는 듯 하다)' : '(열리지 않는다)',      // 1-11이 아닌 교실은 앞뒤 문이 다 잠겨 있다
       position: new THREE.Vector3(pc - 0.03, 1.02, mid),
       // 바라보는 판정은 점이 아니라 문 전체 사각형으로 (지역 좌표, frame = 교실을 담은 부모)
       box,
@@ -499,10 +504,11 @@ export function buildClassroom(scene, { story = true } = {}) {
     decal(x1 - x0 - 0.06, 1.09, (x0 + x1) / 2, 1.475, fz + 0.032, 'z+', new THREE.MeshStandardMaterial({ map, roughness: 0.85 }));
   };
   board(-1.62, -0.6, T.smallBoardTexture());
-  board(-0.55, 2.05, T.chalkboardTexture());
-  board(2.1, 3.4, T.bulletinTexture());
-  slab(-1.62, 2.05, 0.86, 0.9, fz, fz + 0.09, M.alu);                                          // 분필 받침
-  slab(-0.6, 2.1, 2.44, 2.5, fz + 0.05, fz + 0.16, M.alu);                                     // 칠판 등
+  const torn = breach?.wall === 'front', cut = torn ? breach.x - 0.68 : 2.05;                   // 벽이 뚫리면서 칠판도 그 자리에서 부러졌다
+  if (torn) ruinBoards({ M, T, add, x: breach.x, z: fz });
+  else { board(-0.55, 2.05, T.chalkboardTexture()); board(2.1, 3.4, T.bulletinTexture()); }
+  slab(-1.62, cut, 0.86, 0.9, fz, fz + 0.09, M.alu);                                          // 분필 받침
+  slab(-0.6, torn ? cut : 2.1, 2.44, 2.5, fz + 0.05, fz + 0.16, M.alu);                                     // 칠판 등
   slab(0.06, 0.66, 2.12, 2.52, fz, fz + 0.02, M.alu);                                          // 태극기 액자
   decal(0.56, 0.37, 0.36, 2.32, fz + 0.022, 'z+', new THREE.MeshStandardMaterial({ map: T.flagTexture(), roughness: 0.7 }));
   slab(3.13, 3.47, 0.3, 0.85, fz, fz + 0.06, M.alu);                                           // 소화기함
@@ -543,8 +549,10 @@ export function buildClassroom(scene, { story = true } = {}) {
     sw.set(false);
     interactables.push(sw);
   }
-  slab(0.15, 1.05, 0, 1.0, -3.72, -3.17, M.wood, { collide: true, tile: 1 });                  // 교탁
-  slab(0.1, 1.1, 1.0, 1.04, -3.76, -3.13, M.wood, { tile: 1 });
+  if (!ruin) {
+    slab(0.15, 1.05, 0, 1.0, -3.72, -3.17, M.wood, { collide: true, tile: 1 });                // 교탁
+    slab(0.1, 1.1, 1.0, 1.04, -3.76, -3.13, M.wood, { tile: 1 });
+  }
 
   // ── 처음 방에서 찾을 물건: 교탁 위 손전등 (E키로 줍는다). 퓨즈는 책상 배치 뒤에 ──
   if (story) {
@@ -554,8 +562,9 @@ export function buildClassroom(scene, { story = true } = {}) {
 
   // ── 뒷벽: 긴 게시판, 거울, 높은 책상 ──
   const bz = HZ;
-  slab(-2.2, 2.4, 0.95, 2.2, bz - 0.03, bz, M.alu);
-  decal(4.54, 1.19, 0.1, 1.575, bz - 0.032, 'z-', new THREE.MeshStandardMaterial({ map: T.backBoardTexture(), roughness: 0.3 }));
+  if (breach?.wall === 'back') brokenBoard({ add, M, z: bz, dir: -1, box: [-2.2, 2.4, 0.95, 2.2], cut: breach.x - 0.68, mat: new THREE.MeshStandardMaterial({ map: T.backBoardTexture(), roughness: 0.3 }) });
+  else slab(-2.2, 2.4, 0.95, 2.2, bz - 0.03, bz, M.alu);
+  if (breach?.wall !== 'back') decal(4.54, 1.19, 0.1, 1.575, bz - 0.032, 'z-', new THREE.MeshStandardMaterial({ map: T.backBoardTexture(), roughness: 0.3 }));
   slab(3.0, 3.4, 1.1, 1.95, bz - 0.05, bz, M.wood, { tile: 1 });
   decal(0.32, 0.75, 3.2, 1.525, bz - 0.052, 'z-', M.mirror);
   slab(3.75, 4.03, 1.65, 1.85, bz - 0.03, bz, M.screen);
@@ -583,6 +592,7 @@ export function buildClassroom(scene, { story = true } = {}) {
   const panelState = {
     '-3.4,-2.9': 'cracked', '1.15,-2.9': 'dead', '3.4,-2.9': 'dead',
     '-1.15,0': 'hanging', '1.15,2.9': 'cracked', '3.4,2.9': 'missing',
+    ...(ruin && { '1.15,2.9': 'fallen', '-1.15,2.9': 'fallen' }),      // 천장째 내려앉았다 (ruin.js)
   };
   const shardSites = [];
   const sparkTex = T.sparkTexture();
@@ -593,6 +603,7 @@ export function buildClassroom(scene, { story = true } = {}) {
       const lit = [];
       for (const x of [panelXs[a], panelXs[b]]) {
         const state = panelState[`${x},${z}`] || 'ok';
+        if (state === 'fallen') continue;
         if (state === 'hanging') {
           // 천장에 남은 검은 구멍 + 한쪽 끝만 붙어 늘어진 등기구 + 전선
           slab(x - 0.17, x + 0.17, H - 0.004, H, z - 0.62, z + 0.62, M.hole, { cast: false });
@@ -653,6 +664,7 @@ export function buildClassroom(scene, { story = true } = {}) {
   slab(-0.45, 0.45, H - 0.06, H, -1.9, -1.0, M.grille, { cast: false });                       // 천장형 에어컨
   slab(-0.22, 0.22, H - 0.07, H - 0.06, -1.67, -1.23, M.whitePlastic, { cast: false });
   for (const [x, z] of [[-2.3, -1.45], [2.3, -1.45], [-2.3, 1.45], [2.3, 1.45], [0, 1.45]]) {
+    if (ruin && z > 0 && x > -1) continue;
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 32), M.panelFrame);
     d.position.set(x, H - 0.01, z);
     scene.add(d);
@@ -665,7 +677,7 @@ export function buildClassroom(scene, { story = true } = {}) {
   const desk = shared('desk', deskGeometry);
   const chair = shared('chair', chairGeometry);
   const pairXs = [-2.75, 0, 2.75];   // 짝(1.4 m) 사이 통로 1.35 m ≈ 책상 두 개 폭
-  const rowZs = [-2.2, -1.0, 0.2, 1.4, 2.6];
+  const rowZs = ruin ? [] : [-2.2, -1.0, 0.2, 1.4, 2.6];
   const deskMats = [];
   const chairMats = [];
   const tipped = new Map([['1,1', 0.5], ['3,4', -2.3], ['0,5', 1.2]]);  // 옆으로 넘어진 책상 (값 = 방향)
@@ -721,8 +733,11 @@ export function buildClassroom(scene, { story = true } = {}) {
   };
 
   // 통로 한가운데, 뒤쪽을 향해 혼자 놓인 의자 / 뒷벽에 붙은 의자
-  placeChair('up', -1.4, 0.8, Math.PI + 0.08);
-  placeChair('up', 0.7, HZ - 0.3, 0.05);
+  if (ruin) ruinDesks({ scene, M, T, H, add, bagGeo, deskMats, chairMats, placeChair, colliders, shardSites, top: DESK_TOP });
+  else {
+    placeChair('up', -1.4, 0.8, Math.PI + 0.08);
+    placeChair('up', 0.7, HZ - 0.3, 0.05);
+  }
 
   // 1) 서 있는 책상
   const desks = [];
@@ -881,11 +896,11 @@ export function buildClassroom(scene, { story = true } = {}) {
   // 앞벽
   crack('z+', -1.05, 2.42, -HZ + e, 1.2);
   crack('z+', 4.0, 2.2, -HZ + e, 0.9);
-  crack('z+', 0.9, 0.45, -HZ + e, 1.1);
-  crack('z+', 1.45, 1.7, -HZ + 0.036, 0.75);            // 칠판
+  const near = [crack('z+', 0.9, 0.45, -HZ + e, 1.1), crack('z+', 1.45, 1.7, -HZ + 0.036, 0.75)];            // 칠판
+  if (breach?.wall === 'front') for (const m of near) m.removeFromParent();      // 뚫린 자리의 금은 뺀다
   // 뒷벽
   crack('z-', -3.4, 1.55, HZ - e, 1.5);
-  crack('z-', 1.7, 0.5, HZ - e, 0.9);
+  { const m = crack('z-', 1.7, 0.5, HZ - e, 0.9); if (breach?.wall === 'back') m.removeFromParent(); }
   crack('z-', -0.4, 2.45, HZ - e, 1.0);
   // 창가 벽
   crack('x+', -HX + e, 0.5, -2.4, 1.1);
@@ -899,7 +914,7 @@ export function buildClassroom(scene, { story = true } = {}) {
   crack('up', 3.75, e, -3.5, 1.1);
   crack('up', 1.5, e, 3.7, 0.9);
   // 천장
-  crack('down', 0.4, H - e, 2.0, 1.7);
+  { const m = crack('down', 0.4, H - e, 2.0, 1.7); if (ruin) m.removeFromParent(); }
   crack('down', -2.9, H - e, -3.6, 1.2);
   crack('down', 3.0, H - e, 0.6, 1.0);
   // 깨진 유리: 칸막이 창 한 칸, 채광창 한 칸, TV, 거울
