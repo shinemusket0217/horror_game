@@ -56,12 +56,13 @@ export function strangerSkin() {
       base = mix(base, base * vec3(0.5, 0.56, 0.72), dt.g * 0.7); 
       { vec3 q = vRest * 100.0 - vec3(0.6, 214.0, 0.0); float t = q.x / 3.6, d = q.y + 0.3 * t * t, on = smoothstep(1.1, 0.15, abs(t)) * step(27.0, q.z);      // 입: 어디까지가 입인지 알 수 없게 번진 그늘
         base *= 1.0 - on * (0.62 * exp(-d * d / 0.32) + 0.3 * exp(-d * d / 2.4)); }
+      { float e = pow(vColor.g, 2.2); base *= mix(1.0, smoothstep(0.004, 0.07, e), smoothstep(2.12, 2.16, vRest.y) * step(0.2, vRest.z)); }      // 눈구멍 속은 코앞에서 비춰도 그냥 까맣다
       diffuseColor.rgb *= base;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + 0.3 * (0.5 - vColor.a) + 0.35 * (0.5 - dt.r), 0.3, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float h = (dt.r * 0.0028 + dt.g * 0.0014) * (0.4 + 0.6 * smoothstep(0.02, 0.2, base.g)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
         vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - g); }`)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= smoothstep(0.0, 0.03, base.g);');      // 눈구멍 속은 번들거리지도 않는다
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float wet = smoothstep(0.0, 0.05, base.g); material.specularColor *= wet; material.specularColorBlended *= wet; material.specularF90 *= wet; }');      // 눈구멍 속은 번들거리지도 않는다
   };
   return skin;
 }
