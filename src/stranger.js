@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // 괴물의 몸: tools/sculpt.mjs가 구워 둔 models/ 의 파일을 읽어 관절이 있는 한 장의 살로 만든다.
 // 서 있는 자세로 온다. 좌표(m): 원점 = 두 발 사이의 바닥, +y 위, +z 앞, +x 그 사람의 왼쪽. 관절 이름은 sculpt.mjs의 bone()
-const FILE = new URL('../models/stranger4.bin', import.meta.url);      // 다시 구우면 이름의 번호를 올린다 (캐시)
+const FILE = new URL('../models/stranger5.bin', import.meta.url);      // 다시 구우면 이름의 번호를 올린다 (캐시)
 
 let loading = null;
 const load = () => (loading ||= (async () => {
@@ -42,7 +42,7 @@ let skin = null;
 export function strangerSkin() {
   if (skin) return skin;
   const detail = { value: skinTexture() };
-  skin = new THREE.MeshStandardMaterial({ color: 0x9e9e9e, vertexColors: true, roughness: 0.62 });
+  skin = new THREE.MeshStandardMaterial({ color: 0x9da0a8, vertexColors: true, roughness: 0.62 });
   skin.customProgramCacheKey = () => 'stranger';
   skin.onBeforeCompile = (s) => {
     s.uniforms.uDetail = detail;
@@ -56,7 +56,7 @@ export function strangerSkin() {
       base *= mix(1.0, (0.6 + 0.8 * dt.b) * (1.0 - 0.22 * smoothstep(0.5, 0.25, dt.r)), dry);
       base = mix(base, base * vec3(0.62, 0.46, 0.56), dt.g * 0.6 * dry);
       diffuseColor.rgb *= base;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(0.86 - 0.6 * vColor.a + 0.35 * (0.5 - dt.r), 0.42, 1.0), 0.95 - 0.85 * vColor.a, 1.0 - dry);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(0.86 - 0.6 * vColor.a + 0.35 * (0.5 - dt.r), 0.42, 1.0), mix(0.95, 0.1, smoothstep(0.7, 1.0, vColor.a)), 1.0 - dry);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float h = (dt.r * 0.0026 + dt.g * 0.0010) * dry * smoothstep(0.02, 0.2, base.g); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
         vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - g); }`)

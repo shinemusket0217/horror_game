@@ -42,6 +42,8 @@ const ball = (p, r) => ell(...p, r, r, r);
 const chain = (pts, rs, k, neg = false) => { for (let i = 0; i < pts.length - 1; i++) put(cap(pts[i], pts[i + 1], rs[i] ?? rs, rs[i + 1] ?? rs), k, neg); };
 const lerp = (a, b, t) => a.map((v, i) => mix(v, b[i], t)), plus = (a, x, y, z) => [a[0] + x, a[1] + y, a[2] + z];
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k / 4; };
+// 휘어진 대롱 하나. chain은 토막마다 살이 번져 부풀지만 이것은 전체가 한 덩어리로 붙는다
+const tube = (pts, rs, soften = 0.12) => { const list = pts.slice(1).map((b, i) => cap(pts[i], b, rs[i], rs[i + 1])), at = [0, 1, 2].map((i) => (min(...pts.map((p) => p[i])) + max(...pts.map((p) => p[i]))) / 2); return { at, R: max(...list.map((c) => hypot(c.at[0] - at[0], c.at[1] - at[1], c.at[2] - at[2]) + c.R)), f(x, y, z) { let d = 30; for (const c of list) d = smin(d, c.f(x, y, z), soften); return d; } }; };
 const JOIN = 0.7;
 function evaluate(list, x, y, z) {
   let all = 30, d = 30, s = null;
@@ -157,63 +159,64 @@ group = null;
 
 // ── 머리 ── 얼굴 좌표는 두 눈 사이가 원점이고 단위는 HS(cm). 이를 드러낸 해골에 마른 가죽이 조금 남았다
 const HS = 0.31, EYES = [0.3, 220.5, 24.4], F = (x, y, z) => [EYES[0] + x * HS, EYES[1] + y * HS, EYES[2] + z * HS], toFace = (x, y, z) => [(x - EYES[0]) / HS, (y - EYES[1]) / HS, (z - EYES[2]) / HS];
-const fe = (x, y, z, p, q, r, t = 0) => ell(...F(x, y, z), p * HS, q * HS, r * HS, t), fc = (a, b, r, s = r) => cap(F(...a), F(...b), r * HS, s * HS), fchain = (pts, rs, k, neg) => chain(pts.map((p) => F(...p)), [].concat(rs).length > 1 ? rs.map((r) => r * HS) : rs * HS, k * HS, neg), fcurve = (pts, rs, k, n, neg) => curve(pts.map((p) => F(...p)), rs.map((r) => r * HS), k * HS, n, neg);
+const fe = (x, y, z, p, q, r, t = 0) => ell(...F(x, y, z), p * HS, q * HS, r * HS, t), fc = (a, b, r, s = r) => cap(F(...a), F(...b), r * HS, s * HS), fchain = (pts, r, k) => put(tube(pts.map((p) => F(...p)), pts.map(() => r * HS)), k * HS), fcurve = (pts, rs, k, n = pts.length * 3) => { const a = [], b = []; for (let i = 0; i <= n; i++) { a.push(F(...along(pts, i / n))); const f = i / n * (rs.length - 1), j = min(rs.length - 2, floor(f)); b.push(mix(rs[j], rs[j + 1], f - j) * HS); } put(tube(a, b), k * HS); };
 const both = (f) => { f(1); f(-1); };
-const HOLE = { 1: { x: 16.4, y: -0.6, p: 9.6, q: 10.6 }, '-1': { x: -16.0, y: 0.4, p: 9.2, q: 9.8 } };      // 눈구멍은 조금 짝짝이다
-const CRACKS = [];
+const HOLE = { 1: { x: 16.4, y: -0.8, p: 7.1, q: 6.9 }, '-1': { x: -16.2, y: -0.1, p: 6.8, q: 6.5 } };      // 눈구멍은 조금 짝짝이다
+const CRACKS = [], UP = { y: -37.4, front: 35, slope: 0.42 }, DOWN = { y: -43.0, front: 30.6, slope: 0.6 };      // 윗니와 아랫니의 끝: 앞에서의 높이, 뒤로 갈수록 올라가는 정도
 set = 'head'; tone = 'skull';
 {
   const k = (v) => v * HS;
   put(fe(0, 14, -4, 30, 30, 30), k(4)); put(fe(0, 10, 16, 25, 22, 26.5), k(12));                              // 뒤통수, 앞으로 뻗은 이마
-  put(fe(0, -13, 20, 15.5, 21, 18), k(9));                                                                    // 위턱
+  put(fe(0, -2, 19, 26, 15, 21.5), k(7)); put(fe(0, -14, 20, 14.5, 19, 18), k(8));                            // 눈 둘레, 위턱
   both((s) => {
-    put(fc([s * 5, 8.6, 38.5], [s * 23, 8.4, 29.5], 4.4, 4.0), k(7)); put(fe(s * 21.5, -10, 25, 6.4, 5, 7), k(7));    // 눈썹뼈, 광대
-    put(fe(s * 20.5, 1, 21.5, 6.8, 14, 8.5), k(7)); cut(fe(s * 34.5, 6, 11, 6.2, 12, 12), k(7)); cut(fe(s * 25, -6.5, 5, 4.2, 7.5, 8), k(2.5));                            // 관자놀이, 광대활 안쪽
+    put(fe(s * 20.5, -12, 26.5, 6.6, 4.4, 6.6), k(7)); put(fc([s * 11, -19, 30], [s * 21, -13.5, 25.5], 2.0, 2.8), k(8));      // 광대. 아래 가장자리가 코 옆까지 비스듬히 내려온다
+    cut(fe(s * 34.5, 6, 11, 6.4, 12, 12), k(7)); cut(fe(s * 26, -7, 5, 4.2, 6.5, 8), k(2.5));                    // 관자놀이, 광대활 안쪽
   });
-  as('dry', () => both((s) => cut(fe(s * 25, -26, 20, 9.0, 10, 12), k(4))));                                      // 볼은 푹 꺼져 있다
-  both((s) => { for (const [y, q] of [[1.5, 1], [-1.5, 1.1]]) fcurve([[s * 23, -10 + y, 23], [s * 27.6, -7 + y, 13], [s * 29.4, -3.6 + y, 4], [s * 28.0, -2.6 + y, -5]], [2.8 * q, 1.7 * q, 1.7 * q, 2.4 * q], 3); });      // 광대활
-  put(fc([0, 3, 40], [0, -7, 43.2], 3.0, 2.2), k(4)); both((s) => put(fc([s * 2.6, -6, 41.5], [s * 6.4, -19, 37.8], 1.7, 1.9), k(3)));      // 코뼈와 코 구멍의 가장자리
-  both((s) => { const o = HOLE[s], pts = Array.from({ length: 13 }, (_, i) => { const t = i / 12 * 2 * PI, X = o.x + s * (o.p + 1.2) * cos(t), Y = o.y + (o.q + 1.2) * sin(t); return [X, Y, 38.6 - 0.0135 * X * X - (Y < 0 ? 0.13 * -Y : 0)]; }); fchain(pts, 1.35, 5); });      // 눈구멍 둘레의 도톰한 테
-  as('socket', () => both((s) => { const o = HOLE[s]; cut(fe(o.x, o.y + 0.6, 39, o.p * 0.97, o.q * 0.93, 19), k(1.6)); cut(fe(o.x + s * 1.6, o.y - 2.8, 38, o.p * 0.86, o.q * 0.84, 17), k(2)); }));
-  as('nose', () => { both((s) => cut(fe(s * 2.6, -17, 41, 2.4, 5.4, 9), k(1.0))); cut(fe(0, -11.5, 42, 2.5, 4.4, 8), k(1.2)); });
+  both((s) => fcurve([[s * 3.5, 9.4, 39.4], [s * 14, 9.8, 37], [s * 22, 7.0, 32], [s * 25.0, 0, 28], [s * 23.0, -8, 28], [s * 16, -12, 33]], [2.0, 2.5, 2.4, 2.1, 2.4, 2.0], 6, 20));      // 눈썹뼈에서 눈 바깥쪽을 돌아 광대로
+  as('hollow', () => both((s) => { cut(fe(s * 24.5, -27.5, 19, 11, 9.4, 13.5), k(3)); }));                          // 광대 밑은 새까맣게 꺼져 있다
+  both((s) => { for (const [y, q] of [[1.6, 1], [-1.6, 1.05]]) fcurve([[s * 22, -11 + y, 24], [s * 26.6, -8 + y, 14], [s * 28.0, -4.4 + y, 5], [s * 24.6, -3.2 + y, -6]], [2.8 * q, 1.7 * q, 1.5 * q, 2.0 * q], 4); });      // 광대활
+  put(fc([0, 3, 40.4], [0, -7.5, 43], 2.8, 1.8), k(5)); both((s) => put(fc([s * 2.2, -8, 41.6], [s * 4.9, -20, 38.4], 1.0, 1.2), k(5)));      // 코뼈와 코 구멍의 가장자리
+  as('socket', () => both((s) => { const o = HOLE[s]; cut(fe(o.x, o.y, 39, o.p, o.q, 18), k(2.2)); cut(fe(o.x + s * 1.2, o.y - 2.0, 38, o.p * 0.88, o.q * 0.86, 16), k(2.4)); }));
+  as('nose', () => { both((s) => cut(fe(s * 1.95, -17.4, 41, 1.75, 4.9, 9), k(0.9))); cut(fe(0, -12, 42, 1.9, 4.0, 8), k(1.0)); });
 
   // 턱: 귀 앞에서 내려와 앞으로 꺾인다
   jaw = 1;
   both((s) => {
-    put(tri(F(s * 26, -7, 3), F(s * 24.5, -8, -6), F(s * 22.5, -36, -3), k(2.6)), k(3)); put(tri(F(s * 26, -7, 3), F(s * 22, -31, 9), F(s * 22.5, -36, -3), k(2.6)), k(3)); put(fe(s * 26, -5.5, -2.5, 3.2, 3, 3.4), k(2));
-    fcurve([[s * 22.0, -35, -2.5], [s * 17.4, -44, 8], [s * 10.8, -54.5, 18.5], [s * 5.4, -60, 25]], [3.0, 3.0, 3.4, 3.8], 4);
-    fcurve([[s * 20.6, -31, 6], [s * 15.8, -38, 12], [s * 12.0, -45, 20], [s * 5.6, -50.4, 26.4], [0, -51.6, 27.4]], [2.6, 2.6, 2.7, 2.9, 3.0], 4);
-    put(tri(F(s * 21, -34, 5), F(s * 14.5, -53, 17), F(s * 13.4, -45, 19.6), k(2.8)), k(5)); put(tri(F(s * 13.4, -45, 19.6), F(s * 14.5, -53, 17), F(s * 5, -56, 26), k(3)), k(5));
+    put(tri(F(s * 26, -7, 4), F(s * 24.5, -8, -6), F(s * 20, -36, -3), k(2.4)), k(3)); put(tri(F(s * 25.6, -8, 3), F(s * 19.6, -34, 7.5), F(s * 20, -36, -3), k(2.4)), k(2)); put(tri(F(s * 19.4, -33, 7), F(s * 19.6, -36, -3), F(s * 14.6, -46, 11), k(2.5)), k(3)); put(fe(s * 25.4, -5.8, -2.5, 3.0, 2.8, 3.4), k(2));
+    fcurve([[s * 20, -35, -2.5], [s * 16.2, -44, 8], [s * 10.8, -53, 18], [s * 5.0, -59, 25]], [2.8, 2.8, 3.0, 3.4], 5);
+    put(tri(F(s * 18.6, -35.5, 8), F(s * 13.0, -50.5, 16), F(s * 12.4, -46, 20), k(2.5)), k(3)); put(tri(F(s * 12.4, -46, 20), F(s * 12, -52, 18), F(s * 4.6, -56, 26.5), k(2.8)), k(5));
   });
-  put(fe(0, -58, 25.0, 8.2, 6.6, 4.8), k(5)); both((s) => put(fe(s * 5, -61.2, 26.8, 3.8, 3.0, 3.2), k(3.5)));
+  put(fe(0, -57, 24.8, 9.2, 7.2, 5.0), k(7)); put(fe(0, -60, 27.6, 5.4, 3.8, 3.0), k(4)); both((s) => put(fe(s * 4.6, -61, 26.8, 3.6, 3.0, 3.2), k(3.5)));
   jaw = 0;
 
-  // 입안을 비우고 잇몸과 이를 심는다
-  as('mouth', () => { cut(fe(0, -38, 13, 11.4, 9.6, 17), k(2)); jaw = 1; cut(fe(0, -45, 12, 9.4, 6.4, 13.5), k(2)); jaw = 0; });
-  const arch = (w, z0, d, n, y, slope) => { const at = (t) => [w * sin(t), 0, z0 + d * cos(t)], fine = [[-1.45, 0]]; for (let t = -1.45, l = 0; t < 1.45;) { const a = at(t); t += 0.01; const b = at(t); l += hypot(b[0] - a[0], b[2] - a[2]); fine.push([t, l]); } const L = fine.at(-1)[1]; return Array.from({ length: n }, (_, i) => { const l = (i + 0.5) / n * L, t = fine.find((o) => o[1] >= l)[0], p = at(t); return { p: [p[0], y + (z0 + d - p[2]) * slope, p[2]], yaw: Math.atan2(w * sin(t) / (w * w), d * cos(t) / (d * d)), w: L / n / 2 }; }); };
-  const upper = arch(12.6, 14, 21, 14, -37.0, 0.34), lower = arch(11.2, 11.5, 19, 14, -42.0, 0.42);
-  as('gum', () => { fchain(upper.map(({ p }) => [p[0] * 0.96, p[1] + 8.6, p[2] - 3.3]), 2.5, 6); jaw = 1; fchain(lower.map(({ p }) => [p[0] * 0.98, p[1] - 7.6, p[2] - 1.2]), 2.4, 4); jaw = 0; });
+  // 입안을 비우고 이를 심는다. 입꼬리는 뺨 뒤쪽 위까지 찢어져 있다
+  as('mouth', () => { cut(fe(0, -38, 13, 11.4, 9.6, 17), k(2)); both((s) => cut(fc([s * 10.5, -38, 22], [s * 15.6, -27.5, 12.5], 3.6, 2.4), k(1.6))); jaw = 1; cut(fe(0, -45, 12, 9.4, 6.4, 13.5), k(2)); jaw = 0; });
+  const arch = (w, d, n, { y, front, slope }) => { const z0 = front - d, at = (t) => [w * sin(t), 0, z0 + d * cos(t)], fine = [[-1.42, 0]]; for (let t = -1.42, l = 0; t < 1.42;) { const a = at(t); t += 0.01; const b = at(t); l += hypot(b[0] - a[0], b[2] - a[2]); fine.push([t, l]); } const L = fine.at(-1)[1]; return Array.from({ length: n }, (_, i) => { const l = (i + 0.5) / n * L, t = fine.find((o) => o[1] >= l)[0], p = at(t); return { p: [p[0], y + (front - p[2]) * slope, p[2]], yaw: Math.atan2(sin(t) / w, cos(t) / d), w: L / n / 2 }; }); };
+  const upper = arch(12.6, 21, 16, UP), lower = arch(11.6, 18.5, 14, DOWN);
+  as('lip', () => { fchain(upper.map(({ p }) => [p[0] * 0.97, p[1] + 7.2, p[2] - 1.0]), 3.2, 7); jaw = 1; fchain(lower.map(({ p }) => [p[0] * 1.0, p[1] - 6.8, p[2] - 0.2]), 2.9, 5); jaw = 0; });
   as('tooth', () => {
     const plant = (list, dir, gone) => list.forEach(({ p, yaw, w }, i) => {
-      if (gone.includes(i)) return; const dog = i === 3 || i === 10 ? 1.7 : 0, back = i < 2 || i > 11, L = (back ? 3.4 : 4.4) + dog * 0.5 + near(0.5), W = w * (back ? 0.98 : 0.8) * (1 + near(0.14)), tip = p[1] - dir * (dog + near(1.0));
-      put(box(F(p[0] + near(0.25), tip + dir * L, p[2] + near(0.4)), [W * HS, L * HS, (back ? 1.9 : 1.35) * HS], 0.62 * HS * (dog ? 1.5 : 1), yaw + near(0.18), near(0.13)), k(0.35));
+      if (gone.includes(i)) return; const n = list.length, side = min(i, n - 1 - i), dog = side === n / 2 - 3 ? 1.0 : 0, back = side < 2, L = 3.9 + near(0.3), W = w * (side === n / 2 - 1 && dir > 0 ? 0.98 : 0.86) * (1 + near(0.08)), tip = p[1] - dir * (dog + near(0.55)), D = back ? 1.7 : 1.35;
+      put(box(F(p[0] + near(0.15), tip + dir * L, p[2] + near(0.25)), [W * HS, L * HS, D * HS], min(W, D) * 0.86 * HS, yaw + near(0.12), near(0.07)), k(0.3));
     });
-    plant(upper, 1, []); jaw = 1; plant(lower, -1, [9]); jaw = 0;
+    plant(upper, 1, [12]); jaw = 1; plant(lower, -1, [4]); jaw = 0;
   });
-  // 입가: 찢어지고 남은 살. 위아래를 잇는 몇 가닥
-  as('dry', () => {
-    jaw = 0.5; both((s) => { put(tri(F(s * 17, -15, 22), F(s * 24, -14, 7), F(s * 18, -35, 8.5), k(1.3)), k(3)); }); jaw = 0;
-    both((s) => { put(fc([s * 14.5, -26, 16], [s * 18, -33, 9.5], 2.6, 2.4), k(4)); jaw = 0.5; for (const [z, r, a, b] of [[13.5, 0.75, -25, -40], [10.6, 1.0, -24, -36], [16.6, 0.5, -26, -42]]) fcurve([[s * 15.2, a, z], [s * (15.0 + near(0.5)), (a + b) / 2, z - 0.8], [s * 15.6, b, z - 0.6]], [r * 1.8, r, r * 1.7], 1.6, 5); put(fe(s * 19.5, -29, 5.5, 2.4, 8, 5), k(4)); jaw = 0; });
-  });
-  put(fe(0, -20, 4, 17, 11, 16), k(6)); as('mouth', () => { put(fe(0, -28.5, -2.5, 14, 9.5, 4), k(3)); jaw = 1; put(fe(0, -38, 3.5, 13, 7, 3.6), k(3)); put(fe(0, -46, 14, 11, 3.4, 10), k(3)); jaw = 0; });        // 머리뼈 밑, 목구멍
-  both((s) => { put(fe(s * 29.0, -6.4, -6.5, 2.4, 5.0, 3.2), k(3)); as('hole', () => cut(fe(s * 31, -8.4, -5.0, 1.8, 1.7, 1.2), k(1))); put(fe(s * 22.5, -9, -13, 4.6, 7.5, 5), k(4)); });      // 문드러진 귀, 귀 뒤의 뼈
-  as('eye', () => both((s) => { const o = HOLE[s]; put(fe(o.x * 0.93, o.y + 0.2, 23.2, 8.4, 9.2, 8.4), k(0.4)); }));
+  // 볼: 광대에서 턱으로 이어지는 마른 힘줄만 남고 그 사이는 비었다. 입가에는 찢어지고 남은 살이 늘어져 있다
+  jaw = 0.5;
+  as('hollow', () => both((s) => put(tri(F(s * 13, -17, 14), F(s * 18, -14, 2), F(s * 14.5, -35, 3), k(1.2)), k(3))));
+  as('dry', () => both((s) => {
+    for (const [z, r, x] of [[16.5, 0.42, 16.2], [14, 0.55, 16.8], [11.5, 0.5, 17.2], [9.5, 0.6, 17.4]]) fcurve([[s * (x + 2.5), -14.5, z + 3], [s * (x - 0.5 + near(0.6)), -24, z + near(0.8)], [s * (x - 1.6), -35, z - 2.5]], [r * 2.2, r, r * 2.4], 1.4, 6);
+    for (const [z, r, a, b] of [[15.0, 0.42, -29, -40], [12.0, 0.6, -26, -37.5]]) fcurve([[s * 14.6, a, z], [s * (14.4 + near(0.5)), (a + b) / 2, z - 0.8], [s * 15.0, b, z - 0.6]], [r * 1.9, r, r * 1.8], 1.4, 5);
+  }));
+  jaw = 0;
+  put(fe(0, -20, 4, 17, 11, 16), k(6)); as('mouth', () => { put(fe(0, -28.5, -2.5, 14, 9.5, 4), k(3)); jaw = 1; put(fe(0, -38, 3.5, 13, 7, 3.6), k(3)); put(fe(0, -46, 13, 10.4, 3.2, 10), k(3)); jaw = 0; });        // 머리뼈 밑, 목구멍
+  both((s) => { put(fe(s * 28.6, -6.4, -6.5, 2.4, 4.6, 3.2), k(4)); as('hole', () => cut(fe(s * 31, -8.2, -5.4, 1.3, 1.1, 0.9), k(1.2))); put(fe(s * 22, -9, -13, 4.6, 7.0, 5), k(5)); });      // 문드러진 귀, 귀 뒤의 뼈
+  as('eye', () => both((s) => { const o = HOLE[s]; put(fe(o.x * 0.92, o.y - 0.2, 24.6, 6.7, 6.8, 7.0), k(0.4)); }));
 
   // 머리뼈가 맞물린 금과 갈라진 금
   const skull = parts.filter((p) => p.set === 'head'), hit = (dir, u, v) => { for (let d = 50; d > 0; d -= 0.25) { const p = dir === 'x' ? [d, u, v] : dir === '-x' ? [-d, u, v] : dir === '-z' ? [v, u, -d] : dir === 'z' ? [v, u, d] : [v, d, u]; if (evaluate(skull, ...F(...p)) < 0) return p; } return null; };
-  const crack = (dir, pts, r) => { const fine = [pts[0]]; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], [c, e] = pts[i], n = max(1, round(hypot(c - a, e - b) / 1.7)); for (let j = 1; j <= n; j++) fine.push([mix(a, c, j / n) + near(0.62), mix(b, e, j / n) + near(0.62)]); } const on = fine.map(([u, v]) => hit(dir, u, v)).filter(Boolean); for (let i = 1; i < on.length; i++) { const w = r * (0.35 + rand() * 0.5), c = fc(on[i - 1], on[i], w); cut(c, k(0.45)); CRACKS.push(c); } };
+  const crack = (dir, pts, r) => { const fine = [pts[0]]; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], [c, e] = pts[i], n = max(1, round(hypot(c - a, e - b) / 1.7)); for (let j = 1; j <= n; j++) fine.push([mix(a, c, j / n) + near(0.62), mix(b, e, j / n) + near(0.62)]); } const on = fine.map(([u, v]) => hit(dir, u, v)).filter(Boolean); for (let i = 1; i < on.length; i++) { const w = r * (0.35 + rand() * 0.5), c = fc(on[i - 1], on[i], w); CRACKS.push({ ...c, k: 0 }); } };
   const Y = (y) => 44 - (y - 30) * 0.973, side = (pts) => pts.map(([x, y]) => [Y(y), 790 - x]);
-  tone = 'crack';
   for (const [dir, m] of [['x', 0], ['-x', 2.5]]) {
     crack(dir, side([[766 + m, 51], [775, 49], [784, 50.5], [793, 48]]), 0.5); crack(dir, side([[793, 48], [795, 43], [800 + m, 40], [808, 41], [815, 45]]), 0.6); crack(dir, side([[793, 48], [794, 53], [799, 56 + m], [807, 57], [815, 60]]), 0.6);
     crack(dir, side([[782, 50], [776, 56], [772, 63], [771, 69], [774, 74], [781, 74.5], [788, 71], [792, 65]]), 0.45); crack(dir, side([[784, 50], [781, 44], [782 + m, 38]]), 0.35);
@@ -288,10 +291,10 @@ const noise = (() => { const h = (x, y, z) => { let n = (x * 374761393 + y * 668
 const fbm = (x, y, z) => noise(x, y, z) * 0.55 + noise(x * 2.1 + 7, y * 2.1, z * 2.1) * 0.3 + noise(x * 4.3, y * 4.3 + 3, z * 4.3) * 0.15, ridge = (v) => 1 - abs(2 * v - 1);
 function relief(what, x, y, z) {
   if (what === 'head') {
-    const [fx, fy, fz] = toFace(x, y, z); let d = 0.05 * (fbm(x * 0.9, y * 0.9, z * 0.9) - 0.5);
-    const lip = soft((fy + 35) / 4) * soft((-19 - fy) / 6) * soft((fz - 14) / 8) * soft((abs(fx) - 1) / 3); if (lip > 0.01) d += 0.075 * lip * sin(Math.atan2(fx, fz - 10) * 34 + 3 * noise(x, y * 0.5, z));      // 윗잇몸 위의 세로 주름
+    const [fx, fy, fz] = toFace(x, y, z); let d = 0.09 * (fbm(x * 0.9, y * 0.9, z * 0.9) - 0.5) + 0.05 * soft((noise(x * 2.2, y * 2.2, z * 2.2) - 0.72) / 0.12);
+    const lip = soft((fy + 33) / 3) * soft((-20 - fy) / 6) * soft((fz - 14) / 8) * soft((abs(fx) - 1) / 3); if (lip > 0.01) d += 0.075 * lip * sin(Math.atan2(fx, fz - 10) * 34 + 3 * noise(x, y * 0.5, z));      // 윗잇몸 위의 세로 주름
     const under = soft((-46 - fy) / 4) * soft((fy + 60) / 6) * soft((fz - 10) / 8); if (under > 0.01) d += 0.05 * under * sin(Math.atan2(fx, fz - 6) * 26 + 4 * noise(x, y * 0.5, z));
-    return d;
+    const o = HOLE[fx > 0 ? 1 : -1], ball = hypot((fx - o.x * 0.92) / 6.7, (fy - o.y + 0.2) / 6.8, (fz - 24.6) / 7.0); return d * soft((ball - 1.03) / 0.1);      // 눈알은 매끈하다
   }
   if (what !== 'body') return 0.05 * (fbm(x * 1.4, y * 0.5, z * 1.4) - 0.5);
   const cage = abs(x) < 20 ? soft((y - 116) / 6) * soft((192 - y) / 8) : 0; let d = mix(0.26, 0.05, cage) * (ridge(noise(x * 0.62 + 5, y * 0.07, z * 0.62)) - 0.6) + 0.1 * (fbm(x * 0.8, y * 0.5, z * 0.8) - 0.5);
@@ -362,7 +365,7 @@ function mesh(name, turn, of) {
 }
 
 // ── 살빛 ── 덩어리마다의 빛깔을 가까운 만큼 섞고, 그늘과 멍을 얹는다. 마지막 칸은 번들거림 (0이면 빛을 전혀 되비치지 않는다)
-const TONE = { skin: [166, 151, 138, 0.34], bone: [205, 192, 164, 0.42], skull: [208, 197, 174, 0.42], rib: [182, 164, 148, 0.4], cartilage: [186, 168, 148, 0.42], flesh: [126, 82, 82, 0.42], dry: [140, 104, 100, 0.42], joint: [164, 128, 118, 0.4], finger: [158, 138, 124, 0.36], gum: [112, 62, 68, 0.44], mouth: [16, 6, 7, 0.1], nose: [40, 16, 17, 0.1], socket: [13, 5, 5, 0.1], hole: [46, 26, 26, 0.1], crack: [112, 92, 80, 0.2], tooth: [186, 158, 106, 0.72], eye: [3, 2, 2, 1], nail: [38, 25, 22, 0.6] };
+const TONE = { skin: [161, 150, 146, 0.34], bone: [192, 184, 176, 0.42], skull: [179, 171, 163, 0.36], rib: [178, 165, 159, 0.4], cartilage: [181, 165, 156, 0.42], flesh: [126, 82, 82, 0.42], dry: [140, 104, 100, 0.42], joint: [164, 128, 118, 0.4], finger: [156, 138, 131, 0.36], lip: [154, 134, 129, 0.4], hollow: [54, 28, 28, 0.2], mouth: [16, 6, 7, 0.1], nose: [40, 16, 17, 0.1], socket: [13, 5, 5, 0.1], hole: [46, 26, 26, 0.1], tooth: [216, 206, 184, 0.86], eye: [3, 2, 2, 1], nail: [38, 25, 22, 0.6] };
 function paint(name, P) {
   const n = P.length / 3, nor = new Float32Array(n * 3), col = new Float32Array(n * 4), jw = new Float32Array(n), mine = own(name), kind = what(name), e = MESHES[name].H * 0.55;
   for (let v = 0; v < n; v++) {
@@ -371,18 +374,25 @@ function paint(name, P) {
     let o = 0; for (const [h, k] of [[0.5, 0.36], [1.3, 0.34], [3.0, 0.28], [6.5, 0.2]]) o += k * max(0, h - evaluate(all, p[0] + N[0] * h, p[1] + N[1] * h, p[2] + N[2] * h)) / h;
     const ao = max(0, 1 - 1.12 * o), bump = -relief(kind, ...p), [fx, fy, fz] = toFace(...p);
     let c = [0, 0, 0, 0], sum = 1e-6, enamel = 0, dj = 9, du = 9, dm = 9;
-    for (const q of list) { const f = q.f(...p), d = q.cut ? abs(f) : max(0, f); const w = exp(-d / (q.tone === 'crack' ? 0.05 : 0.22)) * (q.tone === 'eye' ? 60 : q.cut ? 5 : 1) * (q.wrap ? 0.35 : 1), t = TONE[q.tone]; for (let i = 0; i < 4; i++) c[i] += t[i] * w; sum += w; if (q.tone === 'tooth') enamel += w; if (!q.cut && !q.wrap) { if (q.jaw === 1) dj = min(dj, d); else if (q.jaw === 0) du = min(du, d); else dm = min(dm, d); } }
+    for (const q of list) { const f = q.f(...p), d = q.cut ? abs(f) : max(0, f); const w = exp(-d / 0.22) * (q.tone === 'eye' ? 60 : q.cut ? 5 : 1) * (q.wrap ? 0.35 : 1), t = TONE[q.tone]; for (let i = 0; i < 4; i++) c[i] += t[i] * w; sum += w; if (q.tone === 'tooth') enamel += w; if (!q.cut && !q.wrap) { if (q.jaw === 1) dj = min(dj, d); else if (q.jaw === 0) du = min(du, d); else dm = min(dm, d); } }
     enamel /= sum; c = c.map((b) => b / sum); const lum = (c[0] + c[1] + c[2]) / 3, dead = lum < 24;      // 눈과 입속은 그대로 둔다
     if (!dead) {
-      const m1 = fbm(p[0] * 0.1, p[1] * 0.075, p[2] * 0.1), m2 = fbm(p[0] * 0.34 + 9, p[1] * 0.26, p[2] * 0.34), m3 = fbm(p[0] * 1.3, p[1] * 1.1, p[2] * 1.3 + 5), bony = soft((lum - 150) / 34), wet = c[3];
+      const m1 = fbm(p[0] * 0.1, p[1] * 0.075, p[2] * 0.1), m2 = fbm(p[0] * 0.34 + 9, p[1] * 0.26, p[2] * 0.34), m3 = fbm(p[0] * 1.3, p[1] * 1.1, p[2] * 1.3 + 5), bony = soft((lum - 150) / 34), skin = 1 - enamel, atHead = kind === 'head';
       const to = (rgb, k) => { k = min(1, max(0, k)); c = c.map((b, i) => (i < 3 ? mix(b, rgb[i], k) : b)); };
-      to([124, 88, 108], (0.62 - 0.3 * bony) * soft((m1 - 0.46) / 0.2)); to([110, 84, 62], 0.4 * soft((m2 - 0.52) / 0.2)); to([222, 212, 190], (0.2 + 0.16 * bony) * soft((0.42 - m2) / 0.16));      // 보랏빛 멍, 누런 얼룩, 핏기 빠진 자리
-      to([72, 50, 46], 0.34 * soft((m3 - 0.58) / 0.14)); to([70, 38, 42], soft(-bump / 0.17 - 0.1) * 0.5);                                                                                        // 잔 때, 주름 골
-      to([52, 25, 26], (kind === 'body' ? 0.86 : 1) * (1 - soft((ao - 0.05) / 0.7))); to([18, 7, 9], 1 - soft((ao + 0.08) / 0.24));                                                                                              // 그늘진 골은 검붉다
-      if (kind === 'head') {
-        to([106, 62, 68], 0.5 * soft((-27 - fy) / 5) * soft((fy + 56) / 9) * soft((fz - 4) / 9) * (1 - 0.9 * enamel) * (0.3 + 1.1 * m2)); { const line = fy > -39.3 ? (fy + 31.5 - (35 - fz) * 0.34) : (-47.5 + (30.5 - fz) * 0.42 - fy); to([66, 20, 32], 0.8 * (1 - enamel) * soft((15.5 - abs(fx)) / 4) * soft((4.5 - line) / 6) * soft((fz - 6) / 8) * soft((line + 9) / 4)); } to([98, 58, 56], 0.55 * soft((14.6 - hypot(abs(fx) - 16.3, fy)) / 4.5) * soft((hypot(abs(fx) - 16.3, fy) - 8) / 2) * soft((fz - 10) / 8));      // 입 둘레와 눈구멍 둘레는 짓물렀다
-        to([128, 108, 134], 0.5 * soft((11 - hypot(fx * 0.8, (fy - 24) * 1.3)) / 9) * soft(fz / 8)); if (enamel > 0.4) { const root = fy > -39.3 ? soft((fy + 34.5) / 5) : soft((-44.5 - fy) / 4); to([84, 48, 30], 0.8 * root + 0.3 * soft((m3 - 0.5) / 0.2)); }      // 이마의 멍, 이뿌리의 때
-      } else {
+      to([120, 104, 113], skin * (0.62 - 0.3 * bony) * soft((m1 - 0.46) / 0.2)); to(atHead ? [106, 91, 90] : [106, 86, 84], skin * (atHead ? 0.55 : 0.4) * soft((m2 - 0.5) / 0.2)); to([212, 205, 198], skin * (atHead ? 0.16 : 0.2 + 0.16 * bony) * soft((0.42 - m2) / 0.16));      // 보랏빛 멍, 회갈색 얼룩, 핏기 빠진 자리
+      to([72, 50, 46], skin * (atHead ? 0.3 : 0.34) * soft((m3 - 0.56) / 0.16)); to([70, 38, 42], soft(-bump / 0.17 - 0.1) * 0.5);                                                                                        // 잔 때, 주름 골
+      if (atHead) {
+        const ex = abs(fx) - 16.5, eye = hypot(ex, fy + 0.8), u = UP.y + (UP.front - fz) * UP.slope, d = DOWN.y + (DOWN.front - fz) * DOWN.slope, mid = soft((17 - abs(fx)) / 4) * soft((fz - 5) / 8), t = fy - (u + 4.0), b = d - 3.8 - fy;      // t, b: 윗니와 아랫니의 뿌리에서 얼마나 떨어졌나
+        to([140, 106, 112], skin * 0.55 * mid * max(soft((13 - t) / 9) * soft((t + 1) / 2), soft((9 - b) / 7) * soft((b + 1) / 2)) * (0.5 + m2)); to([88, 36, 42], skin * 0.72 * mid * max(soft((3.6 - t) / 3) * soft((t + 5) / 2), soft((4.2 - b) / 3.4) * soft((b + 5) / 2)));      // 입 둘레는 멍들고, 잇몸 가장자리는 검붉다
+        to([104, 62, 62], 0.72 * soft((12 - eye) / 4.2) * soft((eye - 5.8) / 1.6) * soft((fz - 12) / 8) * (fy < 0 ? 1 : 0.5));                                                                  // 눈 밑이 짓물렀다
+        to([88, 66, 62], 0.5 * soft((-4 - fy) / 14) * soft((fz - 2) / 10) * soft((m2 - 0.36) / 0.25) * skin); to([104, 84, 82], 0.4 * soft((fy - 3) / 5) * soft((17 - fy) / 8) * soft((fz - 12) / 12) * soft((m1 * 0.5 + m3 * 0.5 - 0.4) / 0.2));      // 얼굴 아래쪽과 눈썹 위의 찌든 때
+        to([117, 107, 122], 0.55 * soft((11 - hypot(fx * 0.8, (fy - 24) * 1.3)) / 9) * soft(fz / 8)); to([116, 104, 111], 0.55 * soft((12 - hypot((fz - 21) * 0.9, fy - 8)) / 9) * soft((abs(fx) - 19) / 4));      // 이마와 관자놀이의 멍
+        let near = 9; for (const q of listFor(p, 0.6, CRACKS)) near = min(near, max(0, q.f(...p))); to([92, 78, 74], 0.6 * exp(-((near / 0.085) ** 2)));                                                 // 머리뼈의 실금
+        if (enamel > 0.4) to([122, 88, 64], 0.65 * max(soft((t + 3.4) / 3) * (fy > (u + d) / 2 ? 1 : 0), soft((b + 3.0) / 3) * (fy > (u + d) / 2 ? 0 : 1)) + 0.25 * soft((m3 - 0.5) / 0.2));               // 이뿌리의 때
+      }
+      { const grey = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, red = soft((c[0] - c[1] - 26) / 24); to([grey, grey, grey], 0.27 * skin * (1 - 0.7 * red)); }      // 전체 색을 한 단계 뺀다. 눈가와 입가의 붉은 기는 남긴다
+      to([52, 25, 26], (atHead ? 0.92 : 0.86) * (1 - 0.6 * enamel) * (1 - soft((ao - 0.05) / 0.7))); to([18, 7, 9], 1 - soft((ao + 0.08) / 0.24));                                                                                              // 그늘진 골은 검붉다
+      if (!atHead) {
         let j = 9; for (const b of bones) if (/^f|^fore|^shin|^hand/.test(b.name)) j = min(j, hypot(p[0] - b.a[0], p[1] - b.a[1], p[2] - b.a[2]) / (/^f\d/.test(b.name) ? 1.5 : 6)); to([134, 74, 76], 0.34 * soft((1 - j) / 0.8) * (0.4 + 1.1 * m2));      // 마디는 벌겋다
         to([96, 70, 70], 0.5 * soft((72 - p[1]) / 22) * (abs(p[0]) > 24 ? 1 : 0) + 0.4 * soft((12 - p[1]) / 14));
       }
@@ -452,6 +462,6 @@ if (!isMainThread) {
   for (let v = 0; v < count; v++) { for (let a = 0; a < 3; a++) { qp[v * 3 + a] = round((all.P[v * 3 + a] - LO[a]) / SIZE * 65535); qn[v * 4 + a] = round(all.N[v * 3 + a] * 127); col[v * 4 + a] = round(min(255, max(0, all.C[v * 4 + a]))); } col[v * 4 + 3] = round(255 * min(1, max(0, all.C[v * 4 + 3]))); }
   const head = Buffer.from(JSON.stringify({ count, index: I.length, lo: LO, size: SIZE, bones: bones.map(({ name, parent, a, b }) => ({ name, parent, a: a.map((v) => +v.toFixed(2)), b: b.map((v) => +v.toFixed(2)) })) })), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), size = Buffer.alloc(4); size.writeUInt32LE(head.length + pad.length);
   const buf = Buffer.concat([size, head, pad, ...[qn, col, si, sw, qp, I].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength))]), dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'models');
-  mkdirSync(dir, { recursive: true }); const zip = gzipSync(buf, { level: 9 }); writeFileSync(process.env.OUT || join(dir, 'stranger4.bin'), zip);
+  mkdirSync(dir, { recursive: true }); const zip = gzipSync(buf, { level: 9 }); writeFileSync(process.env.OUT || join(dir, 'stranger5.bin'), zip);
   console.log(`점 ${count}, 면 ${I.length / 3}, 덩어리 ${parts.length}개 · models/ ${(zip.length / 1024).toFixed(0)}KB (푼 크기 ${(buf.length / 1024).toFixed(0)}KB)`);
 }
