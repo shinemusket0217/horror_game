@@ -1071,6 +1071,15 @@ const SCENES = {
     if (locked) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else artDoor.locked = false;
     takeCell();
   },
+  studio() {                                              // 미술실: 미술 교과실에서 들어오는 문 앞과 북쪽 창가를 오간다
+    const far = SCENES.studio.far = SCENES.studio.far === false;
+    SCENES.gone(); holdLight(); objective.el.className = '';
+    const door = interactables.find((i) => i.kind === 'swing' && i.room === '미술 교과실' && i !== artDoor);
+    if (!door) return;
+    const at = door.frame.localToWorld(door.box.getCenter(new THREE.Vector3()));
+    player.pos.set(at.x + (far ? 6.6 : 0.3), 0, at.z - (far ? 13.0 : 1.1)); player.yaw = far ? Math.PI * 0.86 : -0.42; player.pitch = -0.08;
+    openWay(); takeCell();
+  },
   rest() {                                                // 교직원 화장실 앞과 1-7 맞은편 화장실 앞을 오간다
     const staff = SCENES.rest.staff = !SCENES.rest.staff;
     SCENES.gone(); holdLight(); objective.el.className = '';

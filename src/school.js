@@ -5,6 +5,7 @@ import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildPlainRoom } from './plainroom.js';
 import { buildArtPrep } from './artprep.js';
+import { buildArtRoom, ART_WINDOWS } from './artroom.js';
 import { buildGlassFront } from './glassfront.js';
 import { buildNorthHall } from './northhall.js';
 import { buildHomeBase, homePlan } from './homebase.js';
@@ -30,7 +31,7 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //                  교실을 넣는다. 교실 크기는 그대로 두고, 가장 좁은 교실에도 들어가도록 층 평면 전체를
 //                  같은 비율로 키운다. (문 너비·벽 두께·높이는 그대로) 교실의 복도 쪽 칸막이가 방의
 //                  문 쪽 벽 자리에 오게 돌려서 붙이고, 옆으로 남는 틈은 벽으로 채운다.
-//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js). "council"(학생자치실), "grade"(1학년부)는 필요한 것만 둔다 (plainroom.js). "artprep"은 미술 교과실 (artprep.js)
+//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js). "council"(학생자치실), "grade"(1학년부)는 필요한 것만 둔다 (plainroom.js). "artprep"은 미술 교과실 (artprep.js), "artroom"은 미술실 (artroom.js. 북쪽 바깥 창은 ART_WINDOWS)
 //   restFront      1-7 맞은편 화장실의 앞벽 (restroom.js). 그 방들은 "front": "rest", 문의 "was"는 예전 자리(금의 난수에만 쓴다)
 //   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (교무실은 officefront.js, 나머지는 glassfront.js).
 //   lock           유리문이 잠겨 있다: 여는 열쇠의 이름(items.js). sign: 문에 '관계자외 출입금지'
@@ -493,6 +494,8 @@ export function buildFloor(scene, map, floorNo) {
   for (const w of bays.flatMap(bayWindows)) holes.push({ orient: 'x', x: (w.L + w.R) / 2, z: w.z - T / 2, half: (w.R - w.L) / 2, h: w.y1, sill: w.y0 });
   const hallWins = (hall?.windows || []).map((w) => ({ side: w.side, L: w.side === 'n' ? w.x : w.z, R: w.side === 'n' ? w.x + w.w : w.z + w.d, y0: RAIL_WINDOW.y0, y1: RAIL_WINDOW.y1 }));
   hallWins.forEach((w, i) => holes.push({ orient: w.side === 'n' ? 'x' : 'z', [w.side === 'n' ? 'x' : 'z']: (w.L + w.R) / 2, [w.side === 'n' ? 'z' : 'x']: hall.windows[i][w.side === 'n' ? 'z' : 'x'], half: (w.R - w.L) / 2, h: w.y1, sill: w.y0, quiet: true }));
+  const studio = plain ? null : F.rooms.find((r) => r.interior === 'artroom'), northZ = Math.min(...outline.map((p) => p[1]));      // 미술실의 바깥 창: 바깥벽과 방 벽을 같이 뚫는다
+  if (studio) for (const [L, R] of ART_WINDOWS) for (const z of [northZ + T / 2, studio.z + t2 / 2]) holes.push({ orient: 'x', x: studio.x + t2 + (L + R) / 2, z, half: (R - L) / 2, h: RAIL_WINDOW.y1, sill: RAIL_WINDOW.y0, quiet: true });
   if (home) holes.push({ orient: 'z', x: home.wash.x, z: (home.wash.z0 + home.wash.z1) / 2, half: (home.wash.z1 - home.wash.z0) / 2, h: home.wash.y1, sill: home.wash.y0, quiet: true });
   for (const d of F.innerDoors || []) holes.push({ orient: null, x: d.x, z: d.z, half: d.width / 2, h: d.full ? CH : opt.doorHeight });
 
@@ -670,6 +673,7 @@ export function buildFloor(scene, map, floorNo) {
         extras.push(...built.extras); updaters.push(built.update);
       }
     }
+    if (studio) extras.push(...buildArtRoom(scene, { room: studio, Y, CH, T, depth: studio.z + t2 - northZ, win: RAIL_WINDOW, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables }).extras);
     if (home) {
       const built = buildHomeBase(scene, { scale, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables, shards, barrier: F.barriers.find((b) => b.name === '비상문'), shutter });
       extras.push(...built.extras); updaters.push(built.update); mirror = built.mirror;

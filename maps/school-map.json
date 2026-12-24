@@ -991,6 +991,7 @@
      "z": 0.89,
      "w": 7.59,
      "d": 12.22,
+     "interior": "artroom",
      "id": "4F-06",
      "kind": "special",
      "hall": "w",

@@ -2058,3 +2058,88 @@ export function restSheetTexture() {
   at('floor', '#2c2723', (w, h) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = rand() * 14 - 7; ctx.fillStyle = `rgb(${92 + v},${82 + v},${71 + v})`; ctx.fillRect(x * w / 4 + 2, y * h / 4 + 2, w / 4 - 4, h / 4 - 4); } stains(ctx, w, h, rand, 10, '20,16,10', 120, 0.5); }, 1.5);
   return tex(c, { repeat: false });
 }
+
+// 미술실에 쓰는 그림들 (artroom.js): 대리석 무늬 책상, 그림이 잔뜩 붙은 칠판, 종이 상자로 만든 비행기, 흑백 그림, 줄무늬 블라인드. 칸 이름은 STUDIO_SHEET.cells
+export const PLANE = { w: 4.3, h: 0.79, pts: [[0, 0.3], [0.05, 0.15], [0.12, 0.08], [0.24, 0], [3.35, 0], [4.02, 0.2], [4.3, 0.24], [4.27, 0.33], [4.16, 0.38], [4.2, 0.72], [4.1, 0.75], [3.82, 0.47], [3.1, 0.52], [0.72, 0.52], [0.34, 0.47], [0.1, 0.38]] };      // 종이 비행기의 옆모습 (m)
+export const STUDIO_SHEET = { w: 1536, h: 1344, cells: {
+  marble: [0, 0, 500, 500], plane: [504, 0, 1028, 190], mono: [504, 194, 640, 186], blind: [1148, 194, 180, 400], paintbox: [1332, 194, 200, 150], edge: [1332, 348, 98, 98], metal: [1434, 348, 98, 98], face: [1332, 450, 200, 144],
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`pin${i}`, [504 + i * 106, 384, 102, 140]])), peg: [504, 528, 200, 300], screen: [708, 528, 200, 300], notice: [912, 598, 620, 180], mat: [912, 782, 200, 120], papers: [1116, 782, 416, 120],
+  chalk: [0, 1000, 1536, 340], fallen0: [0, 504, 160, 220], fallen1: [164, 504, 160, 220], fallen2: [328, 504, 160, 220],
+} };
+export function studioSheetTexture() {
+  const { w: W, h: H, cells } = STUDIO_SHEET, [c, ctx] = canvas(W, H), rand = rng(9127);
+  const at = (name, base, draw, dirt = 1) => {
+    const [x, y, w, h] = cells[name]; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); ctx.fillStyle = base; ctx.fillRect(0, 0, w, h); draw?.(w, h);
+    if (dirt) {
+      stains(ctx, w, h, rand, 8, '64,50,30', Math.max(w, h) * 0.35, 0.2 * dirt); speckle(ctx, w, h, rand, w * h / 110, '0,0,0', 0.14 * dirt, 1.4);
+      for (let i = 0; i < w * h / 7000; i++) { ctx.strokeStyle = rand() < 0.55 ? 'rgba(20,18,16,0.24)' : 'rgba(225,222,210,0.2)'; ctx.lineWidth = 0.6 + rand(); const a = rand() * w, b = rand() * h; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(a + (rand() - 0.5) * 60, b + (rand() - 0.5) * 18); ctx.stroke(); }
+    }
+    ctx.restore();
+  };
+  const text = (s, x, y, size, col, turn = 0, max) => { ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.fillStyle = col; ctx.font = `bold ${size}px ${KO_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, 0, 0, max); ctx.restore(); };
+  const line = (pts, lw, col, close) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x, y); if (close) ctx.closePath(); ctx.stroke(); };
+  const poly = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x, y); ctx.fill(); };
+  const shards = (w, h, n, cols, size) => { for (let i = 0; i < n; i++) { const x = rand() * w, y = rand() * h, r = size * (0.4 + rand()), a = rand() * 6.3; poly([0, 1, 2, 3].slice(0, 3 + Math.floor(rand() * 2)).map((k) => [x + Math.cos(a + k * 1.7) * r, y + Math.sin(a + k * 1.7) * r * 0.8]), cols[Math.floor(rand() * cols.length)]); } };
+  at('marble', '#a9a9a7', (w, h) => {                                                    // 비스듬히 흐르는 회색 결
+    for (let i = 0; i < 90; i++) { let x = rand() * w * 1.4 - w * 0.2, y = rand() * h; const a = 0.75 + (rand() - 0.5) * 0.5, l = 6 + rand() * 16; ctx.strokeStyle = `rgba(${rand() < 0.8 ? '74,77,83' : '215,215,213'},${0.1 + rand() * 0.32})`; ctx.lineWidth = 0.8 + rand() * rand() * 7; ctx.beginPath(); ctx.moveTo(x, y); for (let k = 0; k < l; k++) { x += Math.cos(a + (rand() - 0.5) * 1.5) * 13; y += Math.sin(a + (rand() - 0.5) * 1.5) * 13; ctx.lineTo(x, y); } ctx.stroke(); }
+    for (let i = 0; i < 26; i++) { ctx.fillStyle = ['#7c2f2a', '#2f4f86', '#a98724', '#3c6040', '#26221f', '#26221f'][i % 6]; ctx.globalAlpha = 0.35 + rand() * 0.4; raggedPath(ctx, rand() * w, rand() * h, 1.5 + rand() * rand() * 12, 1.5 + rand() * rand() * 9, rand, 0.5); ctx.fill(); } ctx.globalAlpha = 1;      // 말라붙은 물감
+  }, 1.2);
+  at('edge', '#1d1c1b', null, 0.5); at('metal', '#85868a', null, 0.8);
+  const scene = (x, y, w, h) => {                                                        // 비행기 창 속의 알록달록한 그림
+    ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.clip(); ctx.translate(x, y); ctx.fillStyle = '#4a4030'; ctx.fillRect(0, 0, w, h); shards(w, h, 40, ['#8f5a24', '#a33428', '#c08a2c', '#2f5688', '#4d6b3a', '#c9bfa4', '#7a3a5c', '#2a2622'], 20);
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = '#b98f6c'; ctx.beginPath(); ctx.arc(rand() * w, h * (0.4 + rand() * 0.5), 6 + rand() * 6, 0, 7); ctx.fill(); } ctx.restore(); ctx.strokeStyle = '#8e8c86'; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.stroke();
+  };
+  at('plane', '#e2e0d8', (w, h) => {                                                     // 폭 4.3 m, 높이 0.79 m
+    poly([[w * 0.03, h * 0.62], [w * 0.075, h * 0.4], [w * 0.165, h * 0.4], [w * 0.195, h * 0.52], [w * 0.17, h * 0.66], [w * 0.04, h * 0.68]], '#27305c'); line([[w * 0.105, h * 0.41], [w * 0.115, h * 0.67]], 4, '#e2e0d8');
+    { const P = PLANE.pts.map(([u, v]) => [u / PLANE.w * w, (1 - v / PLANE.h) * h]); line(P, 26, 'rgba(70,64,54,0.13)', true); line(P, 13, 'rgba(60,54,46,0.22)', true); line(P, 4.5, 'rgba(38,34,30,0.7)', true); }      // 그늘진 가장자리
+    for (let i = 0; i < 4; i++) scene(w * (0.23 + i * 0.145), h * 0.38, w * 0.105, h * 0.4);
+    for (let i = 1; i < 6; i++) line([[w * (0.06 + i * 0.147), h * 0.2], [w * (0.06 + i * 0.147) + (rand() - 0.5) * 6, h]], 1.6, 'rgba(60,54,44,0.5)');
+    for (let i = 0; i < 6; i++) { const x = rand() * w; ctx.fillStyle = 'rgba(178,158,112,0.35)'; ctx.fillRect(x, 0, 16, h); }      // 누렇게 뜬 테이프
+  }, 1.3);
+  at('mono', '#8d8b86', (w, h) => {                                                      // 크게 인쇄한 흑백 그림: 각진 조각들과 놀란 얼굴들
+    shards(w, h, 70, ['#1a1a1a', '#262524', '#bdbab2', '#d2cfc6', '#5d5b57', '#3b3a38'], 62);
+    for (const [x, y, r] of [[110, 70, 26], [300, 112, 22], [420, 60, 30], [560, 118, 24]]) { ctx.save(); ctx.translate(x, y); ctx.rotate(rand() * 2 - 1); ctx.fillStyle = '#cfccc3'; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.8, r * 1.2, 0, 0, 7); ctx.fill(); for (const s of [-1, 1]) { ctx.strokeStyle = '#1b1a19'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s * r * 0.3, -r * 0.35 + s * 3, r * 0.2, 0, 7); ctx.stroke(); ctx.fillStyle = '#1b1a19'; ctx.fillRect(s * r * 0.3 - 2, -r * 0.35 + s * 3 - 2, 4, 4); } ctx.beginPath(); ctx.ellipse(0, r * 0.55, r * 0.22, r * 0.34, 0, 0, 7); ctx.fill(); ctx.restore(); }
+    for (let i = 0; i < 24; i++) { const x = rand() * w, y = rand() * h; line([[x, y], [x + (rand() - 0.5) * 130, y + (rand() - 0.5) * 70]], 1 + rand() * 3, rand() < 0.6 ? '#171716' : '#d8d5cc'); }
+  }, 0.8);
+  at('blind', '#b9b79f', (w, h) => { for (let y = 0; y < h; y += 34) { ctx.fillStyle = '#8f9159'; ctx.fillRect(0, y, w, 15); ctx.fillStyle = 'rgba(20,20,10,0.35)'; ctx.fillRect(0, y + 15, w, 2.5); } for (let i = 0; i < 60; i++) { ctx.fillStyle = `rgba(0,0,0,${rand() * 0.05})`; ctx.fillRect(rand() * w, 0, 1, h); } }, 1.3);
+  at('paintbox', '#2c4a78', (w, h) => { shards(w, h, 14, ['#c4c2ba', '#1d2c4c', '#6f92b4', '#1c1b1a'], 26); for (let i = 0; i < 9; i++) line([[rand() * w, rand() * h], [rand() * w, rand() * h]], 3 + rand() * 5, rand() < 0.5 ? '#c4c2ba' : '#16171c'); });
+  at('face', '#a59f90', (w, h) => { for (let i = 0; i < 5; i++) { ctx.fillStyle = ['#3d5a86', '#8f3a30', '#b3903a', '#4d6b46', '#2b2a28'][i]; ctx.fillRect(12 + i * 37, 20, 28, h - 40); } });
+  for (let i = 0; i < 6; i++) at(`pin${i}`, ['#c2beae', '#b7a9a4', '#a9b0a4', '#c4c0b2', '#b0aeb4', '#bdb79c'][i], (w, h) => {
+    if (i === 0 || i === 3) { text('미술', w / 2, 24, 24, '#3a3a3a'); for (let y = 46; y < h - 12; y += 11) { ctx.fillStyle = 'rgba(50,46,40,0.45)'; ctx.fillRect(12, y, (w - 24) * (0.5 + rand() * 0.5), 3); } }
+    else { shards(w * 0.8, h * 0.7, 12, [['#8c4a52', '#c8b4a0'], ['#3f5f88', '#90a4a8'], ['#5c6a3c', '#c0a850'], ['#6b4a7c', '#b8a8b4'], ['#8a5a2c', '#3a3836']][i % 5], 18); line([[w * 0.3, h * 0.72], [w * 0.5, h * 0.35], [w * 0.72, h * 0.74]], 3, '#2a2826'); text(['', '색', '선', '', '면', '빛'][i], w / 2, h - 18, 20, '#33302c'); }
+    ctx.strokeStyle = 'rgba(40,34,26,0.4)'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, w - 2, h - 2);
+  });
+  at('peg', '#b9b9b5', (w, h) => { ctx.fillStyle = '#44433f'; for (let y = 10; y < h; y += 11) for (let x = 10; x < w; x += 11) ctx.fillRect(x, y, 2.6, 2.6); });
+  at('screen', '#c6c6c0', (w, h) => { ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 7; ctx.strokeRect(0, 0, w, h); for (let i = 0; i < 46; i++) { const x = [0.2, 0.62, 0.86][i % 3] * w + (rand() - 0.5) * 34, l = h * (0.15 + rand() * rand() * 0.8), g = ctx.createLinearGradient(0, 0, 0, l); g.addColorStop(0, 'rgba(92,74,44,0.2)'); g.addColorStop(1, 'rgba(92,74,44,0)'); ctx.fillStyle = g; ctx.fillRect(x, 0, 1 + rand() * 6, l); } }, 1.4);
+  at('notice', '#7391a6', (w, h) => { ctx.fillStyle = '#b5b4ac'; ctx.fillRect(0, h - 14, w, 14); ctx.fillRect(0, 0, 8, h); ctx.fillRect(w - 8, 0, 8, h); for (let i = 0; i < 16; i++) { ctx.fillStyle = rand() < 0.3 ? '#cdc9bc' : 'rgba(18,26,34,0.6)'; const x = 20 + rand() * (w - 40), y = 16 + rand() * (h - 50); ctx.fillRect(x, y, 4 + rand() * 8, 3 + rand() * 6); } paperScrap(410, 40); paperScrap(150, 74); });
+  function paperScrap(x, y) { poly([[x, y], [x + 26, y + 4], [x + 21, y + 20], [x + 8, y + 15]], '#c8c4b6'); }
+  at('mat', '#2f5a48', (w, h) => { ctx.strokeStyle = 'rgba(190,200,170,0.45)'; ctx.lineWidth = 1; for (let i = 0; i <= 10; i++) { ctx.beginPath(); ctx.moveTo(i * w / 10, 0); ctx.lineTo(i * w / 10, h); ctx.moveTo(0, i * h / 6); ctx.lineTo(w, i * h / 6); ctx.stroke(); } });
+  at('papers', '#a8a498', (w, h) => { ['#b0523c', '#c08a3c', '#c4b04c', '#5f8250', '#4a7ba0', '#3f4f8c', '#7a5288', '#b8b4a8'].forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(i * w / 8, 0, w / 8 - 2, h); }); });
+
+  // ── 그림이 붙은 칠판 ── 오른쪽(문 쪽) 절반에 몰려 있다. 왼쪽은 내려온 화면이 가린다. (폭 5.45 m, 높이 1.2 m)
+  const leaf = (x, y, w, h, turn, col, draw) => { ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(3, 4, w, h); ctx.fillStyle = col; ctx.fillRect(0, 0, w, h); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); draw(w, h); stains(ctx, w, h, rand, 3, '70,54,30', w * 0.6, 0.3); ctx.restore(); };
+  const words = (list, x, y, size, step) => list.forEach(([s, col, k = 1], i) => text(s, x + (i % 2) * 2, y + i * step, size * k, col));
+  const wave = (w, y, amp, col, lw) => line(Array.from({ length: 24 }, (_, i) => [i * w / 23, y + Math.sin(i * 0.9) * amp]), lw, col);
+  const sunset = (w, h) => { const g = ctx.createLinearGradient(0, 0, 0, h * 0.5); g.addColorStop(0, '#5f86a0'); g.addColorStop(0.6, '#c49a3a'); g.addColorStop(1, '#b56a2c'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h * 0.5); ctx.fillStyle = '#23405f'; ctx.fillRect(0, h * 0.5, w, h * 0.5); for (let i = 0; i < 26; i++) { ctx.fillStyle = rand() < 0.4 ? '#c4a04c' : '#17304c'; ctx.fillRect(rand() * w, h * (0.52 + rand() * 0.46), 6 + rand() * 22, 2); } poly([[w * 0.1, h * 0.5], [w * 0.3, h * 0.36], [w * 0.5, h * 0.42], [w * 0.7, h * 0.32], [w * 0.95, h * 0.5]], '#141a22'); };
+  at('chalk', '#d3d4cf', (w, h) => {
+    for (let i = 0; i < 22; i++) { ctx.strokeStyle = `rgba(60,66,84,${0.04 + rand() * 0.07})`; ctx.lineWidth = 14 + rand() * 26; ctx.beginPath(); const x = rand() * w, y = rand() * h; ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 90, y + (rand() - 0.5) * 70, x + 190, y + (rand() - 0.5) * 50); ctx.stroke(); }      // 지운 자국
+    const X = w * 0.52;
+    leaf(X + 10, 18, 74, 150, -0.03, '#c6c1b2', (a, b) => { words([['미술은', '#2a2a2a'], ['감정', '#8f3a5a', 1.25], ['이다', '#2a2a2a']], a / 2, 30, 20, 34); shards(a, 30, 6, ['#a0603c', '#57708c'], 9); });
+    leaf(X + 14, 178, 70, 122, 0.05, '#bdb8a6', (a, b) => { shards(a, b, 9, ['#a03a30', '#3a5c86', '#b8963c', '#4d6b46'], 13); });
+    leaf(X + 96, 14, 84, 176, 0.015, '#c9c5b8', (a, b) => { words([['미술은', '#1f1f1f', 1.15]], a / 2, 24, 21, 34); ctx.fillStyle = '#c0982c'; ctx.fillRect(10, 44, a - 20, 84); words([['몰', '#8c2a22'], ['입', '#8c2a22']], a / 2, 66, 40, 40); text('이다', a / 2, 150, 25, '#1f1f1f'); });
+    leaf(X + 192, 16, 84, 150, 0.02, '#a9bcc4', (a, b) => { words([['미술은', '#27567e'], ['파도', '#27567e', 1.4], ['다', '#27567e']], a / 2, 28, 21, 32); wave(a, 118, 7, '#2f6a94', 6); wave(a, 134, 7, '#c9d2d0', 5); });
+    leaf(X + 100, 200, 74, 118, -0.02, '#c6c1b4', (a, b) => { words([['미술은', '#2a2a2a'], ['야구', '#2a2a2a', 1.3]], a / 2, 20, 17, 24); line([[a * 0.3, 66], [a * 0.66, 72], [a * 0.36, 90], [a * 0.7, 108]], 9, '#a2332a'); });
+    leaf(X + 194, 176, 84, 66, -0.05, '#8fa0b8', (a, b) => { words([['표현', '#22304c']], a / 2, 24, 22, 20); shards(a, b, 5, ['#c9b45c', '#3a5688'], 9); });
+    leaf(X + 178, 236, 126, 92, 0.1, '#23405f', sunset);
+    leaf(X + 312, 214, 100, 84, -0.09, '#7c2f28', (a, b) => { for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) { ctx.fillStyle = ['#6e3a2c', '#3b5c50', '#8c5a34', '#2f3f50'][Math.floor(rand() * 4)]; ctx.fillRect(x * a / 8 + 1, y * b / 6 + 1, a / 8 - 2, b / 6 - 2); } });
+    leaf(X + 424, 236, 108, 86, 0.13, '#c2b878', (a, b) => { line(Array.from({ length: 40 }, (_, i) => { const t = i / 39 * Math.PI * 2; return [a / 2 + 1.75 * 16 * Math.sin(t) ** 3, b * 0.44 - 1.75 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]; }), 6, '#2a2a28', true); });
+    leaf(X + 420, 20, 100, 142, 0.02, '#c8c4b8', (a, b) => { text('모둠 활동', a / 2, 20, 16, '#2f2f2f'); ctx.strokeStyle = 'rgba(40,40,40,0.5)'; ctx.lineWidth = 1.2; for (let i = 0; i < 8; i++) { ctx.strokeRect(8, 36 + i * 12, a - 16, 12); } for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(8 + i * (a - 16) / 5, 36); ctx.lineTo(8 + i * (a - 16) / 5, 132); ctx.stroke(); } });
+    leaf(X + 540, 34, 110, 130, -0.04, '#c4bf9c', (a, b) => { for (const r of [40, 28, 14]) { ctx.strokeStyle = '#4d6b46'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a / 2, b / 2, r, 0, 7); ctx.stroke(); } text('약속', a / 2, b / 2, 16, '#3a3a34'); });
+    leaf(X + 556, 178, 98, 104, 0.06, '#c9c5ba', (a, b) => { for (let i = 0; i < 5; i++) line([[14, 22 + i * 17], [14 + rand() * 60 + 14, 20 + i * 17]], 3, i === 2 ? '#a0522c' : 'rgba(50,50,56,0.6)'); });
+    text('번호에 맞게', X + 350, 78, 24, 'rgba(40,44,60,0.75)', -0.05);
+    for (const [x, y, col] of [[X + 46, 22, '#a33a30'], [X + 138, 18, '#2f5688'], [X + 234, 20, '#3c6b3c'], [X + 470, 26, '#a33a30'], [X + 594, 40, '#b8902c']]) { ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.arc(x + 2, y + 3, 7, 0, 7); ctx.fill(); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); ctx.fill(); }      // 자석
+  }, 1.4);
+  at('fallen0', '#c4bf9c', (w, h) => { words([['미술은', '#2a2a2a'], ['꿈', '#3f5f88', 2.2], ['이다', '#2a2a2a']], w / 2, 50, 34, 62); });
+  at('fallen1', '#23405f', sunset); at('fallen2', '#c3beb0', (w, h) => { shards(w, h * 0.8, 16, ['#a2332a', '#b8963c', '#2f5688', '#1f1f1f'], 26); });
+  return tex(c, { repeat: false });
+}
