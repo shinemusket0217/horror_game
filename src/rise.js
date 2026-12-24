@@ -84,7 +84,7 @@ export class Rise {
   plan(goal, stop, look) {
     const { pos } = this, to = { ...pos }, far = hypot(goal.x - pos.x, goal.z - pos.z) - stop > 0.1;
     const cap = this.cap || { run: 1, pace: 1 };
-    if (this.rush && far) { this.pace = this.cap ? clamp(cap.pace, this.pace - 0.2, this.pace + 0.4) : 1; this.run = this.run < cap.run ? min(cap.run, this.run + 1 / RUN.steps) : max(cap.run, this.run - 0.3); } else this.run = max(0, this.run - 0.5);
+    if (this.rush && far) { this.pace = this.cap ? clamp(cap.pace, this.pace - 0.3, this.pace + 0.4) : 1; this.run = this.run < cap.run ? min(cap.run, this.run + 1 / RUN.steps) : max(cap.run, this.run - 0.5); } else this.run = max(0, this.run - 0.5);
     if (this.t > RISE.still + RISE.up + FAST.after && far) this.pace = min(1, this.pace + 1 / FAST.steps);
     const odd = far ? this.wob.step(sign(other(this.side)), mix(0.6, 1, this.pace)) : { len: 1, time: 1, side: 0, turn: 0, trip: 0 };      // 걸음마다 조금씩 다르다 (wobble.js)
     let left = min(this.gait('len') * odd.len, hypot(goal.x - pos.x, goal.z - pos.z) - stop);
@@ -104,15 +104,15 @@ export class Rise {
     this.step = { S, u: 0, rest, trip: odd.trip, time: (this.beat() * odd.time - rest) * (path ? mix(1, max(mix(0.8, 0.6, this.run), go / this.gait('len')), this.pace) : 1) / (this.run === 1 ? cap.haste || 1 : 1), from: { ...pos, yaw: this.yaw }, to: { ...to, yaw }, a, b: { x: to.x + x * c + z * s, z: to.z - x * s + z * c, y: ANKLE, yaw: yaw + sign(S) * 0.12, pitch: 0 } };
   }
 
-  // gate: 문틀을 빠져나가는 동안은 doorway.js가 몸과 발의 자리를 정한다. clear: 문밖에 나갈 자리가 있다
+  // gate: 문틀을 빠져나가는 동안은 doorway.js가 몸과 발의 자리를 정한다
   // goal: 다가갈 자리, stop: 그 앞에서 멈추는 거리, look: 다 와서 바라볼 자리
-  update(dt, goal, stop = STOP, look = goal, clear = true) {
+  update(dt, goal, stop = STOP, look = goal) {
     if (!this.on) return;
     const t = this.t += dt * (this.done ? 1 : this.hurry);
     const L = this.lurker, { body, joint: J, root } = L, set = (n, x, y = 0, z = 0) => J[n].rotation.set(x, y, z), at = (n) => (t - RISE.still) / RISE.up - n, push = mix(PUSH.from, PUSH.to, 1 - (1 - clamp(t / PUSH.time, 0, 1)) ** PUSH.slow);
 
     // ── 걸음 ──
-    const g = this.gate?.on ? this.gate.update(dt, this, clear) : null; let over = 0;      // over: 걸음이 끝나고 남은 시간. 다음 걸음에 이어 붙여야 화면이 느려도 빠르기가 그대로다
+    const g = this.gate?.on ? this.gate.update(dt, this) : null; let over = 0;      // over: 걸음이 끝나고 남은 시간. 다음 걸음에 이어 붙여야 화면이 느려도 빠르기가 그대로다
     if (this.step) {
       const s = this.step; s.u += dt / s.time;
       if (s.u >= 1) {
@@ -120,9 +120,9 @@ export class Rise {
         if (!g && this.rush && this.done && this.onLand?.(this.pos)) this.gate.t += over;
       }
     } else if (t > RISE.walk) this.wait -= dt;
-    if (!g && !this.gate?.on && !this.step && t > RISE.walk && this.wait <= 0) { this.plan(goal, stop, look); if (this.step && !this.step.rest) this.step.u = min(0.5, over / this.step.time); }      // 빠른 걸음은 쉬지 않고 이어진다
+    if (!g && !this.gate?.on && !this.step && t > RISE.walk && this.wait <= 0) { this.plan(goal, stop, look); if (this.step && !this.step.rest) this.step.u = min(0.5, max(over, min(dt, -this.wait)) / this.step.time); }      // 빠른 걸음은 쉬지 않고 이어진다
     this.pose += ((g ? g.fast : this.step ? this.pace : 0) - this.pose) * (1 - Math.exp(-dt * 6)); const fast = this.pose;
-    this.lope += ((g || !this.step ? 0 : this.run) - this.lope) * (1 - Math.exp(-dt * 9)); const run = this.lope;
+    this.lope += ((g ? g.run : this.step ? this.run : 0) - this.lope) * (1 - Math.exp(-dt * 9)); const run = this.lope;
     const s = this.step, u = s ? s.u : 0, go = mix(u, ease(u, 0, 1), 0.7 * (1 - this.pace)), arc = sin(PI * u), side = s ? sign(s.S) : 0;
     const x = g ? g.x : s ? mix(s.from.x, s.to.x, go) : this.pos.x, z = g ? g.z : s ? mix(s.from.z, s.to.z, go) : this.pos.z, yaw = g ? g.yaw : s ? mix(s.from.yaw, s.to.yaw, go) : this.yaw;
     if (s) { const { a, b } = s, p = this.pace, w = clamp((u - 0.08 * (1 - p)) / (0.88 + 0.12 * p), 0, 1), k = mix(w, ease(w, 0, 1), 1 - 0.3 * p), f = this.feet[s.S]; f.x = mix(a.x, b.x, k); f.z = mix(a.z, b.z, k); f.yaw = mix(a.yaw, b.yaw, k); f.y = mix(a.y, b.y, k) + this.gait('lift') * arc; f.pitch = a.pitch * (1 - ease(u, 0, 0.7)) + mix(0.5, 0.3, this.pace) * arc * (1 - u) - 0.25 * this.pace * ease(u, 0.5, 0.8) * (1 - ease(u, 0.85, 1)); }

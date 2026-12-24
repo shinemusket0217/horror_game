@@ -5,9 +5,9 @@ import * as THREE from 'three';
 //   플레이어가 내려앉은 천장 끝의 모퉁이(CORNER)에 이르면 → drop: 바로 뒤의 천장 구멍에서 쏟아져 내려온다 → run: 1-7을 가로질러 벽 구멍 앞까지 쫓는다 → wait
 //   닿으면 잡힌다(caught)
 // 좌표는 월드
-const SPEED = { near: 2.9, even: 5.2, far: 5.2, gain: 0.3, base: 3.45 };      // 초속 m. 사이가 even(m)일 때 플레이어가 달리는 빠르기와 같다. gain: 1m 멀어질 때마다 더 빨라지는 정도
+const SPEED = { near: 2.9, even: 5.2, hall: 7.5, far: 5.2, gain: 0.3, base: 3.45 };      // 초속 m. 사이가 even(m, 복도에서는 hall)일 때 플레이어가 달리는 빠르기와 같다. gain: 1m 멀어질 때마다 더 빨라지는 정도
 const GRACE = 7.2;                           // 복도가 무너지기 시작하고 이만큼(초)은 구멍으로 빠져나갈 틈을 준다 (빠르기를 늦춰 그때 닿게 한다)
-const HOLE = { x: 75.35, w: 0.9, z: 59.6, out: 61.2, crawl: 1 };      // 1-7 뒷문의 구멍: 앉아서 지나가는 동안은 다 빠져나갈 때쯤 닿게 바짝 따라붙는다
+const HOLE = { x: 75.35, w: 0.9, z: 59.6, out: 61.2, crawl: 1, spare: 0.7 };      // 1-7 뒷문의 구멍: 앉아서 지나가는 동안은 다 빠져나갈 때쯤 닿을 듯 말 듯 바짝 따라붙는다 (spare: 남겨 두는 거리)
 const CATCH = 0.95, FOOT = { x: 75.35, z: 58.6 }, LEAP = 0.8, HURRY = 1.45;      // 잡히는 거리, 잔해를 오르기 시작하는 자리, 거기서 이만큼 안에 발을 디디면 뛰어오른다, 플레이어가 벌써 모퉁이면 오르다 말고 넘어가는 때
 const ROOM = { x0: 67.8, x1: 77, z0: 61.05, z1: 70.2 }, CORNER = { x: 73, z: 66.72, lead: 0.12 };      // 1-7의 안쪽, 내려오게 하는 모퉁이 (lead초 뒤에 있을 자리로 본다)
 const ENTER = { x: 72.9, z: 61.4 }, OVER = { x: 75, z: 64.4 }, SCUTTLE = 3.4, CREEP = 1.3;      // 천장 속: 들어온 자리, 내려올 구멍 옆, 기어가는 빠르기, 기다리며 움직이는 빠르기
@@ -60,18 +60,18 @@ export class Hunt {
   _run(dt, eye, p, vel) {
     const { cave, rise } = this, me = this.me, d = gap(me, p), room = within(p, ROOM), up = !this.second && cave?.smashed && (room || this.forced);      // up: 잔해를 탄다
     if (!this.second && !this.forced && room && cave.smashed && this.corner(p, vel)) { this.tell.burst(this.at(73, 1.6, 58.8)); this.hide(); return this._above(dt, eye, p, vel); }      // 아직 복도인데 벌써 모퉁이면 (문구멍으로는 보이지 않는다) 천장에 와 있던 것으로 한다
-    let v = clamp(SPEED.base + (d - SPEED.even) * SPEED.gain, SPEED.near, SPEED.far);
+    let v = clamp(SPEED.base + (d - (this.second ? SPEED.even : SPEED.hall)) * SPEED.gain, SPEED.near, SPEED.far);
     if (up) v = SPEED.far;
     else if (!this.second && cave && cave.t >= 0) {
       const through = cave.smashed && this.player.crouch && Math.abs(p.x - HOLE.x) < HOLE.w && p.z > HOLE.z;
-      v = clamp((d - CATCH) / max(0.25, through ? (HOLE.out - p.z) / HOLE.crawl : GRACE - cave.t), 0.9, through ? SPEED.far : v);
+      v = clamp((d - CATCH - (through ? HOLE.spare : 0)) / max(0.25, through ? (HOLE.out - p.z) / HOLE.crawl : GRACE - cave.t), 0.9, through ? SPEED.far : v);
     }
     this.pace(v);
     const out = this.second && p.x < ROOM.x0 + 0.4, to = up ? FOOT : out ? BREACH : p;
     if ((this.soon -= dt) <= 0 || !this.goal || up) { this.soon = 0.12; this.goal = up ? FOOT : this.next(me, to); }
     if (out && gap(me, BREACH) < 0.5) { this.state = 'wait'; rise.calm(); }
     const o = this.lurker.root.position, local = (q) => ({ x: q.x - o.x, z: q.z - o.z });
-    rise.bolt(); rise.update(dt, local(this.goal), 0, local(p), true);
+    rise.bolt(); rise.update(dt, local(this.goal), 0, local(p));
     if (!up && !out) this.grab(p);
     // 닫힌 문 앞에서 막히면 열어젖힌다
     this.late = rise.step ? 0 : this.late + dt; if (this.late > 0.5) { this.late = 0; this.tell.door(me); }
@@ -115,9 +115,9 @@ export class Hunt {
   }
   _wait(dt, eye, p) { const o = this.lurker.root.position; this.rise.update(dt, { x: BREACH.x - o.x, z: BREACH.z - o.z }, 0.3, { x: p.x - o.x, z: p.z - o.z }); if (!within({ x: p.x, z: p.z }, { ...ROOM, x0: ROOM.x0 + 0.4 })) return; this.state = 'run'; }
 
-  // 손이 닿을 만큼 가까운가 (사이에 벽이 없을 때만)
+  // 손이 닿을 만큼 가까운가 (사이에 벽이 없을 때만). 머리부터 나올 때(천장, 문틀)는 머리에서 잰다
   grab(p) {
-    const L = this.lurker, h = L.head.getWorldPosition(new THREE.Vector3()), me = this.state === 'drop' ? { x: h.x, z: h.z } : this.me; if (gap(me, p) > CATCH) return;
+    const L = this.lurker, h = L.head.getWorldPosition(new THREE.Vector3()), me = this.state === 'run' ? this.me : { x: h.x, z: h.z }; if (gap(me, p) > CATCH) return;
     const b = L.blocks[1], was = b.hx; b.hx = -1; const wall = this.player.blocked({ x: me.x, y: 1, z: me.z }, { x: p.x, y: 1, z: p.z }); b.hx = was;
     if (!wall) this.tell.caught(h);
   }

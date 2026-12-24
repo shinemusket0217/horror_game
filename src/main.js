@@ -806,7 +806,7 @@ const rise = lurker ? new Rise(lurker, {
     if (hunt?.on) return hunt.land(p);
     // 달려오다가 문 앞에 닿으면 멈추지 않고 그대로 문틀을 붙잡는다
     if (!doorway || doorway.on || doorway.out || Math.hypot(p.x - DOORWAY.x, p.z - DOORWAY.z) > 1.15) return false;
-    officeDoor.enabled = false; doorway.start(rise, inOffice(player.pos).x < gateMid.x ? -1 : 1, !officeDoor.opened, true); return true;
+    officeDoor.enabled = false; doorway.start(rise, inOffice(player.pos).x < gateMid.x ? -1 : 1, !officeDoor.opened); return true;
   },
 }) : null;
 // 플레이어가 나가면 문 앞까지 와서, 문틀을 붙잡고 복도로 빠져나온다 (doorway.js)
@@ -852,13 +852,14 @@ function updateLurker(dt) {
   if (hunt.on) hunt.update(dt, camera.position);
   else if (lurker.seen && !lurker.standing) {      // 책상 사이 통로까지는 따라 들어가지 않고 문 쪽에서 기다린다 (길을 막아 버리면 나올 수가 없다)
     const me = inOffice(player.pos), inside = !!lurker.inside(player.pos), side = me.x < gateMid.x ? -1 : 1;
-    const post = doorway.on ? { x: gateMid.x + doorway.side * 0.9, z: gateMid.z + 1.7 } : !inside ? DOORWAY : me.z < POST.aisle ? POST : null;
+    const post = !inside || doorway.on ? DOORWAY : me.z < POST.aisle ? POST : null;
     boltIn = Math.max(0, boltIn - dt);
     if (!inside) hunt.mark();
     if (!inside && !doorway.on && !boltIn) rise.bolt(); else rise.calm();      // 나가 버리면 벌떡 일어나 달려온다
     if (!inside && !doorway.on && rise.arrived(DOORWAY)) { officeDoor.enabled = false; doorway.start(rise, side, !officeDoor.opened); }
-    if (post) rise.update(dt, post, 0.1, post === DOORWAY ? { x: DOORWAY.x, z: 99 } : me, Math.hypot(me.x - gateMid.x, me.z - gateMid.z - 0.8) > 1.3); else rise.update(dt, me);
-    lurker.quick = doorway.on && doorway.t > 0.95 ? 9 : rise.rush ? 8 : mix(1.6, 5, rise.pose);      // 빨리 걸을 때는 고개도 얼른 따라온다
+    if (post) rise.update(dt, post, 0.1, post === DOORWAY ? { x: DOORWAY.x, z: 99 } : me); else rise.update(dt, me);
+    lurker.quick = doorway.on ? 9 : rise.rush ? 8 : mix(1.6, 5, rise.pose);      // 빨리 걸을 때는 고개도 얼른 따라온다
+    if (doorway.on && doorway.t > -0.1) hunt.grab(player.pos);      // 문 앞에 서 있으면 나오면서 잡는다
     if (doorway.out) hunt.run();      // 다 빠져나왔다. 이제부터 쫓아온다
   }
   lurker.update(dt, camera.position);
@@ -1012,7 +1013,7 @@ const deathEl = document.getElementById('death');
 let dead = false, deadFor = 0, onRetry = null;
 function die() {
   dead = true; deadFor = 0;
-  onRetry = hunt?.on ? (hunt.deep ? SCENES.drop : SCENES.chase) : SCENES.maul;      // 추격이 시작되는 때나, 1-7에 막 들어온 때로 돌아간다
+  onRetry = hunt?.on || doorway?.on ? (hunt.deep ? SCENES.drop : SCENES.chase) : SCENES.maul;      // 추격이 시작되는 때나, 1-7에 막 들어온 때로 돌아간다
   grab = null; endMaul();
   intruder.stop();
   flashOn = false;
