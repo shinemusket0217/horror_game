@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume, rubbleHitSound, overheadSound, ceilingBurstSound, screechSound, slamDownSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -25,6 +25,9 @@ import { CaveIn } from './cavein.js';
 import { WallFall } from './wallfall.js';
 import { Breakout, RAM, ramPose } from './breakout.js';
 import { Maul, MAUL } from './maul.js';
+import { Crawl } from './crawl.js';
+import { Hunt } from './hunt.js';
+import { Spill } from './spill.js';
 import { makeStranger } from './stranger.js';
 
 // ── 렌더러 ──
@@ -796,10 +799,12 @@ const AIM = 0.02;                                  // 불을 켜기 전, 얼굴�
 const inOffice = (v) => cellBox.frame.worldToLocal(new THREE.Vector3(v.x, 0, v.z)), offOffice = (v) => cellBox.frame.localToWorld(new THREE.Vector3(v.x, 0, v.z));
 // 불이 켜지면 몸을 일으켜 걸어 나온다 (rise.js). 시선도 걸음도 붙들지 않는다
 const rise = lurker ? new Rise(lurker, {
-  route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); body.hx = was; return path && path.map(inOffice); },
+  route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); const bare = !path && hunt?.on && player.sweep(offOffice(a), 0.03, 9)(offOffice(b)); body.hx = was; return path ? path.map(inOffice) : bare ? [a, b] : null; },      // 추격 중에는 플레이어가 지나온 자취를 밟으므로, 벽이나 닫힌 문만 없으면 좁아도 지나간다
   step: (p, pace) => distantStep(offOffice(p).setY(room.groundY + 0.1), pace),      // 1-11에 걸어 들어올 때와 같은 발소리. 걸음이 빨라질수록 무거워진다
   cue: (name, p) => (name === 'bolt' ? boltSound(p) : riseSound(name, p)),
-  land: (p) => {      // 달려오다가 문 앞에 닿으면 멈추지 않고 그대로 문틀을 붙잡는다
+  land: (p) => {
+    if (hunt?.on) return hunt.land(p);
+    // 달려오다가 문 앞에 닿으면 멈추지 않고 그대로 문틀을 붙잡는다
     if (!doorway || doorway.on || doorway.out || Math.hypot(p.x - DOORWAY.x, p.z - DOORWAY.z) > 1.15) return false;
     officeDoor.enabled = false; doorway.start(rise, inOffice(player.pos).x < gateMid.x ? -1 : 1, !officeDoor.opened, true); return true;
   },
@@ -812,6 +817,7 @@ const doorway = gateMid ? new Doorway({
   grab: (p, k) => gripSound(offOffice(p).setY(room.groundY + p.y), k), free: (p) => gripOffSound(offOffice(p).setY(room.groundY + p.y)), pull: (p) => riseSound('body_up2', offOffice(p).setY(room.groundY + p.y), 1.7),
 }) : null;
 if (rise) rise.gate = doorway;
+let hunt = null;      // 복도로 나온 다음의 추격 (hunt.js). 무너지는 복도(cavein)를 만든 뒤에 채운다
 const POST = { x: 0.2, z: 4.2, aisle: 3.4 };
 let revealDark = 0, lastZ = 0, boltIn = 0;      // boltIn: 장면 다시 보기에서 벌떡 일어나기 전에 잠깐 (초)
 const stepUp = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };      // 건전지를 가는 동안 상자 앞으로 다가선다
@@ -843,17 +849,20 @@ function updateLurker(dt) {
     rise.start(camera.position); rise.update(0, inOffice(player.pos)); lurker.update(0, camera.position, true); stare.k = 1;
     player.rooted = false; player.leash = null;
   }
-  if (lurker.seen && !lurker.standing) {      // 책상 사이 통로까지는 따라 들어가지 않고 문 쪽에서 기다린다 (길을 막아 버리면 나올 수가 없다)
+  if (hunt.on) hunt.update(dt, camera.position);
+  else if (lurker.seen && !lurker.standing) {      // 책상 사이 통로까지는 따라 들어가지 않고 문 쪽에서 기다린다 (길을 막아 버리면 나올 수가 없다)
     const me = inOffice(player.pos), inside = !!lurker.inside(player.pos), side = me.x < gateMid.x ? -1 : 1;
-    const post = doorway.on || doorway.out ? { x: gateMid.x + doorway.side * 0.9, z: gateMid.z + 1.7 } : !inside ? DOORWAY : me.z < POST.aisle ? POST : null;      // 빠져나온 다음에는 일단 문 앞 복도에 선다
+    const post = doorway.on ? { x: gateMid.x + doorway.side * 0.9, z: gateMid.z + 1.7 } : !inside ? DOORWAY : me.z < POST.aisle ? POST : null;
     boltIn = Math.max(0, boltIn - dt);
-    if (!inside && !doorway.on && !doorway.out && !boltIn) rise.bolt(); else rise.calm();      // 나가 버리면 벌떡 일어나 달려온다
-    if (!inside && !doorway.on && !doorway.out && rise.arrived(DOORWAY)) { officeDoor.enabled = false; doorway.start(rise, side, !officeDoor.opened); }
+    if (!inside) hunt.mark();
+    if (!inside && !doorway.on && !boltIn) rise.bolt(); else rise.calm();      // 나가 버리면 벌떡 일어나 달려온다
+    if (!inside && !doorway.on && rise.arrived(DOORWAY)) { officeDoor.enabled = false; doorway.start(rise, side, !officeDoor.opened); }
     if (post) rise.update(dt, post, 0.1, post === DOORWAY ? { x: DOORWAY.x, z: 99 } : me, Math.hypot(me.x - gateMid.x, me.z - gateMid.z - 0.8) > 1.3); else rise.update(dt, me);
     lurker.quick = doorway.on && doorway.t > 0.95 ? 9 : rise.rush ? 8 : mix(1.6, 5, rise.pose);      // 빨리 걸을 때는 고개도 얼른 따라온다
+    if (doorway.out) hunt.run();      // 다 빠져나왔다. 이제부터 쫓아온다
   }
   lurker.update(dt, camera.position);
-  stare.on = lurker.seen; if (stare.on) stare.at.copy(lurker.face);
+  stare.on = lurker.seen && lurker.root.visible; if (stare.on) stare.at.copy(lurker.face);
 }
 const officeKey = (room.interactables || []).find((it) => it.item === 'councilKey');
 const ceilingHand = peekHole && officeDoor && officeKey
@@ -894,6 +903,11 @@ topple?.reset();
 // ── 홈베이스 서쪽 통로의 사물함이 벽과 같이 넘어진다 ── 기둥을 피해 돌아 올라가는 길이 막히고, 벽이 있던 자리로 넘어간다 (한 번만)
 const tipped = room.wallFall && topple ? new WallFall(scene, room.wallFall, { onCrack: lockerCrackSound, onHit: lockerFallSound }) : null;
 if (tipped) { (clusters.home ||= []).push(tipped.root); player.rise = (x, z) => tipped.rise(x, z); tipped.reset(); }
+// ── 추격 ── 괴물이 교무실을 빠져나온 뒤부터 (hunt.js)
+hunt = lurker ? new Hunt({ lurker, rise, player, cave: cavein, spill: cavein ? new Spill(scene, { Y: room.groundY, M: cavein.M, puff: cavein.puffMap }) : null,
+  crawl: new Crawl(lurker, rise.wob, { hit: (p, k, what, where) => (where === 'climb' ? rubbleHitSound(p, k * (what === 'foot' ? 0.8 : 1)) : what === 'foot' ? distantStep(p, 0.6) : p.y > room.groundY + 2 ? gripSound(p, k) : null) }) },
+{ caught: (p) => startMaul(p), thump: overheadSound, burst: ceilingBurstSound, scream: screechSound, slam: slamDownSound,
+  door: (p) => { const at = frontDoor?.position; if (at && !frontDoor.opened && Math.hypot(p.x - at.x, p.z - at.z) < 2.2) { frontDoor.unlocked = true; frontDoor.open(0.3); doorBangSound(doorSpot(frontDoor), 0.9); doorOpenSound(0.35, doorSpot(frontDoor)); } } }) : null;      // 1-11로 도망쳐 문을 닫으면 열어젖힌다
 let caveReady = false;                     // 장면 보기: 괴물을 보지 않았어도 무너진다
 const hunted = () => caveReady || !!lurker?.seen && !lurker.standing;      // 괴물에게 쫓기는 중
 
@@ -965,7 +979,7 @@ function updateCave(dt) {
     if (!hide.on && topple.fallen) tipped.approach(player.pos, Math.max(0, -player.vel.y));
     tipped.update(dt, camera.position);
   }
-  const bang = 0.3 * siege.k * Math.exp(-siege.since * 7), k = Math.max(cavein.shake, topple?.shake || 0, tipped?.shake || 0, breakout?.shake || 0, bang); if (!k || dead || grab) return;      // 땅이 울린다
+  const bang = 0.3 * siege.k * Math.exp(-siege.since * 7), k = Math.max(cavein.shake, topple?.shake || 0, tipped?.shake || 0, breakout?.shake || 0, hunt?.shake || 0, bang); if (!k || dead || grab) return;      // 땅이 울린다
   const s = (a, b) => (Math.sin(elapsed * a) + Math.sin(elapsed * b + 1.3)) / 2 * k;
   camera.position.y += s(61, 43) * 0.022; camera.position.x += s(53, 37) * 0.012;
   camera.rotation.x += s(47, 71) * 0.017; camera.rotation.y += s(39, 58) * 0.011; camera.rotation.z += s(33, 51) * 0.02;
@@ -998,7 +1012,7 @@ const deathEl = document.getElementById('death');
 let dead = false, deadFor = 0, onRetry = null;
 function die() {
   dead = true; deadFor = 0;
-  onRetry = SCENES.maul;      // 추격이 생기면 추격이 시작되는 때로 돌아간다
+  onRetry = hunt?.on ? (hunt.deep ? SCENES.drop : SCENES.chase) : SCENES.maul;      // 추격이 시작되는 때나, 1-7에 막 들어온 때로 돌아간다
   grab = null; endMaul();
   intruder.stop();
   flashOn = false;
@@ -1041,7 +1055,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  resetPeek(); fallTile?.reset(); cavein?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); stare.on = false;
+  resetPeek(); fallTile?.reset(); cavein?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); hunt?.reset(); stare.on = false;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
@@ -1187,6 +1201,19 @@ const SCENES = {
     intruder.stop();      // 그 사람이 지나가며 교무실 문을 다시 열어 두지 않게
     officeDoor.set(!shut); lurker.show(); rise.start(new THREE.Vector3(lurker.spot.x, room.groundY + player.eye, lurker.spot.z)); rise.t = 1; boltIn = 0.9;
     const p = offOffice({ x: gateMid.x - 1.6, z: gateMid.z + 2.7 }), d = officeDoor.position; player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - d.x, p.z - d.z); player.pitch = 0;
+  },
+  chase() {                                               // 막 뛰쳐나와 서쪽을 본다: 괴물이 뒤에서 벌떡 일어나 쫓아온다. 잡히면 여기서 다시 시작한다
+    SCENES.exit.shut = true; SCENES.exit(); if (!doorway) return;
+    const p = offOffice({ x: gateMid.x - 1.5, z: gateMid.z + 1.8 }); player.pos.set(p.x, 0, p.z); player.yaw = Math.PI / 2; player.pitch = -0.03; boltIn = 0.1;
+  },
+  climb() {                                               // 무너진 복도 앞에 비켜서서 본다: 괴물이 뒤에서 달려와 잔해를 타고 천장으로 들어간다
+    SCENES.collapse(); if (!cavein || !hunt) return;
+    intruder.stop(); cavein.finish(camera.position); player.pos.set(cavein.area.x1 + 4.6, 0, cavein.side[1] - 0.75); player.yaw = 1.26; player.pitch = 0.04;
+    lurker.show(); hunt.run({ x: cavein.area.x1 + 11.5, z: cavein.side[0] + 1.6 }, -Math.PI / 2); hunt.forced = true;
+  },
+  drop() {                                                // 1-7에 막 들어온 자리: 괴물이 천장 위에 있다. 내려앉은 천장 끝의 모퉁이까지 가면 뒤에서 내려온다
+    SCENES.ruin(); if (!cavein || !hunt) return;
+    intruder.stop(); lurker.show(); hunt.hide();
   },
   collapse() {                                            // 달아나는 길: 불 켠 채 1-9 앞에서 서쪽을 본다. 앞으로 달리면 1-7 앞이 무너진다
     SCENES.gone(); holdLight(); objective.el.className = '';
@@ -1604,4 +1631,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

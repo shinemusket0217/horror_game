@@ -37,11 +37,12 @@ export function reachArm(body, J, S, { at, hand: qh, elbow, last, hinge }) {
 export function curlHand(J, S, c) { const s = S === 'L' ? 1 : -1; c.forEach((c3, i) => c3.forEach((k, j) => J[`f${i}${j + 1}${S}`].quaternion.setFromAxisAngle(i === 4 ? X : Z, i === 4 ? -k : -s * k))); }
 
 // 발목을 at에 두고 무릎을 앞으로 굽힌다. foot: 발의 회전
-export function bendLeg(body, J, S, at, foot) {
+export function bendLeg(body, J, S, at, foot, out = null) {      // out: 무릎이 나갈 쪽 (없으면 앞). 넓적다리도 그쪽으로 돌려서 무릎이 제 방향으로만 접힌다
   const thigh = J['thigh' + S], shin = J['shin' + S], ankle = J['foot' + S], a = shin.position.length(), b = ankle.position.length();
   const from = body.worldToLocal(thigh.getWorldPosition(new THREE.Vector3())), to = at.clone().sub(from), d = Math.min(to.length(), (a + b) * 0.999); to.normalize();
-  const knee = new THREE.Vector3(S === 'L' ? 0.12 : -0.12, 0, 1); knee.addScaledVector(to, -knee.dot(to)).normalize();
+  const knee = out ? out.clone() : new THREE.Vector3(S === 'L' ? 0.12 : -0.12, 0, 1); knee.addScaledVector(to, -knee.dot(to)).normalize();
   const c = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))), up = to.clone().multiplyScalar(c * a).addScaledVector(knee, Math.sqrt(1 - c * c) * a), low = to.clone().multiplyScalar(d).sub(up).normalize(); up.normalize();
-  const qa = swing(above(body, thigh), shin.position, up);
+  let qa = swing(above(body, thigh), shin.position, up);
+  if (out) { const front = Z.clone().applyQuaternion(qa), want = knee.addScaledVector(up, -knee.dot(up)); front.addScaledVector(up, -front.dot(up)); qa = spin(up, Math.atan2(new THREE.Vector3().crossVectors(front, want).dot(up), front.dot(want)), qa); }
   turn(body, thigh, qa); turn(body, shin, swing(qa, ankle.position, low)); turn(body, ankle, foot);
 }

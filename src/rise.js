@@ -38,7 +38,13 @@ export class Rise {
     this.t = RISE.still + RISE.up + 1; this.cue = CUES.length; this.step = null; this.pos = { ...p }; this.yaw = 0;
     for (const S of ['L', 'R']) this.feet[S] = { x: p.x + sign(S) * STEP.wide, z: p.z, y: ANKLE, yaw: 0, pitch: 0 };
   }
-  // 벌떡 일어나 달린다 / 다시 걷는다
+  // p에서 yaw 쪽을 보고 선 채로 이어서 걷는다 (기어 내려온 뒤, 장면 보기). feet: 디디고 있는 발
+  resume(p, yaw, feet = null) {
+    this.on = true; this.t = RISE.still + RISE.up + 1; this.cue = CUES.length; this.step = null; this.side = 'R'; this.wait = this.run = this.swing = this.lope = 0; this.pace = this.pose = 0.6; this.rush = false; this.hurry = 1; this.pos = { ...p }; this.yaw = yaw; this.y0 = 0;
+    this.heel = { L: 0, R: 0 }; this.foot = {}; this.speed = { x: 0, z: 0 }; this.shift = new THREE.Vector3(); this.head = new THREE.Vector3(); this.toEye = new THREE.Vector3(0, 0, 1); this.wob.reset(); this.feet = {};
+    for (const S of ['L', 'R']) this.feet[S] = { x: feet?.[S].x ?? p.x + sign(S) * STEP.wide * cos(yaw), z: feet?.[S].z ?? p.z - sign(S) * STEP.wide * sin(yaw), y: ANKLE, yaw, pitch: 0 };
+  }
+  // 벌떡 일어나 달린다 / 다시 걷는다. cap: 달릴 때의 빠르기를 묶는다 { run, pace: 걸음의 단계, haste: 발을 더 빨리 놀리는 배수 } (hunt.js)
   bolt() {
     if (!this.on || this.rush) return;
     this.rush = true; this.wait = 0; if (this.step) { const s = this.step; s.time = min(s.time, 0.22 / max(0.2, 1 - s.u)); s.rest = 0; }
@@ -77,7 +83,8 @@ export class Rise {
   // 다음 걸음: goal 쪽으로 한 발. 다 왔으면 look 쪽으로 몸만 돌린다
   plan(goal, stop, look) {
     const { pos } = this, to = { ...pos }, far = hypot(goal.x - pos.x, goal.z - pos.z) - stop > 0.1;
-    if (this.rush && far) { this.pace = 1; this.run = min(1, this.run + 1 / RUN.steps); } else this.run = max(0, this.run - 0.5);
+    const cap = this.cap || { run: 1, pace: 1 };
+    if (this.rush && far) { this.pace = this.cap ? clamp(cap.pace, this.pace - 0.2, this.pace + 0.4) : 1; this.run = this.run < cap.run ? min(cap.run, this.run + 1 / RUN.steps) : max(cap.run, this.run - 0.3); } else this.run = max(0, this.run - 0.5);
     if (this.t > RISE.still + RISE.up + FAST.after && far) this.pace = min(1, this.pace + 1 / FAST.steps);
     const odd = far ? this.wob.step(sign(other(this.side)), mix(0.6, 1, this.pace)) : { len: 1, time: 1, side: 0, turn: 0, trip: 0 };      // 걸음마다 조금씩 다르다 (wobble.js)
     let left = min(this.gait('len') * odd.len, hypot(goal.x - pos.x, goal.z - pos.z) - stop);
@@ -94,7 +101,7 @@ export class Rise {
     if (!path && Math.abs(turn) < 0.55) { this.wait = 0.2; this.pace = max(0, this.pace - 0.3); return; }
     const S = this.side = other(this.side), yaw = this.yaw + clamp(turn, -this.gait('turn'), this.gait('turn')) + odd.turn, c = cos(yaw), s = sin(yaw), x = sign(S) * this.gait('wide') + odd.side, z = path ? go * mix(mix(0.5, FAST.reach, this.pace), RUN.reach, this.run) : 0, rest = this.gait('rest'), a = { ...((this.run && this.foot[S]) || this.footAt(S)) };
     this.heel[S] = 0;
-    this.step = { S, u: 0, rest, trip: odd.trip, time: (this.beat() * odd.time - rest) * (path ? mix(1, max(mix(0.8, 0.6, this.run), go / this.gait('len')), this.pace) : 1), from: { ...pos, yaw: this.yaw }, to: { ...to, yaw }, a, b: { x: to.x + x * c + z * s, z: to.z - x * s + z * c, y: ANKLE, yaw: yaw + sign(S) * 0.12, pitch: 0 } };
+    this.step = { S, u: 0, rest, trip: odd.trip, time: (this.beat() * odd.time - rest) * (path ? mix(1, max(mix(0.8, 0.6, this.run), go / this.gait('len')), this.pace) : 1) / (this.run === 1 ? cap.haste || 1 : 1), from: { ...pos, yaw: this.yaw }, to: { ...to, yaw }, a, b: { x: to.x + x * c + z * s, z: to.z - x * s + z * c, y: ANKLE, yaw: yaw + sign(S) * 0.12, pitch: 0 } };
   }
 
   // gate: 문틀을 빠져나가는 동안은 doorway.js가 몸과 발의 자리를 정한다. clear: 문밖에 나갈 자리가 있다

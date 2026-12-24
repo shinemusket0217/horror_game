@@ -28,8 +28,9 @@ export class Lurker {
     this.pose = { feet: FEET, waist: [0.636, -0.05, 0.02], chest: [0.734, 0.02, -0.04], neck: [-0.75, 0.05, 0.1], elbow: { L: [0.55, -0.6, -0.6], R: [-0.45, 0.8, -0.4] },
       legs: { L: [-0.74, 0.884, -0.144, 0.21], R: [-0.53, 1.04, -0.51, 0.01] } };      // 다리: [넓적다리, 무릎, 발목, 바깥으로 벌림]. 무릎을 굽힌 만큼 허리를 펴서 얼굴이 코앞에 오게 맞췄다
     const root = this.root = new THREE.Group();
-    root.userData.dynamic = true; parent.add(root);
+    root.userData.dynamic = true;
     this.body = body; this.joint = joint; this.head = joint.head; this.throat = throat; this.scene = body.parent;
+    parent.matrixWorld.decompose(root.position, root.quaternion, root.scale); this.scene.add(root);      // 자리는 교무실 좌표 그대로지만, 교무실이 안 그려질 만큼 멀리 나가도 보이게 바깥에 붙인다
     this.hold = {      // 짚을 자리. at: 손목, palm: 손바닥이 향하는 쪽, fingers: 손가락이 향하는 쪽, curl: 마디마다 굽히는 각도 (검지 → 새끼, 엄지)
       L: { at: new THREE.Vector3(W / 2 - 0.045, 1.48, 2.84), palm: X.clone(), fingers: new THREE.Vector3(0, 0.88, 0.46), curl: [[-0.1, -0.05, 0.2], [0.02, 0.0, 0.22], [-0.05, 0.08, 0.25], [0.0, 0.05, 0.2], [0.1, 0, 0.1]] },
       R: { at: new THREE.Vector3(0.27, desk.y + 0.055, desk.z - 0.13), palm: new THREE.Vector3(0, -1, 0.05), fingers: new THREE.Vector3(-0.12, -0.12, 1), curl: [[0.35, 0.75, 0.3], [0.3, 0.95, 0.35], [0.42, 0.8, 0.4], [0.3, 0.9, 0.3], [-0.1, 0.3, 0.3]] },
@@ -71,7 +72,7 @@ export class Lurker {
   // 몸이 막는 자리를 옮긴다 (교무실 좌표)
   moveBlock(x, z, r) { const b = this.blocks[1], v = this.parent.localToWorld(this._t.set(x, 0, z)); b.x = v.x; b.z = v.z; if (b.hx > 0) b.hx = b.hz = r; }
   _block(i, on) { this.blocks[i].hx = on ? this.blocks[i].on : -1; }
-  reset() { this.standing = false; this.tilt = 0; this.lean(); this.moveBlock(BLOCK.x, BLOCK.z, 0); this.blocks[1].hz = BLOCK.r; this.root.visible = this.shade.visible = this.seen = false; this._block(0, false); this._block(1, false); }
+  reset() { this.standing = false; this.tilt = this.crane = 0; this.lean(); this.moveBlock(BLOCK.x, BLOCK.z, 0); this.blocks[1].hz = BLOCK.r; this.root.visible = this.shade.visible = this.seen = false; this._block(0, false); this._block(1, false); }
   hide() { this.shade.visible = true; this._block(0, true); }                       // 어둠이 깔린다
   show() { this.shade.visible = false; this.root.visible = this.seen = true; this._block(0, false); this._block(1, true); }      // 불이 켜진 그 순간에 나타난다 (켜기 전에는 희미하게도 보이면 안 된다)
   // 교무실 안에서의 자리 (밖이면 null)
@@ -82,9 +83,18 @@ export class Lurker {
   // eye: 플레이어의 눈 (월드). 고개를 기울인 채 얼굴만 천천히 따라온다. 목이 뻣뻣해서 많이 돌리지는 못한다
   update(dt, eye, snap = false) {
     if (this.standing || !(this.root.visible || snap)) return;
+    if (this.crane) { this.strain(dt, eye); return; }
     const { head, body } = this, t = body.worldToLocal(this._t.copy(eye)).sub(body.worldToLocal(head.getWorldPosition(new THREE.Vector3()))), clamp = (v, a) => Math.max(-a, Math.min(a, v));
     const yaw = clamp(Math.atan2(t.x, t.z), 0.9), pitch = clamp(NOD - Math.atan2(t.y - 0.04, Math.hypot(t.x, t.z)), 0.75);
     this._q.setFromEuler(new THREE.Euler(pitch, yaw, TILT + (this.tilt || 0), 'YXZ')).premultiply(this.above(head).invert());
     if (snap) head.quaternion.copy(this._q); else head.quaternion.slerp(this._q, 1 - Math.exp(-dt * (this.quick || 1.6)));
+  }
+  // 엎드리거나 거꾸로 매달려서도 얼굴을 바로 세워 이쪽을 보려고 목을 꺾는다. crane: 목 끝에서 더 꺾을 수 있는 각도
+  strain(dt, eye) {
+    const { head } = this, at = head.getWorldPosition(new THREE.Vector3()), q = this._q.setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, at, new THREE.Vector3(0, 1, 0)));
+    q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(NOD, 0, TILT * 0.6 + (this.tilt || 0)))).premultiply(head.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+    const a = 2 * Math.acos(Math.min(1, q.w)); if (a > this.crane) q.copy(new THREE.Quaternion().slerp(q, this.crane / a));
+    head.quaternion.slerp(q, 1 - Math.exp(-dt * (this.quick || 1.6)));
   }
 }

@@ -57,8 +57,8 @@ const FALL = 1.4;                          // 클수록 거리에 따라 빨리 
 let ear = null, isBlocked = () => false;
 const spots = new Set();
 export function setEar(camera, blocked) { ear = camera; isBlocked = blocked; }
-// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기, fall = 이 소리만 다르게 줄어들 때, boom = 바닥과 벽이 낮게 울리는 정도 (0~1)
-function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL, boom = 0 }) {
+// pos에서 life초 동안 나는 소리를 넣을 곳. ref = 원래 크기로 들리는 거리(m), max = 더 가까울 때 커지는 한도, wall = 벽 너머일 때 남는 크기, open = 무엇에도 가리지 않는다(천장에서 나는 소리), fall = 이 소리만 다르게 줄어들 때, boom = 바닥과 벽이 낮게 울리는 정도 (0~1)
+function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL, boom = 0, open = false }) {
   const input = a.createGain();
   if (!ear || !pos) { input.connect(stepBus(a)); return input; }
   const air = a.createBiquadFilter(), pan = a.createStereoPanner(), dry = a.createGain(), send = a.createGain();
@@ -68,7 +68,7 @@ function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL, boom = 
   stepBus(a);
   pan.connect(send).connect(echo);
   if (boom) { const g = a.createGain(); g.gain.value = boom; send.connect(g).connect(rumble(a)); }
-  const s = { a, pos: pos.clone(), ref, max, wall, fall, air, pan, dry, send };
+  const s = { a, pos: pos.clone(), ref, max, wall, fall, open, air, pan, dry, send };
   hear(s, true);
   spots.add(s);
   setTimeout(() => { spots.delete(s); input.disconnect(); dry.disconnect(); send.disconnect(); }, (life + 0.5) * 1000);
@@ -76,7 +76,7 @@ function place(a, pos, { ref, life, max = 1.25, wall = 0.6, fall = FALL, boom = 
 }
 function hear(s, now = false) {
   const { pos } = s, e = ear.matrixWorld.elements, dx = pos.x - e[12], dy = pos.y - e[13], dz = pos.z - e[14];
-  const d = Math.hypot(dx, dy, dz), far = Math.max(d, 0.3), walled = isBlocked(pos);
+  const d = Math.hypot(dx, dy, dz), far = Math.max(d, 0.3), walled = !s.open && isBlocked(pos);
   const g = Math.min(s.max, (s.ref / far) ** s.fall) * (walled ? s.wall : 1);
   const set = (param, v) => { if (now) param.value = v; else param.setTargetAtTime(v, s.a.currentTime, 0.06); };
   set(s.dry.gain, g);
@@ -711,4 +711,45 @@ export function ovenSound(opening, sec, pos) {
     clunk(a, t + sec, out, 0.6);
     burst(a, t + sec + 0.05, out, { dur: 0.03, type: 'bandpass', freq: 2000 + r() * 300, q: 3, gain: 0.5 });
   }
+}
+
+// ── 추격 (hunt.js) ── 잔해를 손발로 짚고 오른다: 콘크리트를 치는 둔한 '턱', 밀려 떨어지는 조각들. k: 세기
+export function rubbleHitSound(pos, k = 1) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.02, out = place(a, pos, { ref: 4.5, max: 1.2, life: 1.6, boom: 0.35 }), r = Math.random; k *= 2.2;
+  burst(a, t, out, { dur: 0.16, type: 'lowpass', freq: 210, gain: 1.5 * k }); burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 620 + r() * 260, q: 1.2, gain: 0.8 * k });
+  sample(a, t + 0.03, out, 'tilebreak', { gain: 0.2 * k, rate: 0.62 + r() * 0.2 });
+  for (let i = 0; i < 5; i++) burst(a, t + 0.08 + i * 0.06 + r() * 0.05, out, { dur: 0.04, type: 'bandpass', freq: 1200 + r() * 1500, q: 2, gain: 0.22 * k * (1 - i * 0.15) });
+}
+// 천장 위를 기어간다: 판 너머의 먹먹한 '쿵', 천장틀이 덜그럭거린다. k: 세기
+export function overheadSound(pos, k = 1) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.02, out = place(a, pos, { ref: 4, max: 1.3, life: 1.6, boom: 0.6, open: true }), r = Math.random; k *= 1.9;
+  burst(a, t, out, { dur: 0.2, type: 'lowpass', freq: 130 + r() * 40, gain: 2.6 * k }); burst(a, t, out, { dur: 0.09, type: 'bandpass', freq: 330 + r() * 120, q: 1.6, gain: 1.1 * k });
+  for (let i = 0; i < 3; i++) burst(a, t + 0.02 + i * 0.04 + r() * 0.02, out, { dur: 0.035, type: 'bandpass', freq: 1500 + r() * 900, q: 3, gain: 0.2 * k });
+}
+// 천장이 터지며 손이 나온다
+export function ceilingBurstSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.02, out = place(a, pos, { ref: 4.5, max: 1.2, life: 3, boom: 0.5, open: true });
+  sample(a, t, out, 'tilebreak', { gain: 0.85, rate: 0.85 }); sample(a, t + 0.05, out, 'pillar_crack', { gain: 0.22, rate: 1.3 }); burst(a, t, out, { dur: 0.25, type: 'lowpass', freq: 170, gain: 2 });
+  tileCrackSound(pos);
+}
+// 거꾸로 매달린 채 내지르는 비명
+export function screechSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.02, out = place(a, pos, { ref: 3, max: 1, life: 3.5, boom: 0.3, open: true });
+  sample(a, t, out, 'scream', { gain: 1.25, rate: 0.95 }); sample(a, t + 0.02, out, 'scream', { gain: 0.7, rate: 0.6 });
+}
+// 머리부터 떨어져 두 손으로 바닥을 친다
+export function slamDownSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.02, out = place(a, pos, { ref: 4.5, max: 1.3, life: 2.5, boom: 0.8 });
+  burst(a, t, out, { dur: 0.32, type: 'lowpass', freq: 120, gain: 3.2 }); burst(a, t, out, { dur: 0.07, type: 'bandpass', freq: 480, q: 1, gain: 1.1 });
+  sample(a, t, out, 'door_hit', { gain: 0.6, rate: 0.55 }); sample(a, t + 0.02, out, 'tilebreak', { gain: 0.22, rate: 0.7 }); sample(a, t + 0.24, out, 'door_hit', { gain: 0.3, rate: 0.7 });
 }

@@ -193,6 +193,19 @@ export class Player {
     return path;
   }
 
+  // from에서 곧장 갈 수 있는지 재는 함수를 준다 (R = 몸 반지름, reach = 잴 수 있는 거리). 여러 곳을 한 번에 견줄 때 쓴다
+  sweep(from, R, reach) {
+    const near = this.colliders.filter((b) => b.hx > 0 && !b.crawl && Math.hypot(b.x - from.x, b.z - from.z) < reach + R + Math.hypot(b.hx, b.hz));
+    return (to) => {
+      const n = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.08);
+      for (let k = 1; k < n; k++) {
+        const x = from.x + (to.x - from.x) * k / n, z = from.z + (to.z - from.z) * k / n, need = Math.min(k, n - k) * 0.08 < 0.3 ? 0.02 : R;      // 양 끝은 가구에 붙어 있어도 봐준다
+        for (const b of near) { const dx = x - b.x, dz = z - b.z, cs = Math.cos(b.rot), sn = Math.sin(b.rot); if (Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - b.hx), Math.max(0, Math.abs(dx * sn + dz * cs) - b.hz)) < need) return false; }
+      }
+      return true;
+    };
+  }
+
   // 낮은 구멍(crawl)의 바로 밑에 있는가
   under() {
     return this.colliders.some((b) => {
