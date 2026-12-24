@@ -1531,25 +1531,24 @@ export function toolBoardTexture() {
   speckle(ctx, W, H, rand, 7000, '20,16,8', 0.2, 2.4);
   return tex(c, { repeat: false });
 }
-// 괴물의 얼굴 (figure.js의 faceGeometry에 입힌다). 가로 = 각도, 세로 = 높이
+// 괴물의 얼굴 (figure.js의 faceGeometry에 입힌다). 가로 = 각도, 세로 = 높이. 핏기 없는 회백색에 눈은 새까만 얼룩, 코와 입은 그늘뿐
 export function faceTexture(FACE) {
-  const W = 1024, H = 768, [c, ctx] = canvas(W, H), rand = rng(1313), X = (a) => (a / (Math.PI * 2) + 0.5) * W, Y = (y) => (1 - (y - FACE.y0) / (FACE.y1 - FACE.y0)) * H, AX = W / (Math.PI * 2), YY = H / (FACE.y1 - FACE.y0);
-  const blot = (x, y, rx, ry, col, k) => { ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, `rgba(${col},${k})`); g.addColorStop(0.55, `rgba(${col},${k * 0.7})`); g.addColorStop(1, `rgba(${col},0)`); ctx.fillStyle = g; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore(); };
-  ctx.fillStyle = '#0d0c0d'; ctx.fillRect(0, 0, W, H);
-  blot(W / 2, Y(0.15), AX * 1.75, YY * 0.24, '126,120,110', 1); blot(W / 2, Y(0.15), AX * 1.1, YY * 0.17, '142,135,123', 0.8);      // 앞쪽만 핏기 없는 살빛, 뒤로 갈수록 검다
-  for (let i = 0; i < 90; i++) blot(W / 2 + (rand() - 0.5) * AX * 2.6, Y(rand() * 0.3), 14 + rand() * 60, 12 + rand() * 50, rand() < 0.6 ? '34,28,30' : '78,52,46', 0.1 + rand() * 0.22);
-  const vein = (x, y, d, n, w) => { ctx.lineCap = 'round'; for (let i = 0; i < n; i++) { d += (rand() - 0.5) * 0.7; const X1 = x + Math.cos(d) * 11, Y1 = y + Math.sin(d) * 13; ctx.strokeStyle = `rgba(30,22,34,${0.5 - i / n * 0.35})`; ctx.lineWidth = w * (1 - i / n * 0.8); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(X1, Y1); ctx.stroke(); x = X1; y = Y1; if (w > 1.6 && rand() < 0.25) vein(x, y, d + (rand() - 0.5) * 1.6, Math.floor(n * 0.6), w * 0.6); } };
-  const E = FACE.eye, M = FACE.mouth;
+  const W = 1024, H = 640, [c, ctx] = canvas(W, H), rand = rng(1313), X = (a) => (a / (Math.PI * 2) + 0.5) * W, Y = (y) => (1 - (y - FACE.y0) / (FACE.y1 - FACE.y0)) * H, AX = W / (Math.PI * 2), YY = H / (FACE.y1 - FACE.y0);
+  // 가운데(core)까지는 꽉 차고 바깥으로 갈수록 스러지는 얼룩
+  const blot = (x, y, rx, ry, col, k, core = 0) => { ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx); for (let i = 0; i <= 8; i++) { const t = i / 8, f = t <= core ? 1 : 1 - (t - core) / (1 - core); g.addColorStop(t, `rgba(${col},${k * f * f * (3 - 2 * f)})`); } ctx.fillStyle = g; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore(); };
+  ctx.fillStyle = '#8b8c89'; ctx.fillRect(0, 0, W, H);
+  blot(W / 2, Y(0.19), AX * 1.3, YY * 0.2, '158,158,154', 0.7);
+  for (let i = 0; i < 60; i++) blot(rand() * W, rand() * H, 40 + rand() * 90, 30 + rand() * 70, rand() < 0.6 ? '92,94,94' : '172,172,168', 0.08 + rand() * 0.12);
+  const { eye: E } = FACE;
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 9; i++) { const d = i / 9 * 6.28; vein(X(s * E.a) + Math.cos(d) * AX * E.ra * 1.2, Y(E.y) + Math.sin(d) * YY * E.ry * 1.3, d, 14, 2.6); }
-    blot(X(s * E.a), Y(E.y - 0.003), AX * E.ra * 2.3, YY * E.ry * 2.7, '20,12,14', 0.95); blot(X(s * E.a), Y(E.y), AX * E.ra * 1.5, YY * E.ry * 1.6, '8,3,4', 1);
-    for (let i = 0; i < 6; i++) { const x = X(s * E.a) + (rand() - 0.5) * AX * E.ra * 1.5, len = YY * (0.02 + rand() * 0.07), g = ctx.createLinearGradient(0, Y(E.y - 0.012), 0, Y(E.y - 0.012) + len); g.addColorStop(0, 'rgba(12,5,6,0.85)'); g.addColorStop(1, 'rgba(12,5,6,0)'); ctx.fillStyle = g; ctx.fillRect(x, Y(E.y - 0.012), 2 + rand() * 5, len); }      // 눈에서 흘러 말라붙은 자국
+    blot(X(s * E.a * 0.92), Y(E.y - 0.003), AX * E.ra * 2.0, YY * E.ry * 2.1, '40,41,42', 0.75, 0.15);
+    blot(X(s * E.a), Y(E.y), AX * E.ra * 1.22, YY * E.ry * 1.28, '0,0,0', 1, 0.62);
+    blot(X(s * 0.12), Y(FACE.nose - 0.009), AX * 0.13, YY * 0.0085, '8,8,9', 0.85, 0.2);                 // 콧구멍 자리의 그늘
+    blot(X(s * 0.17), Y(FACE.nose + 0.014), AX * 0.12, YY * 0.03, '70,71,72', 0.4);
   }
-  // 입: 속은 새까맣고 둘레는 찢어져 거무죽죽하다
-  const lip = (grow) => { ctx.beginPath(); for (const up of [1, -1]) for (let i = 0; i <= 40; i++) { const u = (i / 20 - 1) * up, y = M.y + M.lift * u * u + up * M.ry * Math.max(0.05, 1 - Math.abs(u) ** 1.6 * 0.9) * Math.sqrt(Math.max(0, 1 - u * u)) * grow; ctx.lineTo(X(u * M.a * (grow > 1 ? 1 + (grow - 1) * 0.5 : 1)), Y(y)); } ctx.closePath(); };
-  ctx.filter = 'blur(9px)'; ctx.fillStyle = 'rgba(38,12,14,0.95)'; lip(1.3); ctx.fill(); ctx.filter = 'blur(3px)'; ctx.fillStyle = '#050102'; lip(1.03); ctx.fill(); ctx.filter = 'none';
-  for (let i = 0; i < 34; i++) { const u = rand() * 2 - 1, x = X(u * M.a), up = rand() < 0.35 ? 1 : -1, y = Y(M.y + M.lift * u * u + up * M.ry * (1 - Math.abs(u) ** 1.6 * 0.9)); ctx.strokeStyle = `rgba(24,8,9,${0.35 + rand() * 0.4})`; ctx.lineWidth = 1 + rand() * 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 14, y - up * (12 + rand() * 60)); ctx.stroke(); }
-  speckle(ctx, W, H, rand, 14000, '16,12,14', 0.22, 2.2);
+  blot(X(0), Y(FACE.mouth), AX * 0.5, YY * 0.017, '48,48,50', 0.6); blot(X(0), Y(FACE.mouth), AX * 0.44, YY * 0.0062, '4,4,5', 0.95, 0.35);      // 다문 입
+  blot(X(0), Y(FACE.mouth - 0.026), AX * 0.3, YY * 0.009, '80,80,82', 0.5);
+  speckle(ctx, W, H, rand, 5000, '60,62,62', 0.12, 2.2);
   return tex(c, { repeat: false });
 }
 // 건전지 상자의 앞면과 뚜껑

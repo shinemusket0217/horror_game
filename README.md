@@ -161,7 +161,7 @@ npx serve .
 | `src/plainroom.js` | 아직 꾸미지 않은 방: 학생자치실(메신저가 켜진 컴퓨터)과 1학년부(미술실 열쇠). 맵의 `"interior": "council" / "grade"` |
 | `src/artprep.js` | 미술준비실: 미술실 안쪽의 여닫이문, 문을 막는 캐비닛, 공구판과 대여 장부, 부술 벽 |
 | `src/blackout.js` | 손전등이 꺼지는 대목: 금 간 벽을 본 뒤 꺼지고, 챙겨 둔 건전지로 갈지만 미술실을 나서면 다시 꺼지고, 교무실까지 물방울·발소리·삐걱임을 들으며 가서 건전지를 간다 |
-| `src/lurker.js` | 교무실 구석의 괴물: 손전등이 꺼진 동안 안쪽을 덮은 어둠, 불을 켜면 칸막이와 벽을 짚고 얼굴을 들이민 모습 (얼굴 모양은 `figure.js`의 `faceGeometry`, 그림은 `textures.js`의 `faceTexture`) |
+| `src/lurker.js` | 교무실 구석의 괴물: 손전등이 꺼진 동안 안쪽을 덮은 어둠, 불을 켜면 칸막이와 벽을 짚고 목을 길게 빼 이쪽을 들여다보는 모습 (얼굴 모양은 `figure.js`의 `faceGeometry`, 그림은 `textures.js`의 `faceTexture`) |
 | `src/deskkit.js` | 의자, 모니터, 키보드, 마우스 (교무실, 자치실, 1학년부가 같이 쓴다) |
 | `src/festival.js` | 축제 날짜(= 1학년부 비밀번호)와 자치실 메신저 대화. 날짜는 열 때마다 바뀌고, 주소 뒤 `?date=1024`로 정할 수 있다 |
 | `src/glassfront.js` | 학생자치실의 유리벽과 유리문. `"interior"` 없이 `"front": "glass"`만 적은 방에 들어가고, 맵의 `"glass"`에 구간이 있으면 그만큼만 유리가 된다. `"lock": "councilKey"`처럼 적으면 그 열쇠로만 열린다 |
