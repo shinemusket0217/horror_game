@@ -489,6 +489,17 @@ export function dragSound(dur, pos) {
   clunk(a, t + dur + 0.01, out, 0.8);
 }
 // ── 손전등이 꺼진 동안 (blackout.js) ──
+// 괴물의 맨발: 신발보다 둔하고 무겁게 '터억'. 발바닥이 바닥에서 조금 끌린다
+export function bareStepSound(pos) {
+  if (stepVolume <= 0) return;
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const out = a.createGain(), t = a.currentTime + 0.005, r = Math.random;
+  out.gain.value = stepVolume * (0.9 + r() * 0.3); out.connect(place(a, pos, { ref: 3, max: 1.5, life: 1.2 }));
+  sample(a, t, out, `walk${1 + stomps++ % 3}`, { gain: 0.7, rate: 0.72 + r() * 0.06 });
+  burst(a, t, out, { dur: 0.13, type: 'lowpass', freq: 210, gain: 0.9 });
+  burst(a, t + 0.05, out, { dur: 0.16, type: 'bandpass', freq: 520 + r() * 160, q: 0.7, gain: 0.05, attack: 0.04 });
+}
 export function echoStep(pos) { footstep({ at: pos, run: true }); }                   // 내 것과 똑같은 발소리가 뒤에서
 let drips = 0;
 export function dripSound(pos) {                                                      // 화장실의 물방울 (녹음 셋을 바꿔 가며)

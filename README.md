@@ -162,6 +162,7 @@ npx serve .
 | `src/artprep.js` | 미술준비실: 미술실 안쪽의 여닫이문, 문을 막는 캐비닛, 공구판과 대여 장부, 부술 벽 |
 | `src/blackout.js` | 손전등이 꺼지는 대목: 금 간 벽을 본 뒤 꺼지고, 챙겨 둔 건전지로 갈지만 미술실을 나서면 다시 꺼지고, 교무실까지 물방울·발소리·삐걱임을 들으며 가서 건전지를 간다 |
 | `src/lurker.js` | 교무실의 괴물: 손전등이 꺼진 동안 안쪽을 덮은 어둠, 불을 켜면 건전지 상자 위로 몸을 숙여 코앞에서 들여다보는 자세 |
+| `src/rise.js` | 불이 켜진 뒤 교무실의 괴물이 짚었던 손을 떼고 몸을 일으켜, 발을 디디며 천천히 걸어 나오는 움직임 |
 | `src/maul.js` | 괴물에게 잡혔을 때: 시야가 홱 돌아가고 얼굴이 코앞까지 달려들어 턱을 벌린 채 떨다가, 불이 한 번 깜빡인 뒤 삼킨다. 시각과 거리는 맨 위의 `MAUL`, 소리는 `audio.js`의 `maulSound`·`biteSound`, 부르는 곳은 `main.js`의 `startMaul(괴물의 자리)` |
 | `src/stranger.js` | 괴물의 몸: 구워 둔 `models/stranger5.bin`을 읽어 관절이 있는 몸으로 만들고 살갗의 결을 입힌다 (턱도 관절이라 입을 벌릴 수 있다) |
 | `tools/sculpt.mjs` | 괴물을 조각해 `models/`에 굽는다 (뼈 배치, 가죽, 해골 얼굴, 살빛, 관절). 고친 뒤 `npm i --no-save meshoptimizer && node tools/sculpt.mjs`. `ONLY=head`처럼 한 부분만, `OUT=파일`로 다른 곳에 구울 수 있다 |

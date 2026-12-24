@@ -4,9 +4,11 @@ import * as THREE from 'three';
 //   건전지를 갈고 불을 켜면 어둠이 걷히고, 바로 코앞에 얼굴이 있다. 통로에 서서 한 손은 책상 칸막이, 한 손은 벽을 짚고
 //   건전지 상자 위로 허리를 깊이 숙여 이쪽을 들여다보고 있다. 몸은 stranger.js
 //   얼굴이 코앞에 오도록, 건전지를 가는 동안 플레이어를 정해진 자리(spot)로 다가서게 하고 불을 켤 때까지 거기 세워 둔다 (main.js)
+//   들킨 뒤에는 짚었던 손을 떼고 천천히 몸을 일으키며 걸어 나온다 (rise.js)
 //   놀래키려는 자세가 아니다. 저게 뭔지 들여다보는 것이라 팔과 어깨에 힘이 없고, 고개는 처음부터 조금 기울어 있다
 // 좌표는 교무실 좌표 (office.js: 원점 = 문 반대편 벽의 가운데, +z = 문 쪽). 문은 x가 작은 쪽 끝에 있어서 대각선 구석은 x가 큰 쪽 안쪽이다
 const FEET = { x: 1.458, z: 2.373, yaw: -0.72 }, SPOT = { x: 0.5, back: 0.3 }, TILT = 0.26, NOD = -0.04;      // 기울인 고개, 숙인 고개
+const BLOCK = { x: 1.25, z: 2.66, r: 0.55 };      // 숙인 몸이 막는 자리
 const SHADE = [[3.3, 0.12], [3.2, 0.16], [3.1, 0.26], [3.0, 0.45], [2.9, 1]], EDGE = 3.05;      // 어둠: 문 쪽에서 안으로 갈수록 짙은 막 [z, 진하기]
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -19,7 +21,7 @@ export class Lurker {
     this.parent = parent; parent.updateWorldMatrix(true, false);
     const block = (x, z, hx, hz) => { const v = parent.localToWorld(new THREE.Vector3(x, 0, z)); return { x: v.x, z: v.z, hx: -1, hz, rot: parent.rotation.y, low: true, on: hx }; };
     this.edge = EDGE;                            // 어둠 속으로는 들어가지 못한다
-    this.blocks = [block(0, this.edge, W / 2, 0.05), block(1.25, 2.66, 0.55, 0.55)];      // 어둠의 가장자리, 괴물의 몸 (player.colliders에 넣는다)
+    this.blocks = [block(0, this.edge, W / 2, 0.05), block(BLOCK.x, BLOCK.z, BLOCK.r, BLOCK.r)];      // 어둠의 가장자리, 괴물의 몸 (player.colliders에 넣는다)
     this.half = [W / 2, D]; this.spot = parent.localToWorld(new THREE.Vector3(SPOT.x, 0, front + SPOT.back));      // 건전지를 갈 때 플레이어가 서는 자리
     this.pose = { feet: FEET, waist: [0.636, -0.05, 0.02], chest: [0.734, 0.02, -0.04], neck: [-0.75, 0.05, 0.1], elbow: { L: [0.55, -0.6, -0.6], R: [-0.45, 0.8, -0.4] },
       legs: { L: [-0.74, 0.884, -0.144, 0.21], R: [-0.53, 1.04, -0.51, 0.01] } };      // 다리: [넓적다리, 무릎, 발목, 바깥으로 벌림]. 무릎을 굽힌 만큼 허리를 펴서 얼굴이 코앞에 오게 맞췄다
@@ -66,15 +68,18 @@ export class Lurker {
     // 손바닥을 맞추느라 비트는 각도를 어깨, 팔꿈치, 손목이 셋으로 나눈다. 한 관절에 몰리면 살이 꼬여 뒤집힌다
     const rel = qh.clone().multiply(qf.clone().invert()), tw = 2 * Math.atan2(rel.x * l.x + rel.y * l.y + rel.z * l.z, rel.w), t = Math.atan2(Math.sin(tw), Math.cos(tw)) / 3;
     turn(arm, spin(u, t, qa)); turn(fore, spin(l, 2 * t, qf)); turn(hand, qh);
-    curl.forEach((c3, i) => c3.forEach((k, j) => J[`f${i}${j + 1}${S}`].quaternion.setFromAxisAngle(i === 4 ? X : Z, i === 4 ? -k : -s * k)));
+    this.curl(S, curl);
   }
+  curl(S, c) { const s = S === 'L' ? 1 : -1; c.forEach((c3, i) => c3.forEach((k, j) => this.joint[`f${i}${j + 1}${S}`].quaternion.setFromAxisAngle(i === 4 ? X : Z, i === 4 ? -k : -s * k))); }
   // 관절 위쪽까지의 회전 (몸의 방향에서)
   above(j) { const q = new THREE.Quaternion(); for (let p = j.parent; p && p !== this.body; p = p.parent) q.premultiply(p.quaternion); return q; }
   // 서 있는 모습 구경하기 (H 패널): 월드의 p에서 yaw 쪽을 본다
   stand(p, yaw) { this.rest(); this.head.rotation.x = NOD + 0.22; this.scene.add(this.body); this.body.position.copy(p); this.body.rotation.y = yaw; this.body.visible = this.standing = true; }
 
+  // 몸이 막는 자리를 옮긴다 (교무실 좌표)
+  moveBlock(x, z, r) { const b = this.blocks[1], v = this.parent.localToWorld(this._t.set(x, 0, z)); b.x = v.x; b.z = v.z; if (b.hx > 0) b.hx = b.hz = r; }
   _block(i, on) { this.blocks[i].hx = on ? this.blocks[i].on : -1; }
-  reset() { this.standing = false; this.lean(); this.root.visible = this.shade.visible = this.seen = false; this._block(0, false); this._block(1, false); }
+  reset() { this.standing = false; this.lean(); this.moveBlock(BLOCK.x, BLOCK.z, 0); this.blocks[1].hz = BLOCK.r; this.root.visible = this.shade.visible = this.seen = false; this._block(0, false); this._block(1, false); }
   hide() { this.shade.visible = true; this._block(0, true); }                       // 어둠이 깔린다
   show() { this.shade.visible = false; this.root.visible = this.seen = true; this._block(0, false); this._block(1, true); }      // 불이 켜진 그 순간에 나타난다 (켜기 전에는 희미하게도 보이면 안 된다)
   // 교무실 안에서의 자리 (밖이면 null)
