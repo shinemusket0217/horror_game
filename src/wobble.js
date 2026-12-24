@@ -4,9 +4,11 @@
 //   걸음(step): 걸음마다 길이, 걸리는 시간, 디디는 자리가 다르다. 몇 걸음에 한 번은 발을 헛디뎌 휘청이고, 다음 발을 급히 내딛는다
 const PARTS = [{ w: 9, kick: 1, idle: 0.035 }, { w: 7.2, kick: 1.15, idle: 0.045 }, { w: 6, kick: -1.7, idle: 0.07 }], DAMP = 0.24;      // 허리, 가슴, 목: 출렁이는 빠르기, 충격을 받는 정도, 가만히 있을 때 기우는 정도 (라디안)
 const TREMOR = 0.014, JERK = { every: [0.8, 2.4], hold: [0.06, 0.24], roll: 0.42, yaw: 0.3 };
+const LIMIT = { roll: [[0.34, 0.09], [0.34, 0.08], [0.6, 0.14]], pitch: [[0.5, 0.13], [0.5, 0.13], [0.6, 0.2]] };      // 허리, 가슴, 목이 기울 수 있는 한도 [느릴 때, 달릴 때] (라디안). 충격이 겹쳐도 넘어질 듯 쏠리지 않게
 const STEP = { len: 0.3, time: 0.26, side: 0.1, turn: 0.14 }, TRIP = { every: [3, 6], len: 0.62, time: 0.86, side: 0.13, kick: 1.5, dip: 0.09 }, CATCH = { len: 1.12, time: 0.78 };      // 걸음마다 달라지는 폭, 헛디디는 걸음, 그다음 급히 딛는 걸음
 
 const { sin, exp, max, min } = Math, r = Math.random, pick = ([a, b]) => a + (b - a) * r(), both = (a) => (r() - 0.5) * 2 * a;
+const soft = (v, m) => m * Math.tanh(v / m);      // 작은 흔들림은 그대로, 큰 것은 m에서 부드럽게 막힌다
 const drift = (t, i) => sin(t * 1.31 + i * 2.1) * 0.5 + sin(t * 2.17 + i * 4.7) * 0.32 + sin(t * 3.73 + i * 1.3) * 0.18;
 
 export class Wobble {
@@ -32,8 +34,8 @@ export class Wobble {
     if (trip) { this.kick(-s * TRIP.kick * trip * (r() < 0.75 ? 1 : -1), TRIP.kick * 0.8 * trip); this.vdip += TRIP.dip * 14 * trip; this.jerk.in = min(this.jerk.in, 0.12); }
   }
 
-  // k: 세기 (0 = 가만히), strain: 힘을 주어 떠는 정도 (문틀을 당길 때)
-  update(dt, k, strain = 0) {
+  // k: 세기 (0 = 가만히), strain: 힘을 주어 떠는 정도 (문틀을 당길 때), fast: 달리는 정도 (빠를수록 덜 기운다)
+  update(dt, k, strain = 0, fast = 0) {
     for (let left = min(dt, 0.1); left > 1e-6; left -= 1 / 90) {
       const h = min(left, 1 / 90);
       this.parts.forEach((a, i) => { const { w } = PARTS[i]; a.vp += (-w * w * a.p - 2 * DAMP * w * a.vp) * h; a.vr += (-w * w * a.r - 2 * DAMP * w * a.vr) * h; a.p += a.vp * h; a.r += a.vr * h; });
@@ -46,7 +48,9 @@ export class Wobble {
     for (const S of ['L', 'R']) this.arm[S] += (this.armTo[S] - this.arm[S]) * (1 - exp(-dt * 5));
     const o = this.out, [a, b, c] = this.parts, idle = (i, n) => drift(t, i) * PARTS[n].idle * k;
     o.waist = [a.p * k + idle(0, 0) * 0.6, idle(1, 0), a.r * k + idle(2, 0)]; o.chest = [b.p * k + idle(3, 1) * 0.6 + shake, idle(4, 1), b.r * k + idle(5, 1) + shake * 0.6];
-    o.neck = [c.p * k + idle(6, 2) * 0.5 - shake, idle(7, 2) + j.yaw, c.r * k + idle(8, 2) + j.roll]; o.x = -a.r * k * 0.3 + drift(t, 9) * 0.012 * k; o.y = -this.dip * k; o.shake = shake;
+    o.neck = [c.p * k + idle(6, 2) * 0.5 - shake, idle(7, 2) + j.yaw, c.r * k + idle(8, 2) + j.roll]; const cap = (v, n, i) => soft(v, LIMIT[n][i][0] + (LIMIT[n][i][1] - LIMIT[n][i][0]) * fast);
+    // 달릴 때는 목이 몸이 기운 만큼 되돌아와서, 한쪽으로 겹쳐 쏠리지 않는다
+    [o.waist, o.chest, o.neck].forEach((q, i) => { q[0] = cap(q[0], 'pitch', i); q[2] = cap(q[2], 'roll', i); }); o.neck[2] -= (o.waist[2] + o.chest[2]) * 0.6 * fast; o.x = -soft(a.r * k, 0.3) * 0.3 + drift(t, 9) * 0.012 * k; o.y = -this.dip * k; o.shake = shake;
     return o;
   }
 }

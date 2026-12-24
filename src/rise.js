@@ -129,13 +129,13 @@ export class Rise {
     for (const S of ['L', 'R']) if (!s) this.heel[S] *= Math.exp(-dt * 8); else if (s.S !== S) this.heel[S] = max(this.heel[S] * Math.exp(-dt * 8), FAST.heel * this.pace * ease(u, 0.35 - 0.15 * run, 1 - 0.25 * run));      // 몸이 지나가면 뒷발은 뒤꿈치부터 들린다
 
     // ── 몸 ── 허리, 등, 목이 차례로 펴진다. 디딘 발 쪽으로 무게가 실린다
-    const P = L.pose, kw = ease(at(0), 0, 0.85), kc = ease(at(0.12), 0, 0.85), kn = ease(at(0.25), 0, 0.75), lerp = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), sway = -side * arc, wake = ease(t, RISE.still, RISE.still + 1), breath = sin(t * 1.7) * 0.012 * wake;
+    const P = L.pose, kw = ease(at(0), 0, 0.85), kc = ease(at(0.12), 0, 0.85), kn = ease(at(0.25), 0, 0.75), lerp = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), sway = -side * arc * (1 - 0.4 * run), wake = ease(t, RISE.still, RISE.still + 1), breath = sin(t * 1.7) * 0.012 * wake;
     body.rotation.y = yaw;
     body.position.set(x + sway * 0.03 * cos(yaw), mix(this.y0, TALL.y, kw) - mix(FAST.low * fast, RUN.low, run) + RUN.bob * run * cos(PI * 2 * (u - 0.9)) - (g ? g.low : 0) - 0.012 * (1 - arc) * wake, z - sway * 0.03 * sin(yaw));
     set('hips', 0, side * 0.07 * sin(PI * 2 * u) * 0.5, sway * 0.045);
     const w = g ? g.waist : lerp(P.waist, TALL.waist, kw), c = g ? g.chest : lerp(P.chest, TALL.chest, kc), n = g ? g.neck : lerp(P.neck, TALL.neck, kn);
     this.swing += ((s ? -side * cos(PI * u) : this.rush && this.gate?.on ? sign(this.side) : 0) - this.swing) * (1 - Math.exp(-dt * 16));      // 빠른 걸음: 팔이 앞뒤로 이어서 흔들린다 (+: 왼팔이 뒤로)
-    const o = this.wob.update(dt, wake * mix(0.7, 1, max(fast, run)), g ? g.strain : 0); L.tilt = o.neck[2] * 0.7;      // 흔들림과 휘청임
+    const o = this.wob.update(dt, wake * mix(0.7, 1, max(fast, run)), g ? g.strain : 0, max(this.rush ? fast : 0, run)); L.tilt = o.neck[2] * 0.7;      // 흔들림과 휘청임
     body.position.x += o.x * cos(yaw); body.position.z -= o.x * sin(yaw); body.position.y += o.y;
     const lean = push * (1 - kw), tip = mix(FAST.lean * fast, RUN.lean, run), twist = this.swing * RUN.twist * run; set('waist', w[0] + breath + PUSH.waist * lean + tip + o.waist[0], w[1] + twist * 0.4 + o.waist[1], w[2] - sway * 0.05 + o.waist[2]); set('chest', c[0] + breath + PUSH.chest * lean + o.chest[0], c[1] - side * 0.05 * arc * (1 - run) + twist + o.chest[1], c[2] - sway * 0.03 + o.chest[2]); set('neck', n[0] + PUSH.neck * lean - tip * mix(0.6, 0.85, run) + o.neck[0], n[1] - twist + o.neck[1], n[2] + o.neck[2]);
     set('shoulderL', mix(-0.05, 0, kc), 0, mix(0.1, 0, kc)); set('shoulderR', mix(0.05, 0, kc), 0, mix(0.06, 0, kc));
