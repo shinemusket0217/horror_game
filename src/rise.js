@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bendLeg } from './limbs.js';
+import { Wobble } from './wobble.js';
 // 교무실의 괴물이 불빛 속에서 몸을 일으켜 걸어 나온다 (lurker.js의 몸을 움직인다)
 //   불이 켜졌을 때는 이미 이쪽으로 몸을 기울여 오는 중이다. 얼굴을 코앞까지 들이민 다음, 허리 → 등 → 목 순서로 천천히 펴면서 짚었던 손을 하나씩 떼고, 플레이어 쪽으로 한 발씩 다가온다. 다 일어서고 나면 보폭이 커지면서 성큼성큼 빨라진다
 //   플레이어가 교무실을 나가 버리면(bolt) 천천히 일어나던 것을 그만두고 벌떡 일어나 달려온다. 달릴 때는 뒷발이 먼저 떨어져 두 발이 다 떠 있는 순간이 있다
@@ -25,7 +26,7 @@ const other = (S) => (S === 'L' ? 'R' : 'L'), sign = (S) => (S === 'L' ? 1 : -1)
 export class Rise {
   // route(a, b): a에서 b까지 가구를 피해 가는 길 [{x, z}, …] (없으면 null) · step(pos, pace): 발을 디뎠다 (교무실 좌표, 빠른 정도 0~1) · cue(소리, pos): 일어서는 소리 (월드) · land(pos): 달리다가 한 발을 디뎠다 (문틀로 넘어갈 때)
   constructor(lurker, { route, step, cue, land }) {
-    this.lurker = lurker; this.route = route; this.onStep = step; this.onCue = cue; this.onLand = land; this.on = false;
+    this.lurker = lurker; this.route = route; this.onStep = step; this.onCue = cue; this.onLand = land; this.on = false; this.wob = new Wobble();
     this.bones = {}; for (const S of ['L', 'R']) this.bones[S] = ['arm' + S, 'fore' + S, 'hand' + S, ...[0, 1, 2, 3, 4].flatMap((i) => [1, 2, 3].map((j) => `f${i}${j}${S}`))];
     this.kept = {}; this.held = {}; for (const S of ['L', 'R']) for (const n of this.bones[S]) { this.kept[n] = new THREE.Quaternion(); this.held[n] = new THREE.Quaternion(); }
     this._v = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
@@ -51,7 +52,7 @@ export class Rise {
   // 허리를 숙이고 있는 자세(lurker.lean)에서 시작한다. eye: 플레이어의 눈 (월드)
   start(eye) {
     const { body, joint: J, root } = this.lurker, p = body.position;
-    this.on = true; this.t = 0; this.wait = 0; this.step = null; this.side = 'R'; this.pace = this.run = this.swing = this.pose = this.lope = this.cue = 0; this.heel = { L: 0, R: 0 }; this.rush = false; this.hurry = 1; this.foot = {}; this.speed = { x: 0, z: 0 };
+    this.on = true; this.t = 0; this.wait = 0; this.step = null; this.side = 'R'; this.pace = this.run = this.swing = this.pose = this.lope = this.cue = 0; this.heel = { L: 0, R: 0 }; this.rush = false; this.hurry = 1; this.foot = {}; this.speed = { x: 0, z: 0 }; this.wob.reset();
     this.pos = { x: p.x, z: p.z }; this.yaw = body.rotation.y; this.y0 = p.y;
     this.feet = {};
     for (const S of ['L', 'R']) {
@@ -78,7 +79,8 @@ export class Rise {
     const { pos } = this, to = { ...pos }, far = hypot(goal.x - pos.x, goal.z - pos.z) - stop > 0.1;
     if (this.rush && far) { this.pace = 1; this.run = min(1, this.run + 1 / RUN.steps); } else this.run = max(0, this.run - 0.5);
     if (this.t > RISE.still + RISE.up + FAST.after && far) this.pace = min(1, this.pace + 1 / FAST.steps);
-    let left = min(this.gait('len'), hypot(goal.x - pos.x, goal.z - pos.z) - stop);
+    const odd = far ? this.wob.step(sign(other(this.side)), mix(0.6, 1, this.pace)) : { len: 1, time: 1, side: 0, turn: 0, trip: 0 };      // 걸음마다 조금씩 다르다 (wobble.js)
+    let left = min(this.gait('len') * odd.len, hypot(goal.x - pos.x, goal.z - pos.z) - stop);
     const path = left > 0.1 ? this.route(pos, goal) : null, face = path ? (path[2] && hypot(path[1].x - pos.x, path[1].z - pos.z) < 0.3 ? path[2] : path[1]) : look, turn = wrap(Math.atan2(face.x - pos.x, face.z - pos.z) - this.yaw);
     left *= 1 - this.pace * 0.55 * ease(Math.abs(turn), 0.5, 1.6);      // 빨리 걸을 때 크게 꺾으려면 보폭을 줄이고 돈다
     if (path && path[2]) { const d = hypot(path[1].x - pos.x, path[1].z - pos.z); if (d > left * 0.5) left = min(left, d); }      // 모퉁이를 가로질러 벽에 스치지 않게, 모퉁이에서 한 번 디딘다
@@ -90,9 +92,9 @@ export class Rise {
     if (path) for (Object.assign(to, walk(left)); left > 0.15 && hypot(to.x - stood.x, to.z - stood.z) > mix(REACH, 1.35, this.run); Object.assign(to, walk(left))) left *= 0.92;      // 뒤에 남는 발이 닿는 만큼만 (넘으면 주저앉는다)
     const go = left;
     if (!path && Math.abs(turn) < 0.55) { this.wait = 0.2; this.pace = max(0, this.pace - 0.3); return; }
-    const S = this.side = other(this.side), yaw = this.yaw + clamp(turn, -this.gait('turn'), this.gait('turn')), c = cos(yaw), s = sin(yaw), x = sign(S) * this.gait('wide'), z = path ? go * mix(mix(0.5, FAST.reach, this.pace), RUN.reach, this.run) : 0, rest = this.gait('rest'), a = { ...((this.run && this.foot[S]) || this.footAt(S)) };
+    const S = this.side = other(this.side), yaw = this.yaw + clamp(turn, -this.gait('turn'), this.gait('turn')) + odd.turn, c = cos(yaw), s = sin(yaw), x = sign(S) * this.gait('wide') + odd.side, z = path ? go * mix(mix(0.5, FAST.reach, this.pace), RUN.reach, this.run) : 0, rest = this.gait('rest'), a = { ...((this.run && this.foot[S]) || this.footAt(S)) };
     this.heel[S] = 0;
-    this.step = { S, u: 0, rest, time: (this.beat() - rest) * (path ? mix(1, max(mix(0.8, 0.6, this.run), go / this.gait('len')), this.pace) : 1), from: { ...pos, yaw: this.yaw }, to: { ...to, yaw }, a, b: { x: to.x + x * c + z * s, z: to.z - x * s + z * c, y: ANKLE, yaw: yaw + sign(S) * 0.12, pitch: 0 } };
+    this.step = { S, u: 0, rest, trip: odd.trip, time: (this.beat() * odd.time - rest) * (path ? mix(1, max(mix(0.8, 0.6, this.run), go / this.gait('len')), this.pace) : 1), from: { ...pos, yaw: this.yaw }, to: { ...to, yaw }, a, b: { x: to.x + x * c + z * s, z: to.z - x * s + z * c, y: ANKLE, yaw: yaw + sign(S) * 0.12, pitch: 0 } };
   }
 
   // gate: 문틀을 빠져나가는 동안은 doorway.js가 몸과 발의 자리를 정한다. clear: 문밖에 나갈 자리가 있다
@@ -107,7 +109,7 @@ export class Rise {
     if (this.step) {
       const s = this.step; s.u += dt / s.time;
       if (s.u >= 1) {
-        over = (s.u - 1) * s.time; this.speed = { x: (s.to.x - s.from.x) / s.time, z: (s.to.z - s.from.z) / s.time }; this.feet[s.S] = s.b; if (!g) { this.pos = { x: s.to.x, z: s.to.z }; this.yaw = s.to.yaw; } this.step = null; this.wait = s.rest; this.onStep(s.b, this.pace);
+        over = (s.u - 1) * s.time; this.speed = { x: (s.to.x - s.from.x) / s.time, z: (s.to.z - s.from.z) / s.time }; this.feet[s.S] = s.b; if (!g) { this.pos = { x: s.to.x, z: s.to.z }; this.yaw = s.to.yaw; } this.step = null; this.wait = s.rest; this.wob.land(sign(s.S), max(this.pace, this.run * 1.3), s.trip || 0); this.onStep(s.b, this.pace);
         if (!g && this.rush && this.done && this.onLand?.(this.pos)) this.gate.t += over;
       }
     } else if (t > RISE.walk) this.wait -= dt;
@@ -125,8 +127,10 @@ export class Rise {
     body.position.set(x + sway * 0.03 * cos(yaw), mix(this.y0, TALL.y, kw) - mix(FAST.low * fast, RUN.low, run) + RUN.bob * run * cos(PI * 2 * (u - 0.9)) - (g ? g.low : 0) - 0.012 * (1 - arc) * wake, z - sway * 0.03 * sin(yaw));
     set('hips', 0, side * 0.07 * sin(PI * 2 * u) * 0.5, sway * 0.045);
     const w = g ? g.waist : lerp(P.waist, TALL.waist, kw), c = g ? g.chest : lerp(P.chest, TALL.chest, kc), n = g ? g.neck : lerp(P.neck, TALL.neck, kn);
-    this.swing += ((s ? -side * cos(PI * u) : 0) - this.swing) * (1 - Math.exp(-dt * 16));      // 빠른 걸음: 팔이 앞뒤로 이어서 흔들린다 (+: 왼팔이 뒤로)
-    const lean = push * (1 - kw), tip = mix(FAST.lean * fast, RUN.lean, run), twist = this.swing * RUN.twist * run; set('waist', w[0] + breath + PUSH.waist * lean + tip, w[1] + twist * 0.4, w[2] - sway * 0.05); set('chest', c[0] + breath + PUSH.chest * lean, c[1] - side * 0.05 * arc * (1 - run) + twist, c[2] - sway * 0.03); set('neck', n[0] + PUSH.neck * lean - tip * mix(0.6, 0.85, run), n[1] - twist, n[2]);
+    this.swing += ((s ? -side * cos(PI * u) : this.rush && this.gate?.on ? sign(this.side) : 0) - this.swing) * (1 - Math.exp(-dt * 16));      // 빠른 걸음: 팔이 앞뒤로 이어서 흔들린다 (+: 왼팔이 뒤로)
+    const o = this.wob.update(dt, wake * mix(0.7, 1, max(fast, run)), g ? g.strain : 0); L.tilt = o.neck[2] * 0.7;      // 흔들림과 휘청임
+    body.position.x += o.x * cos(yaw); body.position.z -= o.x * sin(yaw); body.position.y += o.y;
+    const lean = push * (1 - kw), tip = mix(FAST.lean * fast, RUN.lean, run), twist = this.swing * RUN.twist * run; set('waist', w[0] + breath + PUSH.waist * lean + tip + o.waist[0], w[1] + twist * 0.4 + o.waist[1], w[2] - sway * 0.05 + o.waist[2]); set('chest', c[0] + breath + PUSH.chest * lean + o.chest[0], c[1] - side * 0.05 * arc * (1 - run) + twist + o.chest[1], c[2] - sway * 0.03 + o.chest[2]); set('neck', n[0] + PUSH.neck * lean - tip * mix(0.6, 0.85, run) + o.neck[0], n[1] - twist + o.neck[1], n[2] + o.neck[2]);
     set('shoulderL', mix(-0.05, 0, kc), 0, mix(0.1, 0, kc)); set('shoulderR', mix(0.05, 0, kc), 0, mix(0.06, 0, kc));
 
     // ── 다리 ── 발이 디딘 자리에 닿도록 엉덩이를 낮추고 무릎을 굽힌다
@@ -148,9 +152,9 @@ export class Rise {
 
     // ── 팔 ── 짚었던 손을 떼고 늘어뜨린다. 걸을 때는 반대쪽 다리를 따라 힘없이 흔들린다
     for (const S of ['L', 'R']) {
-      const k = ease(t, RISE.off[S], RISE.off[S] + RISE.drop), names = this.bones[S], sgn = sign(S), swing = mix(side * sgn * arc * 0.09, sgn * this.swing * mix(FAST.swing, RUN.swing, run), fast);
+      const k = ease(t, RISE.off[S], RISE.off[S] + RISE.drop), names = this.bones[S], sgn = sign(S), swing = mix(side * sgn * arc * 0.09, sgn * this.swing * mix(FAST.swing, RUN.swing, run) * o.arm[S], fast) - o.chest[0] * 0.8, loose = 0.5 + 0.5 * o.arm[S];      // 두 팔이 따로 논다
       if (k < 1) { L.reach(S, L.hold[S]); for (const b of names) this.kept[b].copy(J[b].quaternion); }
-      set('arm' + S, HANG.arm + swing - min(w[0], 0.5) * 0.5, 0, sgn * HANG.out); set('fore' + S, HANG.fore + swing * 0.6 - 0.35 * sin(PI * k) - RUN.bend * run); set('hand' + S, HANG.hand, 0, 0); L.curl(S, HANG.curl);
+      set('arm' + S, HANG.arm + swing - min(w[0], 0.5) * 0.5, 0, sgn * HANG.out - o.chest[2] * 0.7); set('fore' + S, HANG.fore + swing * 0.6 - 0.35 * sin(PI * k) - RUN.bend * run * loose); set('hand' + S, HANG.hand + o.shake * 4, 0, 0); L.curl(S, HANG.curl);
       if (k < 1) for (const b of names) J[b].quaternion.copy(this._q.copy(this.kept[b]).slerp(J[b].quaternion, k));
       const h = g?.hand[S];      // 문틀을 쥔 손
       if (h) {

@@ -163,6 +163,7 @@ npx serve .
 | `src/limbs.js` | 괴물의 팔다리를 굽히는 셈 (교무실의 괴물과 1-11의 검은 사람이 같이 쓴다) |
 | `src/rise.js` | 불이 켜진 뒤 교무실의 괴물이 짚었던 손을 떼고 몸을 일으켜, 발을 디디며 걸어 나오는 움직임. 플레이어가 교무실을 나가면 벌떡 일어나(`BOLT`) 달려온다. 걸음은 `STEP`(느릴 때)·`FAST`(다 일어선 뒤)·`RUN`(달리기), 소리는 `CUES` |
 | `src/doorway.js` | 교무실의 괴물이 문틀을 양손으로 붙잡고 복도로 몸을 빼내는 움직임. 손이 닿고 떨어지는 때는 `GRIP`·`OFF`, 쥐는 높이는 `AT`, 머리를 내밀고 멈추는 때는 `HOLD`, 닫힌 문을 여는 시간은 `YANK` |
+| `src/wobble.js` | 괴물의 몸이 규칙적으로 움직이지 않게 하는 흔들림. 발을 디딜 때 출렁이는 정도는 `PARTS`, 떨림은 `TREMOR`, 고개가 꺾이는 것은 `JERK`, 걸음마다 달라지는 폭은 `STEP`, 헛디뎌 휘청이는 것은 `TRIP` |
 | `src/maul.js` | 괴물에게 잡혔을 때: 시야가 홱 돌아가고 얼굴이 코앞까지 달려들어 턱을 벌린 채 떨다가, 불이 한 번 깜빡인 뒤 삼킨다. 얼굴과 손만 보이고 몸과 배경은 어둠(`BACK`, `ROOM`)에 묻힌다. 시각과 거리는 맨 위의 `MAUL`, 소리는 `audio.js`의 `maulSound`·`biteSound`(크기는 `MAUL_GAIN`·`BITE_GAIN`), 부르는 곳은 `main.js`의 `startMaul(괴물의 자리)` |
 | `src/stranger.js` | 괴물의 몸: 구워 둔 `models/stranger5.bin`을 읽어 관절이 있는 몸으로 만들고 살갗의 결을 입힌다 (턱도 관절이라 입을 벌릴 수 있다) |
 | `tools/sculpt.mjs` | 괴물을 조각해 `models/`에 굽는다 (뼈 배치, 가죽, 해골 얼굴, 살빛, 관절). 고친 뒤 `npm i --no-save meshoptimizer && node tools/sculpt.mjs`. `ONLY=head`처럼 한 부분만, `OUT=파일`로 다른 곳에 구울 수 있다 |

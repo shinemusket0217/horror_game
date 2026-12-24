@@ -58,9 +58,9 @@ export class Lurker {
     root.updateWorldMatrix(true, true);
   }
   // 손목을 at에 두고 팔을 뻗는다 (root 좌표)
-  reach(S, { at, palm, fingers, curl, elbow = this.pose.elbow[S] }) {
+  reach(S, { at, palm, fingers, curl, elbow = this.pose.elbow[S], hinge, last }) {
     const { joint, body } = this, inv = body.quaternion.clone().invert(), local = (v) => v.clone().applyQuaternion(inv);      // root의 방향 → 몸의 방향
-    reachArm(body, joint, S, { at: local(at.clone().sub(body.position)), hand: handTurn(S, local(fingers), local(palm)), elbow: new THREE.Vector3(...elbow) });
+    reachArm(body, joint, S, { at: local(at.clone().sub(body.position)), hand: handTurn(S, local(fingers), local(palm)), elbow: new THREE.Vector3(...elbow), hinge, last });
     this.curl(S, curl);
   }
   curl(S, c) { curlHand(this.joint, S, c); }
@@ -71,7 +71,7 @@ export class Lurker {
   // 몸이 막는 자리를 옮긴다 (교무실 좌표)
   moveBlock(x, z, r) { const b = this.blocks[1], v = this.parent.localToWorld(this._t.set(x, 0, z)); b.x = v.x; b.z = v.z; if (b.hx > 0) b.hx = b.hz = r; }
   _block(i, on) { this.blocks[i].hx = on ? this.blocks[i].on : -1; }
-  reset() { this.standing = false; this.lean(); this.moveBlock(BLOCK.x, BLOCK.z, 0); this.blocks[1].hz = BLOCK.r; this.root.visible = this.shade.visible = this.seen = false; this._block(0, false); this._block(1, false); }
+  reset() { this.standing = false; this.tilt = 0; this.lean(); this.moveBlock(BLOCK.x, BLOCK.z, 0); this.blocks[1].hz = BLOCK.r; this.root.visible = this.shade.visible = this.seen = false; this._block(0, false); this._block(1, false); }
   hide() { this.shade.visible = true; this._block(0, true); }                       // 어둠이 깔린다
   show() { this.shade.visible = false; this.root.visible = this.seen = true; this._block(0, false); this._block(1, true); }      // 불이 켜진 그 순간에 나타난다 (켜기 전에는 희미하게도 보이면 안 된다)
   // 교무실 안에서의 자리 (밖이면 null)
@@ -84,7 +84,7 @@ export class Lurker {
     if (this.standing || !(this.root.visible || snap)) return;
     const { head, body } = this, t = body.worldToLocal(this._t.copy(eye)).sub(body.worldToLocal(head.getWorldPosition(new THREE.Vector3()))), clamp = (v, a) => Math.max(-a, Math.min(a, v));
     const yaw = clamp(Math.atan2(t.x, t.z), 0.9), pitch = clamp(NOD - Math.atan2(t.y - 0.04, Math.hypot(t.x, t.z)), 0.75);
-    this._q.setFromEuler(new THREE.Euler(pitch, yaw, TILT, 'YXZ')).premultiply(this.above(head).invert());
+    this._q.setFromEuler(new THREE.Euler(pitch, yaw, TILT + (this.tilt || 0), 'YXZ')).premultiply(this.above(head).invert());
     if (snap) head.quaternion.copy(this._q); else head.quaternion.slerp(this._q, 1 - Math.exp(-dt * (this.quick || 1.6)));
   }
 }
