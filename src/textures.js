@@ -1510,6 +1510,59 @@ export function plankTexture(seed = 111) {
   return tex(c, { repeat: false });
 }
 
+// 공구판 (m, 왼쪽 아래가 0,0): 공구마다 자리에 페인트로 모양을 그려 두었다. 망치는 그림만 남고 없다 (artprep.js가 나머지 공구를 이 모양대로 건다)
+const driver = (x) => [['steel', [[x - 0.006, 0.18], [x + 0.006, 0.18], [x + 0.006, 0.32], [x - 0.006, 0.32]]], ['red', [[x - 0.016, 0.3], [x + 0.016, 0.3], [x + 0.019, 0.42], [x - 0.019, 0.42]]]];
+export const TOOLS = { w: 1.5, h: 0.9, list: [
+  ['톱', 0.36, [['steel', [[0.12, 0.63], [0.52, 0.6], [0.52, 0.73], [0.12, 0.68]]], ['red', [[0.5, 0.59], [0.56, 0.57], [0.63, 0.61], [0.62, 0.7], [0.56, 0.76], [0.5, 0.74]]]], 0.52],
+  ['스패너', 0.2, [['steel', [[0.185, 0.18], [0.215, 0.18], [0.215, 0.36], [0.245, 0.41], [0.23, 0.45], [0.212, 0.41], [0.188, 0.41], [0.17, 0.45], [0.155, 0.41], [0.185, 0.36]]]], 0.1],
+  ['드라이버', 0.5, [...driver(0.42), ...driver(0.5), ...driver(0.58)], 0.1],
+  ['망치', 0.95, [['steel', [[0.86, 0.62], [1.0, 0.61], [1.06, 0.655], [1.0, 0.7], [0.86, 0.69]]], ['red', [[0.932, 0.26], [0.968, 0.26], [0.963, 0.63], [0.937, 0.63]]]], 0.17],
+  ['펜치', 1.3, [['steel', [[1.28, 0.5], [1.32, 0.5], [1.325, 0.6], [1.3, 0.67], [1.275, 0.6]]], ['red', [[1.255, 0.28], [1.275, 0.28], [1.3, 0.48], [1.325, 0.28], [1.345, 0.28], [1.325, 0.52], [1.275, 0.52]]]], 0.17],
+] };
+export function toolBoardTexture() {
+  const k = 800, W = TOOLS.w * k, H = TOOLS.h * k, [c, ctx] = canvas(W, H), rand = rng(404);
+  ctx.fillStyle = '#5d5a4c'; ctx.fillRect(0, 0, W, H); stains(ctx, W, H, rand, 16, '40,34,22', 200, 0.3);
+  ctx.fillStyle = 'rgba(20,18,12,0.55)'; for (let y = 24; y < H; y += 32) for (let x = 24; x < W; x += 32) { ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 7); ctx.fill(); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [name, x, shapes, y] of TOOLS.list) {
+    ctx.fillStyle = ctx.strokeStyle = '#cfc7a4'; ctx.lineWidth = 16; ctx.lineJoin = 'round';
+    for (const [, pts] of shapes) { pathOf(ctx, pts.map(([u, v]) => [u * k, H - v * k])); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = '#d8d3c0'; ctx.fillRect(x * k - 66, H - y * k - 20, 132, 40); ctx.fillStyle = '#26231c'; ctx.font = `bold 27px ${KO_FONT}`; ctx.fillText(name, x * k, H - y * k + 1);
+  }
+  speckle(ctx, W, H, rand, 7000, '20,16,8', 0.2, 2.4);
+  return tex(c, { repeat: false });
+}
+// 공구 대여 장부: 망치만 반납되지 않았다
+export function toolLogTexture() {
+  const W = 640, H = 906, [c, ctx] = canvas(W, H), rand = rng(515), cols = [34, 196, 330, 500, 606], say = (s, x, y, size, col, turn = 0, bold = '') => { ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.font = `${bold} ${size}px ${KO_FONT}`; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, 0, 0); ctx.restore(); };
+  ctx.fillStyle = '#cfc6ad'; ctx.fillRect(0, 0, W, H); stains(ctx, W, H, rand, 12, '84,64,32', 190, 0.26);
+  say('공구 대여 장부', W / 2, 74, 44, '#2a261e', 0, 'bold'); say('미술준비실', W / 2, 122, 22, '#5a5344');
+  const top = 160, row = 66, rows = [['물품', '빌린 곳', '용도', '반납'], ['톱', '과학실', '실험대 수리', 'O'], ['펜치', '1-3', '사물함 수리', 'O'], ['드라이버', '방송실', '스피커 교체', 'O'], ['물감, 붓', '학생회', '축제 포스터', 'O'], ['망치', '1-11', '게시판 수리', '']];
+  ctx.strokeStyle = 'rgba(50,44,32,0.75)'; ctx.lineWidth = 2;
+  for (let i = 0; i <= 10; i++) { ctx.beginPath(); ctx.moveTo(cols[0], top + i * row); ctx.lineTo(cols[4], top + i * row); ctx.stroke(); }
+  for (const x of cols) { ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top + 10 * row); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(70,62,44,0.2)'; ctx.fillRect(cols[0], top, cols[4] - cols[0], row);
+  rows.forEach((r, i) => r.forEach((s, j) => say(s, (cols[j] + cols[j + 1]) / 2, top + (i + 0.5) * row, i ? (s === 'O' ? 34 : 27) : 25, i ? '#23304e' : '#2a261e', i ? (rand() - 0.5) * 0.06 : 0, i ? '' : 'bold')));
+  say('미반납', (cols[3] + cols[4]) / 2, top + 5.5 * row, 31, '#a3231b', -0.08, 'bold');
+  ctx.strokeStyle = '#a3231b'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(W / 2, top + 5.5 * row, 304, 40, -0.012, 0, 6.5); ctx.stroke();
+  speckle(ctx, W, H, rand, 3000, '40,30,16', 0.16, 2);
+  return tex(c, { repeat: false });
+}
+// 회벽이 떨어져 벽돌이 드러난 자리. 벽돌 사이로 검은 틈이 갈라져 있다
+export const BRICK = { w: 1.55, h: 1.75, y0: 0.22, pw: 620, ph: 700, ...ripped([[150, 40, 1], [330, 8, 1], [520, 90, 1], [600, 280, 1], [560, 520, 1], [610, 660, 1], [380, 690, 1], [180, 660, 1], [24, 690, 1], [60, 480, 1], [14, 300, 1], [90, 180, 1]], rng(616), 9, 22, 12) };
+export function brickPatchTexture() {
+  const { pw: W, ph: H } = BRICK, [c, ctx] = canvas(W, H), rand = rng(626);
+  ctx.fillStyle = '#c9c2ae'; ctx.fillRect(0, 0, W, H); ctx.save(); pathOf(ctx, BRICK.inner); ctx.clip();
+  ctx.fillStyle = '#77705f'; ctx.fillRect(0, 0, W, H);
+  for (let r = 0, y = 0; y < H; r++, y += 26) for (let x = r % 2 ? -40 : 0; x < W; x += 80) { const v = rand(); ctx.fillStyle = `rgb(${128 + v * 46},${92 + v * 34},${74 + v * 28})`; ctx.fillRect(x + 2, y + 2, 75, 21); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 2, y + 19, 75, 4); }
+  stains(ctx, W, H, rand, 14, '20,16,12', 160, 0.35); speckle(ctx, W, H, rand, 6000, '16,12,8', 0.3, 3);
+  const split = (x, y, dx, dy, n, w) => { ctx.strokeStyle = '#050505'; ctx.lineCap = 'round'; for (let i = 0; i < n; i++) { const X = x + dx + (rand() - 0.5) * 34, Y = y + dy + (rand() - 0.5) * 20; ctx.lineWidth = w * (1 - i / n * 0.8) * (0.7 + rand() * 0.6); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(X, Y); ctx.stroke(); x = X; y = Y; if (w > 7 && rand() < 0.5) split(x, y, (rand() - 0.5) * 60, (rand() - 0.5) * 50, 4, w * 0.5); } };
+  split(310, 340, -14, -40, 8, 15); split(310, 340, 26, 36, 8, 14); split(310, 340, 44, -24, 6, 11); split(310, 340, -44, 26, 6, 12);
+  for (const [x, y, rx, ry] of [[312, 338, 36, 24], [352, 392, 20, 14]]) { ctx.fillStyle = '#030303'; raggedPath(ctx, x, y, rx, ry, rand, 0.4); ctx.fill(); }        // 빠져 버린 벽돌
+  ctx.restore(); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 7; pathOf(ctx, BRICK.inner); ctx.stroke();
+  return tex(c, { repeat: false });
+}
+
 // 모니터 빛이 번진 자리
 export function screenGlowTexture() {
   const [c, ctx] = canvas(64), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);

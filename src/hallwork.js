@@ -90,8 +90,8 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
     });
     return () => { t = 0; };
   };
-  const locked = (g, a, b, room, leaf, h) => toWorld(g, {
-    kind: 'door', which: 'locked', label: '문 열기', opened: false, message: '(잠겨있는 듯 하다)',
+  const locked = (g, a, b, room, leaf, h, message = '(잠겨있는 듯 하다)') => toWorld(g, {
+    kind: 'door', which: 'locked', label: '문 열기', opened: false, message,
     position: new THREE.Vector3((a + b) / 2, 1.02, -0.02), box: new THREE.Box3(new THREE.Vector3(a, 0, -0.13), new THREE.Vector3(b, h, 0.03)),
     rattle: rattler(leaf), inside: (x, z) => x > a - 1 && x < b + 1 && z > 0 && z < 1.9,
   }, room);

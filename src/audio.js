@@ -454,6 +454,19 @@ export function unlockSound(pos, quick = false) {
   burst(a, t + 2.15, out, { dur: 0.04, type: 'bandpass', freq: 1100, q: 3, gain: 0.5, attack: 0.001 });
   clunk(a, t + 2.35, out);
 }
+// 철제 캐비닛을 바닥에 끌어 미는 소리: 낮게 긁히는 마찰음이 끊기듯 이어지고, 멈출 때 쿵
+export function dragSound(dur, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: 4, life: dur + 0.8 }), r = Math.random;
+  for (let s = 0; s < dur; s += 0.055 + r() * 0.05) {
+    const k = Math.sin(Math.min(1, s / dur) * Math.PI) * 0.6 + 0.4;
+    burst(a, t + s, out, { dur: 0.13, type: 'bandpass', freq: 240 + r() * 160, q: 2.2, gain: 0.9 * k, attack: 0.02 });
+    if (r() < 0.55) burst(a, t + s, out, { dur: 0.09, type: 'bandpass', freq: 1500 + r() * 900, q: 7, gain: 0.35 * k, attack: 0.012 });
+  }
+  burst(a, t + dur, out, { dur: 0.22, type: 'lowpass', freq: 220, gain: 1.5 });
+  clunk(a, t + dur + 0.01, out, 0.8);
+}
 // 도어락 전자음: 숫자 누름 / 틀림(크게 세 번) / 맞음(올라가는 세 음, 빗장이 빠진다)
 export function keypadSound(kind, pos) {
   const a = ac();

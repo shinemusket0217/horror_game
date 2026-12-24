@@ -63,6 +63,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
       if (rand() < 0.7) crack(a + 0.4 + rand() * (b - a - 0.8), 0.46, 0, 0.55);
     },
     door: (a, b, o) => {
+      if (o.opens) { slider(a, b, o); return; }
       posts(a, b); upper(a, b);
       const l = a + 0.045, r = b - 0.045, c = (l + r) / 2, h = 2.08, g = frameAt()(c), geos = [], grips = [];
       for (const [p, q, d] of [[l, c + 0.03, -0.072], [c - 0.03, r, -0.028]]) {
@@ -79,10 +80,43 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
       leaf.add(grip); g.add(leaf);
       put('alu', slab(l, r, 0, 0.012, -WT, 0));
       block(a, b, -WT, 0);
-      locked(g, a, b, o.room, leaf, h);
+      locked(g, a, b, o.room, leaf, h, o.message);
     },
     steel: (a, b, o) => K.steelDoor(a, b, o.room),
     glass: (a, b, o) => glassFront(a, b, o),
+  };
+
+  // 열리는 나무 미닫이문 (미술실): 오른쪽 문짝이 왼쪽 문짝 앞으로 밀려 간다
+  const slider = (a, b, o) => {
+    posts(a, b); upper(a, b);
+    const l = a + 0.045, r = b - 0.045, c = (l + r) / 2, h = 2.08, g = frameAt()(c), WAY = -(c - l - 0.02), leaves = [];
+    for (const [p, q, d] of [[l, c + 0.03, -0.072], [c - 0.03, r, -0.028]]) {
+      const w = q - p, geo = doorLeaf(w, h, 0.04), { start, count } = geo.groups[1], pos = geo.attributes.position, uv = geo.attributes.uv;
+      for (let i = start; i < start + count; i++) uv.setXY(i, 0.03 + (pos.getZ(i) + 0.02) * 0.4, pos.getY(i) / h + 0.5);
+      geo.clearGroups();
+      const u = (p === l ? -1 : 1) * (w / 2 - 0.07), leaf = new THREE.Mesh(geo, doorMat);
+      const grip = new THREE.Mesh(merge([part(0.03, 0.42, 0.05, u, 0.07, 0), part(0.045, 0.13, 0.05, u, -0.19, 0)]), M.dark), glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.16, 0.62).translate(0, 0.5, 0), M.glass);
+      leaf.position.set((p + q) / 2, h / 2 + 0.01, d); leaf.userData.dynamic = true; leaf.castShadow = leaf.receiveShadow = grip.receiveShadow = true; glass.renderOrder = 1;
+      leaf.add(grip, glass); g.add(leaf); leaves.push(leaf);
+    }
+    put('alu', slab(l, r, 0, 0.012, -WT, 0));
+    block(a, c + 0.02, -WT, 0); block(b - 0.045, b, -WT, 0);
+    const shut = block(c + 0.02, b - 0.045, -WT, 0), home = shut.hx, leaf = leaves[1], start = leaf.position.x;
+    let k = 0, to = 0, sec = 1;
+    updates.push((dt) => {
+      if (k === to) return;
+      k = to ? Math.min(1, k + dt / sec) : Math.max(0, k - dt / sec);
+      leaf.position.x = start + WAY * k * k * (3 - 2 * k);
+      if (k === to && !to) shut.hx = home;
+    });
+    toWorld(g, {
+      kind: 'swing', slide: true, position: new THREE.Vector3(c, 1.1, -0.03), box: new THREE.Box3(new THREE.Vector3(a, 0, -0.12), new THREE.Vector3(b, h, 0.03)), lock: false, locked: false,
+      get label() { return to ? '문 닫기' : '문 열기'; }, get opened() { return to === 1; },
+      toggle(s) { if (k !== to) return false; to = 1 - to; sec = s; shut.hx = -1; return true; },
+      set(open) { k = to = open ? 1 : 0; leaf.position.x = start + WAY * k; shut.hx = open ? -1 : home; },
+      rattle() {},
+      inside: (x, d) => x > a - 0.8 && x < b + 0.8 && Math.abs(d) < 1.9 && !(to && x > c - 0.2 && x < b + 0.2 && d > -0.35 && d < 0.27),      // 문간에 서 있을 때는 닫지 못한다
+    }, o.room);
   };
 
   // ── 1학년부: 오른쪽은 유리문(교무실과 같은 여닫이), 왼쪽은 뿌연 유리 ──

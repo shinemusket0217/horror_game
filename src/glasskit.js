@@ -142,14 +142,14 @@ export function glassKit({ Z, wall, skirting, rand }) {
 export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign = true, lock = false, right = false, whole = false, pad = null }) {
   const { put, flush, slab, pane, print, shatter } = kit, door1 = door0 + DOOR;
   const leaf = new THREE.Group(), LW = DOOR - 0.012;
-  const way = right ? -1 : 1, X = (a, b) => (right ? [-b, -a] : [a, b]);          // 문짝 좌표: 경첩에서 손잡이 쪽으로 잰 거리 → x
+  const X = (a, b) => (right ? [-b, -a] : [a, b]);          // 문짝 좌표: 경첩에서 손잡이 쪽으로 잰 거리 → x
   leaf.position.set(right ? door1 - 0.006 : door0 + 0.006, 0, Z);
   leaf.userData.dynamic = true;
   for (const [a, b2, y0, y1] of [[0, 0.055, 0.012, HEAD - 0.008], [LW - 0.055, LW, 0.012, HEAD - 0.008], [0.055, LW - 0.055, 0.012, 0.11], [0.055, LW - 0.055, HEAD - 0.088, HEAD - 0.008]]) {
     put('steel', slab(...X(a, b2), y0, y1, -0.02, 0.02));
   }
   // 손잡이 옆이 깨져 있다 (누가 손을 넣어 열려고 한 듯한 구멍)
-  const [g0, g1] = X(0.055, LW - 0.055);
+  const [g0, g1] = X(0.055, LW - 0.055), way = right ? -1 : 1;
   if (whole) kit.glaze(g0, g1, 0.11, HEAD - 0.088, false, 0);
   else shatter(g0, g1, 0.11, HEAD - 0.088, [way * (LW - 0.2), 1.1], { spokes: 12, hole: 0.11, seed, regions: [[g0, g1, false]], z: 0, line: 0.0024 });
   if (sign) put('sheet', print('sign', 0.31, 0.24, way * 0.47, 1.5, 0.006));
@@ -159,9 +159,15 @@ export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign
     for (const y of [0.76, 1.2]) put('steel', tube(0.009, 0.05, way * (LW - 0.085), y, s * 0.038, Math.PI / 2));
   }
   flush(leaf);
+  return hinged(leaf, parent, colliders, { door0, LW, D, Z, lock, right, pad });
+}
+
+// 여닫이문의 움직임, 충돌, 상호작용. 문짝(leaf)은 경첩이 원점이고, 안쪽(-z)으로 열린다. LW: 문짝 폭, right: 경첩이 오른쪽
+export function hinged(leaf, parent, colliders, { door0, LW, D, Z, lock = false, right = false, pad = null }) {
+  const way = right ? -1 : 1, door1 = door0 + LW + 0.012;
   parent.add(leaf);
 
-  const shutBox = { x: door0 + DOOR / 2, z: Z, hx: DOOR / 2, hz: 0.05, rot: 0, low: true };
+  const shutBox = { x: door0 + LW / 2, z: Z, hx: LW / 2, hz: 0.05, rot: 0, low: true };
   colliders.push(shutBox);
   let k = 0, to = 0, sec = 1;                                         // 열린 정도 0..1
   const box = new THREE.Box3();
@@ -190,7 +196,7 @@ export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign
   };
   let shake = 0;
   const door = {
-    kind: 'swing', box, reach, frame: parent, position: new THREE.Vector3(door0 + DOOR / 2, 1.1, Z),
+    kind: 'swing', box, reach, frame: parent, position: new THREE.Vector3(door0 + LW / 2, 1.1, Z),
     lock, locked: lock,                            // 잠긴 문: 여는 열쇠의 이름(items.js)
     get label() { return this.locked === 'code' ? '비밀번호 누르기' : to ? '문 닫기' : '문 열기'; },
     get opened() { return to === 1; },

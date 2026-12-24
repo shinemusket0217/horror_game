@@ -4,6 +4,7 @@ import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, M
 import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildPlainRoom } from './plainroom.js';
+import { buildArtPrep } from './artprep.js';
 import { buildGlassFront } from './glassfront.js';
 import { buildNorthHall } from './northhall.js';
 import { buildHomeBase, homePlan } from './homebase.js';
@@ -28,7 +29,7 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //                  교실을 넣는다. 교실 크기는 그대로 두고, 가장 좁은 교실에도 들어가도록 층 평면 전체를
 //                  같은 비율로 키운다. (문 너비·벽 두께·높이는 그대로) 교실의 복도 쪽 칸막이가 방의
 //                  문 쪽 벽 자리에 오게 돌려서 붙이고, 옆으로 남는 틈은 벽으로 채운다.
-//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js). "council"(학생자치실), "grade"(1학년부)는 필요한 것만 둔다 (plainroom.js)
+//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js). "council"(학생자치실), "grade"(1학년부)는 필요한 것만 둔다 (plainroom.js). "artprep"은 미술준비실 (artprep.js)
 //   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (교무실은 officefront.js, 나머지는 glassfront.js).
 //   lock           유리문이 잠겨 있다: 여는 열쇠의 이름(items.js). sign: 문에 '관계자외 출입금지'
 //   windows        판자로 막은 창 { x, z, side, width } (바깥벽 위의 점)
@@ -660,6 +661,11 @@ export function buildFloor(scene, map, floorNo) {
     if (hall) {
       const north = buildNorthHall(scene, { hall, scale, windows: hallWins, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables, shards });
       extras.push(...north.extras); updaters.push(north.update);
+      const prep = F.rooms.find((r) => r.interior === 'artprep'), inner = (F.innerDoors || []).find((d) => d.between?.includes(prep?.name));
+      if (prep && inner) {
+        const built = buildArtPrep(scene, { room: prep, door: inner, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables });
+        extras.push(...built.extras); updaters.push(built.update);
+      }
     }
     if (home) {
       const built = buildHomeBase(scene, { scale, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables, shards, barrier: F.barriers.find((b) => b.name === '비상문'), shutter });
