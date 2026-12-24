@@ -405,6 +405,8 @@ export function maulSound() {
   stopDeathSound();
   const t = a.currentTime; deathOut = a.createGain(); deathOut.gain.value = 1; deathOut.connect(speaker(a));
   sample(a, t, deathOut, 'scream', { gain: 0.85 }); sample(a, t, deathOut, 'scream', { gain: 0.5, rate: 0.6 });
+  // 쇠 긁는 소리: 달려들 때, 그리고 불이 깜빡이며 입이 벌어질 때 더 높게 한 번 더
+  for (const [at, gain, rate] of [[0.06, 0.48, 1], [0.06, 0.22, 0.5], [0.86, 0.43, 1.16]]) sample(a, t + at, deathOut, 'scrape', { gain, rate });
   const o = a.createOscillator(), g = a.createGain();
   o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.6);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
