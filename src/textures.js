@@ -609,6 +609,37 @@ export function doorTexture() {
   return tex(c, { repeat: false });
 }
 
+// 미술 교과실의 나무 여닫이문 (실제 문의 사진에서 잰 치수, m). 가로는 손잡이 쪽 모서리에서, 세로는 바닥에서 잰다
+//   stile 양옆 세로틀의 폭, rails 가로틀(아래, 가운데, 위), win 유리 [x0, x1, y0, y1], bead 유리를 두른 테, knob 손잡이
+export const LEAF = { w: 0.948, h: 2.085, stile: 0.118, rails: [[0, 0.14], [0.995, 1.115], [1.94, 2.085]], win: [0.231, 0.349, 1.29, 1.76], bead: 0.014, knob: [0.056, 1.05] };
+export function knobDoorTexture() {
+  const { w, h, stile, rails, win: [x0, x1, y0, y1], bead } = LEAF, K = 512 / w, W = 512, H = Math.round(h * K), [c, ctx] = canvas(W, H), rand = rng(272), grain = woodTexture(41).image;
+  // 나뭇결: 세로틀과 널은 세로로, 가로틀은 가로로
+  const wood = (a, b, lo, hi, across) => {
+    const [x, y, dx, dy] = [a * K, H - hi * K, (b - a) * K, (hi - lo) * K], [long, wide] = across ? [dx, dy] : [dy, dx];
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, dx, dy); ctx.clip(); ctx.translate(x, y); if (across) { ctx.rotate(-Math.PI / 2); ctx.translate(-dy, 0); }
+    ctx.drawImage(grain, rand() * Math.max(0, 512 - wide), 0, Math.min(512, wide), 512, 0, 0, wide, Math.max(long, 1));
+    ctx.fillStyle = `rgba(${rand() < 0.5 ? '60,34,12' : '214,170,116'},${rand() * 0.1})`; ctx.fillRect(0, 0, wide, long); ctx.restore();
+  };
+  wood(0, stile, 0, h); wood(w - stile, w, 0, h);
+  for (const [lo, hi] of rails) wood(stile, w - stile, lo, hi, true);
+  for (const [lo, hi] of [[rails[0][1], rails[1][0]], [rails[1][1], rails[2][0]]]) wood(stile, w - stile, lo, hi);
+  const groove = (a, lo, b, hi) => {
+    const vert = a === b;
+    for (const [col, lw, o] of [['rgba(38,20,8,0.85)', 3, 0], ['rgba(236,196,146,0.28)', 1.5, 2.5]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(a * K + (vert ? o : 0), H - lo * K + (vert ? 0 : o)); ctx.lineTo(b * K + (vert ? o : 0), H - hi * K + (vert ? 0 : o)); ctx.stroke(); }
+  };
+  for (const x of [stile, w - stile]) groove(x, 0, x, h);
+  for (const y of [rails[0][1], ...rails[1], rails[2][0]]) groove(stile, y, w - stile, y);
+  stains(ctx, W, H, rand, 7, '52,34,18', 120, 0.2); speckle(ctx, W, H, rand, 900, '40,24,10', 0.16, 1.8);
+  const grub = ctx.createLinearGradient(0, H - 0.35 * K, 0, H); grub.addColorStop(0, 'rgba(34,24,14,0)'); grub.addColorStop(1, 'rgba(34,24,14,0.42)'); ctx.fillStyle = grub; ctx.fillRect(0, 0, W, H);      // 발에 차인 아래쪽
+  const hand = ctx.createRadialGradient(LEAF.knob[0] * K, H - LEAF.knob[1] * K, 8, LEAF.knob[0] * K, H - LEAF.knob[1] * K, 0.17 * K); hand.addColorStop(0, 'rgba(30,20,12,0.45)'); hand.addColorStop(1, 'rgba(30,20,12,0)'); ctx.fillStyle = hand; ctx.fillRect(0, 0, W, H);      // 손때
+  // 유리 자리는 뚫려 있어서 안 보인다. 왼쪽 반은 테의 색, 오른쪽 반은 열쇠구멍의 검정으로 쓴다
+  const m = (x0 + x1) / 2 * K;
+  ctx.fillStyle = '#b08a58'; ctx.fillRect((x0 - bead) * K, H - (y1 + bead) * K, (x1 - x0 + bead * 2) * K, (y1 - y0 + bead * 2) * K);
+  ctx.fillStyle = '#0c0a08'; ctx.fillRect(m, H - y1 * K, x1 * K - m, (y1 - y0) * K);
+  return tex(c, { repeat: false });
+}
+
 // 회색 페인트를 칠한 철제 방화문 한 쌍 (문짝 둘, 약 2 m × 2.1 m). 왼쪽 절반만 쓰면 외짝 문
 export function fireDoorTexture() {
   const w = 1024, h = 1024, rand = rng(151);
@@ -1544,7 +1575,7 @@ export function batteryBoxTexture() {
 export function toolLogTexture() {
   const W = 640, H = 906, [c, ctx] = canvas(W, H), rand = rng(515), cols = [34, 196, 330, 500, 606], say = (s, x, y, size, col, turn = 0, bold = '') => { ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.font = `${bold} ${size}px ${KO_FONT}`; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, 0, 0); ctx.restore(); };
   ctx.fillStyle = '#cfc6ad'; ctx.fillRect(0, 0, W, H); stains(ctx, W, H, rand, 12, '84,64,32', 190, 0.26);
-  say('공구 대여 장부', W / 2, 74, 44, '#2a261e', 0, 'bold'); say('미술준비실', W / 2, 122, 22, '#5a5344');
+  say('공구 대여 장부', W / 2, 74, 44, '#2a261e', 0, 'bold'); say('미술 교과실', W / 2, 122, 22, '#5a5344');
   const top = 160, row = 66, rows = [['물품', '빌린 곳', '용도', '반납'], ['톱', '과학실', '실험대 수리', 'O'], ['펜치', '1-3', '사물함 수리', 'O'], ['드라이버', '방송실', '스피커 교체', 'O'], ['물감, 붓', '학생회', '축제 포스터', 'O'], ['건전지', '교무실', '벽시계 교체', '']];
   ctx.strokeStyle = 'rgba(50,44,32,0.75)'; ctx.lineWidth = 2;
   for (let i = 0; i <= 10; i++) { ctx.beginPath(); ctx.moveTo(cols[0], top + i * row); ctx.lineTo(cols[4], top + i * row); ctx.stroke(); }

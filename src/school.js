@@ -29,7 +29,7 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //                  교실을 넣는다. 교실 크기는 그대로 두고, 가장 좁은 교실에도 들어가도록 층 평면 전체를
 //                  같은 비율로 키운다. (문 너비·벽 두께·높이는 그대로) 교실의 복도 쪽 칸막이가 방의
 //                  문 쪽 벽 자리에 오게 돌려서 붙이고, 옆으로 남는 틈은 벽으로 채운다.
-//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js). "council"(학생자치실), "grade"(1학년부)는 필요한 것만 둔다 (plainroom.js). "artprep"은 미술준비실 (artprep.js)
+//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js). "council"(학생자치실), "grade"(1학년부)는 필요한 것만 둔다 (plainroom.js). "artprep"은 미술 교과실 (artprep.js)
 //   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (교무실은 officefront.js, 나머지는 glassfront.js).
 //   lock           유리문이 잠겨 있다: 여는 열쇠의 이름(items.js). sign: 문에 '관계자외 출입금지'
 //   windows        판자로 막은 창 { x, z, side, width } (바깥벽 위의 점)
@@ -918,7 +918,7 @@ export function buildFloor(scene, map, floorNo) {
     moonSpot: prefabs.find((p) => p.lit)?.moonSpot,
     // 교실마다: 그 교실 자리(플레이어가 어느 교실에 있는지, 어느 교실을 그릴지)와 등이 있는지
     extras,
-    art: F.rooms.filter((r) => (F.innerDoors || []).some((d) => d.between?.includes(r.name))).map((r) => ({ x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d })),      // 미술실과 준비실
+    art: F.rooms.filter((r) => (F.innerDoors || []).some((d) => d.between?.includes(r.name))).map((r) => ({ x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d })),      // 미술실과 교과실
     drips: F.rooms.filter((r) => r.name.startsWith('화장실') && r.doors?.length).map((r) => new THREE.Vector3(r.doors[0].x, Y + 0.9, r.doors[0].z)).filter((p, i, l) => !l.slice(0, i).some((q) => q.distanceTo(p) < 8)),      // 물방울 소리가 새어 나오는 화장실 문 (나란한 두 곳은 하나로)
     shutter,
     mirror,

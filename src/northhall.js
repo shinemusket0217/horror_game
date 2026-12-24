@@ -9,7 +9,7 @@ import { POSTER } from './textures.js';
 
 // 4층 북쪽 복도 (홈베이스에서 미술실1까지). 실제 복도 사진을 보고 만들었다. 맵의 "northHall"에 적힌 순서대로 양쪽 벽을 세운다.
 //   wall 낡은 벽 | paint 위는 파랑, 가운데 흰 줄, 아래는 회색 벽 | post 스테인리스 기둥 | open 문 없는 문간
-//   door 나무 미닫이문 한 쌍(잠김) | win 나무 틀 유리창 한 칸 | steel 관리 시설의 흰 철문(잠김) | glass 1학년부의 철제 틀 유리문(열린다)
+//   door 나무 미닫이문 한 쌍(잠김) | leaf 나무 여닫이문 한 짝(미술 교과실. lock의 열쇠로 연다) | win 나무 틀 유리창 한 칸 | steel 관리 시설의 흰 철문(잠김) | glass 1학년부의 철제 틀 유리문(열린다)
 //   in: 벽이 이만큼(m) 들어가 있다, back: 기둥이 뒤로 이만큼 두껍다, sign: 이름표 (1 = 방 이름), cover: 유리를 안에서 가렸다
 // 골목 둘: 양치 시설로 들어가는 좁은 골목(안쪽에서 북쪽으로 꺾인다)과, 검은 타일의 사물함 골목(막다른 길). 둘 다 턱이 없다
 //
@@ -22,7 +22,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
   // 북쪽 반과 남쪽 반을 따로 묶어서 멀리 있는 쪽은 그리지 않는다
   const MID = 21 * S, x0 = 37.35 * S, x1 = hall.east.x + 0.4;
   const K = hallWork(scene, { Y, CH, rand, names, zones: ['hall:n', 'hall:s'], zoneAt: (x, z) => (z < MID ? 0 : 1), wall, wood, skirting, colliders, interactables });
-  const { M, std, updates, at, put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, plate, locker, beige, two, face, paint, print, rod, bin, crate, mop } = K;
+  const { M, std, updates, at, put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, knobDoor, plate, locker, beige, two, face, paint, print, rod, bin, crate, mop } = K;
   // ── 문과 창 ──
   const posts = (a, b) => { for (const u of [a, b]) beam(u - 0.045, u + 0.045, 0, CH, -0.13, 0.03); };
   const upper = (a, b) => {                                                         // 위쪽 작은 창 두 장
@@ -63,7 +63,6 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
       if (rand() < 0.7) crack(a + 0.4 + rand() * (b - a - 0.8), 0.46, 0, 0.55);
     },
     door: (a, b, o) => {
-      if (o.opens) { slider(a, b, o); return; }
       posts(a, b); upper(a, b);
       const l = a + 0.045, r = b - 0.045, c = (l + r) / 2, h = 2.08, g = frameAt()(c), geos = [], grips = [];
       for (const [p, q, d] of [[l, c + 0.03, -0.072], [c - 0.03, r, -0.028]]) {
@@ -82,42 +81,19 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
       block(a, b, -WT, 0);
       locked(g, a, b, o.room, leaf, h, o.message);
     },
+    leaf: (a, b, o) => {                                                              // 실제 문의 사진을 보고 만들었다: 깊은 문틀, 앞으로 나온 가로대, 그 위의 넓은 채광창 한 장
+      const l = a + 0.09, r = b - 0.09, back = -0.115, m = 0.06, [y0, y1] = [TRANSOM + 0.05, TOP], pale = (...q) => put('sheet', K.paint(slab(...q), 'beige'));
+      beam(a, a + 0.052, 0, CH, back, 0.035); beam(a + 0.052, l, 0, CH, back, 0.014); block(a, l, back, 0.035);
+      beam(b - 0.052, b, 0, CH, back, 0.035); beam(r, b - 0.052, 0, CH, back, 0.014); block(r, b, back, 0.035);
+      beam(l, r, 2.1, TRANSOM, back, 0.024);
+      beam(l, r, TRANSOM, y0, -0.09, -0.045); beam(l, r, y1, CH, -0.09, -0.045);
+      for (const [p, q] of [[l, l + m], [r - m, r]]) beam(p, q, y0, y1, -0.09, -0.045);
+      for (const q of [[l + m, r - m, y0, y0 + 0.012], [l + m, r - m, y1 - 0.012, y1], [l + m, l + m + 0.012, y0, y1], [r - m - 0.012, r - m, y0, y1]]) pale(...q, -0.075, -0.041);
+      pane('glass', l + m, r - m, y0, y1, -0.066);
+      knobDoor(l, r, { Z: -0.085, D: -0.06, right: true, lock: o.lock, room: o.room });
+    },
     steel: (a, b, o) => K.steelDoor(a, b, o.room),
     glass: (a, b, o) => glassFront(a, b, o),
-  };
-
-  // 열리는 나무 미닫이문 (미술실): 오른쪽 문짝이 왼쪽 문짝 앞으로 밀려 간다
-  const slider = (a, b, o) => {
-    posts(a, b); upper(a, b);
-    const l = a + 0.045, r = b - 0.045, c = (l + r) / 2, h = 2.08, g = frameAt()(c), WAY = -(c - l - 0.02), leaves = [];
-    for (const [p, q, d] of [[l, c + 0.03, -0.072], [c - 0.03, r, -0.028]]) {
-      const w = q - p, geo = doorLeaf(w, h, 0.04), { start, count } = geo.groups[1], pos = geo.attributes.position, uv = geo.attributes.uv;
-      for (let i = start; i < start + count; i++) uv.setXY(i, 0.03 + (pos.getZ(i) + 0.02) * 0.4, pos.getY(i) / h + 0.5);
-      geo.clearGroups();
-      const u = (p === l ? -1 : 1) * (w / 2 - 0.07), leaf = new THREE.Mesh(geo, doorMat);
-      const grip = new THREE.Mesh(merge([part(0.03, 0.42, 0.05, u, 0.07, 0), part(0.045, 0.13, 0.05, u, -0.19, 0)]), M.dark), glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.16, 0.62).translate(0, 0.5, 0), M.glass);
-      leaf.position.set((p + q) / 2, h / 2 + 0.01, d); leaf.userData.dynamic = true; leaf.castShadow = leaf.receiveShadow = grip.receiveShadow = true; glass.renderOrder = 1;
-      leaf.add(grip, glass); g.add(leaf); leaves.push(leaf);
-    }
-    put('alu', slab(l, r, 0, 0.012, -WT, 0));
-    block(a, c + 0.02, -WT, 0); block(b - 0.045, b, -WT, 0);
-    const shut = block(c + 0.02, b - 0.045, -WT, 0), home = shut.hx, leaf = leaves[1], start = leaf.position.x;
-    let k = 0, to = 0, sec = 1, shake = 0;
-    updates.push((dt) => {
-      if (shake > 0) { shake = Math.max(0, shake - dt); leaf.position.x = start + (k ? WAY : 0) - Math.abs(Math.sin(shake * 45)) * 0.008 * Math.min(1, shake * 4); }      // 잠긴 문을 당겨 볼 때 덜컹
-      if (k === to) return;
-      k = to ? Math.min(1, k + dt / sec) : Math.max(0, k - dt / sec);
-      leaf.position.x = start + WAY * k * k * (3 - 2 * k);
-      if (k === to && !to) shut.hx = home;
-    });
-    toWorld(g, {
-      kind: 'swing', slide: true, position: new THREE.Vector3(c, 1.1, -0.03), box: new THREE.Box3(new THREE.Vector3(a, 0, -0.12), new THREE.Vector3(b, h, 0.03)), lock: o.lock || false, locked: o.lock || false,
-      get label() { return to ? '문 닫기' : '문 열기'; }, get opened() { return to === 1; },
-      toggle(s) { if (k !== to) return false; to = 1 - to; sec = s; shut.hx = -1; return true; },
-      set(open) { k = to = open ? 1 : 0; leaf.position.x = start + WAY * k; shut.hx = open ? -1 : home; },
-      rattle() { if (k === to && !to) shake = 0.4; },
-      inside: (x, d) => x > a - 0.8 && x < b + 0.8 && Math.abs(d) < 1.9 && !(to && x > c - 0.2 && x < b + 0.2 && d > -0.35 && d < 0.27),      // 문간에 서 있을 때는 닫지 못한다
-    }, o.room);
   };
 
   // ── 1학년부: 오른쪽은 유리문(교무실과 같은 여닫이), 왼쪽은 뿌연 유리 ──
@@ -137,14 +113,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     block(a, dl, -WT, 0, true); block(b - POST, b, -WT, 0);
     // 문: 교무실과 같은 여닫이 유리문. 오른쪽 경첩으로 안쪽에 열리고, 손잡이 옆 가운데 기둥에 도어락이 있다 (비밀번호는 festival.js)
     const px = dl - POST / 2, pad = new THREE.Box3(new THREE.Vector3(dl - POST - 0.03, 1.1, -0.02), new THREE.Vector3(dl + 0.02, 1.45, 0.05)), own = [];
-    const { door, update } = glassDoor(kit, g, own, { door0: dl, D: -0.1, Z, lock: 'code', right: true, whole: true, pad });
-    for (const k of own) {                                                            // 문짝의 충돌 상자는 세계 좌표로 옮겨 두고, 문이 움직이면 glassDoor가 고친다
-      const v = new THREE.Vector3(k.x, 0, k.z).applyMatrix4(K.side);
-      k.turn = Math.atan2(-K.side.elements[2], K.side.elements[0]);
-      colliders.push(k.world = { x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.turn, low: k.low });
-    }
-    updates.push(update);
-    toWorld(g, door, o.room);
+    mount(glassDoor(kit, g, own, { door0: dl, D: -0.1, Z, lock: 'code', right: true, whole: true, pad }), own, g, o.room);
     put('dark', slab(px - 0.032, px + 0.032, 1.2, 1.35, 0, 0.022)); put('homeFront', cell(new THREE.PlaneGeometry(0.06, 0.142).translate(px, 1.275, 0.0232), 'keypad'));
     put('steel', slab(px - 0.034, px + 0.034, 1.35, 1.356, 0, 0.027)); put('exit', slab(px - 0.004, px + 0.004, 1.333, 1.337, 0.022, 0.0245));
   };

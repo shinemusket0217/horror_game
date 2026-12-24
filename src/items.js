@@ -120,7 +120,7 @@ export const ITEMS = {
   fuse: { label: '퓨즈', model: fuseModel, icon: 'fuse' },
   councilKey: { label: '학생자치실 열쇠', short: '자치실 열쇠', model: keyModel, icon: 'key' },
   battery: { label: '건전지', model: batteryModel, icon: 'battery' },
-  artKey: { label: '미술실 열쇠', model: keyModel, icon: 'key' },
+  artKey: { label: '미술 교과실 열쇠', model: keyModel, icon: 'key' },
 };
 
 // 바닥·책상 위에 놓인 주울 물건. 교실 안 interactables에 넣는다.

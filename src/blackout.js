@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { dripSound, echoStep, farCreakSound, flickerSound, batterySound } from './audio.js';
 
 // 손전등이 꺼지는 대목 (한 번만 일어난다)
-//   idle → (미술준비실의 금 간 벽을 봤다) → dying 깜빡이다 꺼진다 → flat 교무실에서 챙겨 둔 건전지가 있다
-//        → changing 갈아 끼운다 → spare 조금 어둡게 켜진다 → (켠 채 미술실을 나선다) → dying 다시 꺼진다. 다 써 가던 건전지였다
+//   idle → (미술 교과실의 금 간 벽을 봤다) → dying 깜빡이다 꺼진다 → flat 교무실에서 챙겨 둔 건전지가 있다
+//        → changing 갈아 끼운다 → spare 조금 어둡게 켜진다 → (켠 채 복도로 나선다) → dying 다시 꺼진다. 다 써 가던 건전지였다
 //        → dark 교무실까지 소리만 들으며 간다 → changing 다른 건전지로 간다 → done (좌클릭으로 켠다. 괴물이 나타날 자리)
 const LOOK = 1.5, WAIT = [2.6, 4.5];             // 벽을 이만큼 비추면 본 것으로 친다. 그러고 나서 깜빡이기까지 (비추기만 했을 때 / E로 살펴봤을 때)
 const DYING = [[0, 1], [0.1, 0.12], [0.2, 1], [1.0, 1], [1.08, 0.25], [1.2, 0.9], [1.6, 0.6], [1.7, 0.04], [1.95, 0.6], [2.7, 0.4], [2.82, 0], [3.25, 0], [3.33, 0.3], [3.55, 0]];
-const SPARE = 0.75, OUT = 0.9;                   // 갈아 끼운 건전지의 밝기, 미술실을 나선 뒤 깜빡이기까지
+const SPARE = 0.75, OUT = 0.9;                   // 갈아 끼운 건전지의 밝기, 복도로 나선 뒤 깜빡이기까지
 const GOAL = 2.8, CHANGE = 2.5;                  // 꺼지고 목표가 뜨기까지, 건전지를 가는 데 걸리는 시간
 const DRIP = { every: 2.3, far: 24, near: 3.2, hush: 7 };       // 물방울: 간격, 들리는 거리, 화장실 문 앞에 이만큼 다가가면 hush초 동안 뚝 그친다
 const STEPS = [[13, 1, 3.4], [44, 2, 4.2], [74, 1, 2.0]];       // 이만큼 걸은 뒤 멈춰 서면 뒤에서 [발소리 수, 거리]
@@ -16,7 +16,7 @@ const CREAK = 33;                                // 이만큼 걸으면 지나�
 const curve = (keys, i, t) => { const [t0, a] = keys[i - 1], [t1, b] = keys[i]; return a + (b - a) * (t - t0) / (t1 - t0); };
 
 export class Blackout {
-  // drips: 화장실 문 자리, wall: 금 간 벽의 자리(월드), rooms: 갈아 끼운 건전지가 버티는 방들(미술실, 준비실)
+  // drips: 화장실 문 자리, wall: 금 간 벽의 자리(월드), rooms: 갈아 끼운 건전지가 버티는 방들(미술실, 미술 교과실)
   // on: spare() 챙겨 둔 건전지가 있는가, died(state) 꺼졌다, goal(state) 목표를 띄울 때, changed(state) 다 갈았다
   constructor({ drips, wall, rooms, on }) {
     this.on = on; this.rooms = rooms; this.wall = wall; this.drips = drips.map((pos) => ({ pos }));

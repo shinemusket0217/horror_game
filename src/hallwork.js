@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { TEX as T, part, tube, merge, matrix, boxUV } from './classroom.js';
-import { HALL_SHEET, HOME_SHEET } from './textures.js';
+import { HALL_SHEET, HOME_SHEET, LEAF } from './textures.js';
 import { wallUV } from './corridor.js';
 import { hallKit } from './hallkit.js';
 import { railWindowMaterials } from './railwindow.js';
+import { hinged } from './glasskit.js';
 
 // 복도를 꾸미는 도구. 북쪽 복도(northhall.js)와 홈베이스(homebase.js)가 같이 쓴다: 재질, 낡은 벽과 금, 사물함, 잠긴 문, 이름표.
 // at(m)으로 지금 다루는 벽의 좌표계를 정한다: x = 벽을 마주 볼 때 왼쪽에서 오른쪽, y = 바닥에서, z = 벽면에서 복도 쪽.
@@ -95,6 +96,37 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
     position: new THREE.Vector3((a + b) / 2, 1.02, -0.02), box: new THREE.Box3(new THREE.Vector3(a, 0, -0.13), new THREE.Vector3(b, h, 0.03)),
     rattle: rattler(leaf), inside: (x, z) => x > a - 1 && x < b + 1 && z > 0 && z < 1.9,
   }, room);
+  // 여닫이문을 단다: 문의 움직임(glasskit.js의 hinged)은 벽의 좌표로 셈하므로, 충돌 상자(own)는 세계 좌표로 옮겨 두고 문이 움직이면 거기서 고친다
+  const mount = ({ door, update }, own, g, room) => {
+    for (const k of own) {
+      const v = new THREE.Vector3(k.x, 0, k.z).applyMatrix4(side);
+      k.turn = Math.atan2(-side.elements[2], side.elements[0]);
+      colliders.push(k.world = { x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.turn, low: k.low });
+    }
+    updates.push(update); toWorld(g, door, room);
+    return door;
+  };
+  // 둥근 손잡이가 달린 나무 여닫이문 한 짝 (치수는 textures.js의 LEAF). a~b 사이에 달려 안쪽(-z)으로 열린다. right: 경첩이 오른쪽, h: 문짝 높이, D: 벽의 가운데
+  const knobDoor = (a, b, { Z, D = Z, h = LEAF.h, right = false, lock = false, room }) => {
+    const g = frameAt()((a + b) / 2), LW = b - a - 0.012, way = right ? -1 : 1, own = [], leaf = new THREE.Group(), t = 0.02, { win, bead, knob } = LEAF;
+    const X = (u) => way * (1 - u / LEAF.w) * LW, Yy = (v) => v / LEAF.h * h, dot = (geo, u) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u / LEAF.w, 1.5 / LEAF.h); return geo; };
+    leaf.position.set(right ? b - 0.006 : a + 0.006, 0, Z); leaf.userData.dynamic = true;
+    const rect = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => new THREE.Vector2(x, y)), [w0, w1] = [X(win[0]), X(win[1])].sort((p, q) => p - q), [y0, y1] = [Yy(win[2]), Yy(win[3])];
+    const shape = new THREE.Shape(rect(Math.min(0, way * LW), Math.max(0, way * LW), 0, h)); shape.holes.push(new THREE.Path(rect(w0, w1, y0, y1).reverse()));
+    const board = new THREE.ExtrudeGeometry(shape, { depth: t * 2, bevelEnabled: false }).translate(0, 0, -t), pos = board.attributes.position, uv = board.attributes.uv, caps = board.groups[0].count;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, i < caps ? 1 - way * pos.getX(i) / LW : 0.03 + (pos.getZ(i) + t) * 0.4, pos.getY(i) / h);
+    const geos = [board], steel = [], [kx, ky] = [X(knob[0]), Yy(knob[1])], turned = new THREE.LatheGeometry([[0, 0], [0.036, 0], [0.034, 0.006], [0.014, 0.01], [0.012, 0.03], [0.022, 0.036], [0.028, 0.048], [0.026, 0.062], [0.016, 0.068], [0, 0.068]].map(([r, y]) => new THREE.Vector2(r, y)), 20);
+    for (const s of [-1, 1]) {
+      const z = s * (t + 0.003);
+      for (const q of [[w0 - bead, w0, y0 - bead, y1 + bead], [w1, w1 + bead, y0 - bead, y1 + bead], [w0, w1, y0 - bead, y0], [w0, w1, y1, y1 + bead]]) geos.push(dot(slab(...q, z - 0.004, z + 0.004), win[0] + 0.02));
+      steel.push(turned.clone().applyMatrix4(matrix(kx, ky, s * t, s * Math.PI / 2, 0, 0)));
+    }
+    geos.push(dot(part(0.004, 0.013, 0.002, kx, ky, t + 0.0685), win[1] - 0.02));      // 열쇠구멍은 바깥쪽에만
+    const body = new THREE.Mesh(merge(geos), M.leaf ||= std({ map: T.knobDoorTexture(), roughness: 0.6 })), glass = new THREE.Mesh(new THREE.PlaneGeometry(w1 - w0, y1 - y0).translate((w0 + w1) / 2, (y0 + y1) / 2, 0), M.glass), grip = new THREE.Mesh(merge(steel), M.steel);
+    body.castShadow = body.receiveShadow = grip.receiveShadow = true; glass.renderOrder = 1;
+    leaf.add(body, glass, grip);
+    return mount(hinged(leaf, g, own, { door0: a, LW, D, Z, lock, right }), own, g, room);
+  };
   // 흰 철문 (잠김). y0: 바닥에서 떠 있는 높이
   const steelDoor = (a, b, room, { y0 = 0.12, y1 = 2.14, depth = WT, label = true, recess = 0 } = {}) => {
     const c = (a + b) / 2, g = frameAt()(c), t = 0.05;
@@ -173,6 +205,6 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
   };
   return {
     M, std, updates, roots, SKIN, at: (m) => { side = m; }, get side() { return side; },
-    put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, steelDoor, plate, locker, beige, two, extinguisher, face, flush, ...kit,
+    put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, knobDoor, steelDoor, plate, locker, beige, two, extinguisher, face, flush, ...kit,
   };
 }

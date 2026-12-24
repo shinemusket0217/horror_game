@@ -1,50 +1,30 @@
 import * as THREE from 'three';
-import { TEX as T, part, tube, merge, matrix, doorLeaf } from './classroom.js';
+import { TEX as T, part, merge, matrix } from './classroom.js';
 import { hallWork } from './hallwork.js';
-import { hinged } from './glasskit.js';
 import { TOOLS, BRICK } from './textures.js';
 
-// 미술준비실. 미술실 안쪽의 여닫이문으로 들어간다 (맵의 "innerDoors"에서 이 방과 이어진 문). 복도 쪽 미닫이문은 안에서 선반에 막혀 있다.
-//   문 옆의 캐비닛: 닫힌 문 앞으로 밀어 막을 수 있다 | 남쪽 벽: 공구판과 대여 장부 | 동쪽 벽: 금이 간 벽 (뒤는 체육관 위쪽)
+// 미술 교과실. 복도의 여닫이문으로 들어간다 (northhall.js의 leaf. 1학년부에 있던 열쇠로 연다). 안쪽의 문은 미술실로 이어진다 (맵의 "innerDoors")
+//   복도 문 옆의 캐비닛: 닫힌 문 앞으로 밀어 막을 수 있다 | 남쪽 벽: 공구판과 대여 장부 | 동쪽 벽: 금이 간 벽 (뒤는 체육관 위쪽)
 // 벽마다 좌표계가 하나씩 (northhall.js와 같다): x = 벽을 마주 볼 때 왼쪽에서 오른쪽, z = 벽에서 방 안쪽
 export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, skirting, colliders, interactables }) {
   const t = WALL / 2, x0 = room.x + t, x1 = room.x + room.w - t, z0 = room.z + t, z1 = room.z + room.d - t;
   const K = hallWork(scene, { Y, CH, rand: T.rng(3107), zones: [`room:${room.name}`], zoneAt: () => 0, wall, wood, skirting, colliders, interactables });
-  const { M, std, updates, at, put, slab, beam, block, crack, paint, frameAt, toWorld } = K, rand = T.rng(911);
+  const { M, std, updates, at, put, slab, beam, block, crack, paint, frameAt, toWorld, knobDoor } = K, rand = T.rng(911);
   const cabinetMat = std({ color: 0x7f8785, roughness: 0.5, metalness: 0.3 }), HIGH = 2.1;
+  const entry = interactables.find((it) => it.kind === 'swing' && it.room === room.name), at0 = room.doors[0];      // 복도에서 들어오는 문
 
-  // ── 미술실에서 들어오는 여닫이문 ── 이쪽(방 안)으로 열린다. x = -세계 x, +z = 미술실 쪽
+  // ── 미술실로 이어지는 여닫이문 ── 이쪽(방 안)으로 열린다. x = -세계 x, +z = 미술실 쪽
   at(matrix(0, 0, door.z, 0, Math.PI, 0));
-  const a = -door.x - door.width / 2, b = a + door.width, F = 0.04, ga = frameAt()((a + b) / 2);
-  for (const u of [a, b - F]) beam(u, u + F, 0, HIGH, -t - 0.015, t + 0.015);
+  const a = -door.x - door.width / 2, b = a + door.width, F = 0.04;
+  for (const u of [a, b - F]) { beam(u, u + F, 0, HIGH, -t - 0.015, t + 0.015); block(u, u + F, -t, t); }
   beam(a, b, HIGH - F, HIGH, -t - 0.015, t + 0.015);
   put('alu', slab(a + F, b - F, 0, 0.008, -t, t));
-  for (const u of [a, b - F]) block(u, u + F, -t, t);
-  const LW = door.width - F * 2 - 0.012, LH = HIGH - F - 0.015, Z = -t + 0.022, leaf = new THREE.Group();
-  leaf.position.set(a + F + 0.006, 0, Z); leaf.userData.dynamic = true;
-  {
-    const geo = doorLeaf(LW, LH, 0.04).translate(LW / 2, LH / 2 + 0.01, 0), { start, count } = geo.groups[1], pos = geo.attributes.position, uv = geo.attributes.uv;
-    for (let i = start; i < start + count; i++) uv.setXY(i, 0.03 + (pos.getZ(i) + 0.02) * 0.4, pos.getY(i) / LH);
-    geo.clearGroups();
-    const board = new THREE.Mesh(geo, std({ map: T.doorTexture(), roughness: 0.6 })), glass = new THREE.Mesh(new THREE.PlaneGeometry(LW * 0.16, LH * 0.29).translate(LW / 2, LH * 0.755, 0), M.glass), knobs = [];
-    for (const s of [-1, 1]) knobs.push(tube(0.026, 0.012, LW - 0.07, 0.98, s * 0.026, Math.PI / 2), tube(0.012, 0.05, LW - 0.07, 0.98, s * 0.045, Math.PI / 2), tube(0.028, 0.03, LW - 0.07, 0.98, s * 0.075, Math.PI / 2));
-    const knob = new THREE.Mesh(merge(knobs), M.steel);
-    board.castShadow = board.receiveShadow = knob.receiveShadow = true; glass.renderOrder = 1;
-    leaf.add(board, glass, knob);
-  }
-  const own = [], { door: gate, update } = hinged(leaf, ga, own, { door0: a + F, LW, D: Z - 0.05, Z });
-  for (const k of own) {
-    const v = new THREE.Vector3(k.x, 0, k.z).applyMatrix4(K.side);
-    k.turn = Math.PI;
-    colliders.push(k.world = { x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.turn, low: k.low });
-  }
-  updates.push(update);
-  toWorld(ga, gate, room.name);
+  knobDoor(a + F, b - F, { Z: -t + 0.022, h: HIGH - F - 0.015, room: room.name });
 
-  // ── 문 옆의 철제 캐비닛 ── 문을 닫고 옆으로 밀면 문이 막힌다
-  at(matrix(0, 0, z0, 0, 0, 0));
+  // ── 서쪽 벽: 복도로 나가는 문 옆의 철제 캐비닛 ── 문을 닫고 옆으로 밀면 문이 막힌다. x = -세계 z
+  at(matrix(x0, 0, 0, 0, Math.PI / 2, 0));
   {
-    const w = 1.06, h = 1.86, dp = 0.42, near = 0.1, c1 = door.x, c0 = door.x - door.width / 2 - 0.16 - w / 2, g = frameAt()(c0), body = new THREE.Group(), geos = [part(w, h - 0.05, dp - 0.02, 0, h / 2 + 0.025, near + dp / 2 - 0.01)], darks = [part(w - 0.04, 0.05, dp - 0.06, 0, 0.025, near + dp / 2)];
+    const w = 1.06, h = 1.86, dp = 0.42, near = 0.1, c1 = -at0.z, c0 = c1 + at0.width / 2 + 0.16 + w / 2, g = frameAt()(c0), body = new THREE.Group(), geos = [part(w, h - 0.05, dp - 0.02, 0, h / 2 + 0.025, near + dp / 2 - 0.01)], darks = [part(w - 0.04, 0.05, dp - 0.06, 0, 0.025, near + dp / 2)];
     for (const s of [-1, 1]) {
       geos.push(part(w / 2 - 0.012, h - 0.09, 0.018, s * w / 4, h / 2 + 0.025, near + dp - 0.011));
       darks.push(part(0.016, 0.13, 0.024, s * 0.05, 1.0, near + dp + 0.008));
@@ -55,21 +35,21 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
     body.position.x = c0; body.userData.dynamic = true; g.add(body);
     const shut = block(c0 - w / 2, c0 + w / 2, 0, near + dp), box = new THREE.Box3(new THREE.Vector3(c0 - w / 2, 0, near), new THREE.Vector3(c0 + w / 2, h, near + dp + 0.02));
     let k = 0, to = 0, who = null;
-    const place = () => { const x = c0 + (c1 - c0) * k * k * (3 - 2 * k); body.position.x = shut.x = x; box.min.x = x - w / 2; box.max.x = x + w / 2; };
+    const place = () => { const x = c0 + (c1 - c0) * k * k * (3 - 2 * k); body.position.x = x; shut.z = -x; box.min.x = x - w / 2; box.max.x = x + w / 2; };
     updates.push((dt) => {
       if (k === to) return;
       k = to ? Math.min(1, k + dt / 1.5) : Math.max(0, k - dt / 1.5);
       place();
-      const edge = z0 + near + dp + 0.21;                                              // 밀려오는 자리에 서 있으면 앞으로 비켜난다
-      if (who && who.z < edge && Math.abs(who.x - shut.x) < w / 2 + 0.2) who.z = edge;
+      const edge = x0 + near + dp + 0.21;                                              // 밀려오는 자리에 서 있으면 앞으로 비켜난다
+      if (who && who.x < edge && Math.abs(who.z - shut.z) < w / 2 + 0.2) who.x = edge;
     });
     toWorld(g, {
       kind: 'push', box, position: new THREE.Vector3(c0, 1, near + dp), get label() { return to ? '캐비닛 치우기' : '캐비닛으로 문 막기'; },
-      get refuse() { return gate.opened ? '(문부터 닫아야 한다)' : ''; },
+      get refuse() { return entry.opened ? '(문부터 닫아야 한다)' : ''; },
       toggle(p) { if (k !== to) return false; to = 1 - to; who = p; return true; }, set() { k = to = 0; place(); },
-      inside: (x, d) => d > 0 && d < 2.2 && x > c0 - 1.6 && x < c1 + 1.6,
+      inside: (x, d) => d > 0 && d < 2.2 && x > c1 - 1.6 && x < c0 + 1.6,
     }, room.name);
-    Object.defineProperty(gate, 'blocked', { get: () => (to || k ? '(캐비닛에 막혀 열리지 않는다)' : '') });
+    Object.defineProperty(entry, 'blocked', { get: () => (to || k ? '(캐비닛에 막혀 열리지 않는다)' : '') });
   }
 
   // ── 남쪽 벽: 작업대, 공구판, 대여 장부 ── x = -세계 x
@@ -92,10 +72,10 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
     toWorld(g, { kind: 'read', label: '대여 장부 보기', image: log.image, position: new THREE.Vector3(lu, ly, 0.02), box: box3(lu - lw / 2, lu + lw / 2, ly - lh / 2, ly + lh / 2, 0.05), inside: stand }, room.name);
   }
 
-  // ── 서쪽 벽: 복도 쪽 미닫이문을 막고 선 선반 ── x = -세계 z
+  // ── 서쪽 벽: 문의 남쪽에 선 선반 ── x = -세계 z
   at(matrix(x0, 0, 0, 0, Math.PI / 2, 0));
   {
-    const c = -(room.doors[0].z), w = 2.0, u0 = c - w / 2, u1 = c + w / 2, d0 = 0.06, d1 = 0.5;
+    const u0 = -z1 + 0.08, u1 = -at0.z - at0.width / 2 - 0.14, d0 = 0.06, d1 = 0.5;
     for (const u of [u0, u1 - 0.035]) for (const d of [d0, d1 - 0.035]) put('steel', slab(u, u + 0.035, 0, 1.9, d, d + 0.035));
     for (const y of [0.12, 0.62, 1.14, 1.66]) beam(u0, u1, y, y + 0.025, d0, d1);
     for (const y of [0.145, 0.645, 1.165, 1.685]) for (let u = u0 + 0.06; u < u1 - 0.3;) {     // 상자들

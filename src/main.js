@@ -505,6 +505,7 @@ function changeCells(pos) {
   player.frozen = true;
   blackout.change(pos);
 }
+const artDoor = (room.interactables || []).find((i) => i.lock === 'artKey');      // 미술 교과실의 복도 쪽 문
 const crackedWall = (room.interactables || []).find((i) => i.cue === 'blackout');
 const blackout = new Blackout({
   drips: room.drips || [], wall: crackedWall?.position, rooms: room.art || [],
@@ -1060,27 +1061,26 @@ const SCENES = {
     player.pos.set(it.position.x + (east ? 0.85 : 0), 0, it.position.z + (east ? 0 : -1.0));      // 컴퓨터는 남쪽 벽, 열쇠는 문 쪽(동쪽)에서
     player.yaw = east ? Math.PI / 2 : Math.PI; player.pitch = Math.atan2(it.position.y - room.groundY - player.eye, east ? 0.85 : 1.0);
   },
-  art() {                                                 // 미술실의 잠긴 문 앞(열쇠를 들고)과 준비실 안을 오간다
+  art() {                                                 // 미술 교과실의 잠긴 문 앞(열쇠를 들고)과 방 안을 오간다
     const locked = SCENES.art.locked = !SCENES.art.locked;
     SCENES.gone();
-    const it = interactables.find((i) => i.kind === 'swing' && i.room === (locked ? '미술실1' : '미술준비실'));
-    if (!it) return;
-    const at = it.frame.localToWorld(it.box.getCenter(new THREE.Vector3()));
-    player.pos.set(at.x + (locked ? -1.1 : 0.3), 0, at.z + (locked ? 0 : 2.0)); player.yaw = locked ? -Math.PI / 2 : -2.1; player.pitch = -0.05;
-    if (locked) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else for (const d of interactables) if (d.lock === 'artKey') d.locked = false;
+    if (!artDoor) return;
+    const at = artDoor.frame.localToWorld(artDoor.box.getCenter(new THREE.Vector3()));
+    player.pos.set(at.x + (locked ? -1.3 : 1.6), 0, at.z); player.yaw = -Math.PI / 2; player.pitch = -0.05;
+    if (locked) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else artDoor.locked = false;
     takeCell();
   },
-  flashDies() {                                           // 준비실의 금 간 벽 앞에서 손전등이 깜빡이다 꺼진다
+  flashDies() {                                           // 미술 교과실의 금 간 벽 앞에서 손전등이 깜빡이다 꺼진다
     SCENES.gone(); holdLight();
     const w = blackout.wall;
     if (!w) return;
     player.pos.set(w.x - 1.9, 0, w.z); player.yaw = -Math.PI / 2; player.pitch = -0.06;
     blackout.start(); openWay();
   },
-  darkWalk() {                                            // 손전등이 꺼진 채 미술실 앞 복도에 선다. 교무실까지 걸어가며 소리를 듣는다
+  darkWalk() {                                            // 손전등이 꺼진 채 미술 교과실 앞 복도에 선다. 교무실까지 걸어가며 소리를 듣는다
     SCENES.gone(); holdLight();
     quickbar.remove('battery'); blackout.start(); blackout.dud = true; blackout.kill(); openWay();
-    player.pos.set(55.4, 0, 13.2); player.yaw = Math.PI; player.pitch = -0.02;
+    player.pos.set(55.4, 0, 18); player.yaw = Math.PI; player.pitch = -0.02;
   },
   battery() {                                             // 교무실 건전지 상자 앞 (손전등이 꺼진 채)
     SCENES.gone(); holdLight();
@@ -1097,12 +1097,12 @@ const SCENES = {
   },
   model() {                                               // 괴물의 선 모습: 불 켠 채 복도에서 둘러본다
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
-    player.pos.set(55.4, 0, 13.2); player.yaw = Math.PI; player.pitch = 0.08;
-    lurker?.stand(new THREE.Vector3(55.4, room.groundY, 16.4), Math.PI);
+    player.pos.set(55.4, 0, 18); player.yaw = Math.PI; player.pitch = 0.08;
+    lurker?.stand(new THREE.Vector3(55.4, room.groundY, 21.2), Math.PI);
   },
-  maul() {                                                // 괴물에게 잡혔을 때: 미술실 앞 복도에 서 있으면 곧 등 뒤에서 덮친다
+  maul() {                                                // 괴물에게 잡혔을 때: 미술 교과실 앞 복도에 서 있으면 곧 등 뒤에서 덮친다
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
-    player.pos.set(55.4, 0, 13.2); player.yaw = Math.PI; player.pitch = -0.02;
+    player.pos.set(55.4, 0, 18); player.yaw = Math.PI; player.pitch = -0.02;
     maulIn = 1.6;
   },
   rush() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(0.5); },                     // 안 숨고 버틴다
@@ -1119,7 +1119,7 @@ function sceneIn() { resetStory('hide'); intruder.start(frontDoor.frame); beginH
 function sceneHide() { sceneIn(); setHidden(true); updateHidden(0); }
 function takeCell() { gotCell = true; for (const it of interactables) if (it.kind === 'battery') it.object.visible = false; return quickbar.add('battery'); }
 function holdLight() { takeCell(); if (officeKey) { officeKey.taken = true; officeKey.object.visible = false; } if (quickbar.held !== 'flashlight') quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
-function openWay() { for (const it of interactables) if (it.kind === 'swing' && (it.room === '미술실1' || it.room === '미술준비실')) { it.locked = false; it.set(true); } }      // 준비실에서 복도까지
+function openWay() { if (artDoor) { artDoor.locked = false; artDoor.set(true); } }      // 미술 교과실에서 복도로
 function sceneLight() { quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
 // 층 고르기: 고른 층으로 다시 연다
 const floorBox = document.getElementById('floors'), floorNow = params.get('floor') ?? '4';
@@ -1222,15 +1222,14 @@ function interact() {
     toast('열쇠로 잠금을 풀었다', 1800);
     return;
   }
-  if (aimed.kind === 'push') {                        // 미술준비실 캐비닛
+  if (aimed.kind === 'push') {                        // 미술 교과실 캐비닛
     if (aimed.refuse) toast(aimed.refuse, 1800); else if (aimed.toggle(player.pos)) dragSound(1.5, doorSpot(aimed));
     return;
   }
   if (aimed === officeDoor && !aimed.opened && officeKey?.taken && !gotCell) { toast('(조금 더 수색해보자)', 2000); return; }      // 건전지를 두고 나가려 한다. 소리는 내지 않는다
   if (aimed === officeDoor && !aimed.opened && lurker && blackout.state === 'done' && !lurker.seen) { toast('(손전등부터 켜 보자)', 2000); return; }
   if (aimed.kind === 'swing' && aimed.blocked) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); toast(aimed.blocked, 1800); return; }
-  if (aimed.kind === 'swing' && aimed.slide) { if (aimed.toggle(aimed.opened ? DOOR_SHUT : DOOR_OPEN)) doorSound(aimed.opened, doorSpot(aimed)); return; }     // 미술실의 나무 미닫이문
-  if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실, 학생자치실, 1학년부의 유리문
+  if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실, 학생자치실, 1학년부의 유리문, 미술 교과실의 나무문
   if (aimed.kind === 'open') {                        // 교무실의 장, 서랍, 전자레인지
     if (aimed.locked) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); return; }
     const sec = aimed.toggle();

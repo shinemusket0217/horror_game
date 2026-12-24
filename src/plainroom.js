@@ -6,7 +6,7 @@ import { CHAT } from './festival.js';
 
 // 아직 꾸미지 않은 방: 이야기에 필요한 것만 둔다. 맵의 방에 "interior": "council" | "grade"가 있으면 school.js가 부른다.
 //   council 학생자치실: 책상과 켜져 있는 컴퓨터 (메신저 대화 = festival.js의 CHAT)
-//   grade   1학년부: 책상과 그 위의 미술실 열쇠
+//   grade   1학년부: 책상과 그 위의 미술 교과실 열쇠
 // 좌표는 office.js와 같다 (원점 = 문 반대편 벽의 가운데, +z = 문 쪽)
 const TOP = 0.73, DW = 1.4, DD = 0.7;
 
