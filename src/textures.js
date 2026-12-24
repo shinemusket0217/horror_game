@@ -196,15 +196,32 @@ export function hallSheetTexture() {
     if (name === 'board') {                                                    // 남색 틀, 바랜 천, 남은 종이들
       ctx.fillStyle = '#6f7355'; ctx.fillRect(16, 56, w - 32, h - 72); stains(ctx, w, h, rand, 24, '60,60,30', 130, 0.22);
       ctx.fillStyle = '#b9b7a6'; ctx.font = `bold 30px ${KO_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('알 림 판', w / 2, 30);
-      const notes = [[70, 90, 150, 212, '가정통신문', -0.02], [250, 100, 210, 150, '동아리 모집', 0.03], [505, 84, 150, 212, '분실물 안내', 0.015], [700, 110, 140, 198, '복도 우측통행', -0.05], [300, 285, 170, 104, '청소 당번', -0.03], [880, 260, 96, 130, '', 0.2]];
-      for (const [nx, ny, nw, nh, t, a] of notes) {
-        ctx.save(); ctx.translate(nx + nw / 2, ny); ctx.rotate(a);
-        ctx.fillStyle = 'rgba(20,18,10,0.35)'; ctx.fillRect(-nw / 2 + 4, 5, nw, nh);
-        ctx.fillStyle = ['#b8b09a', '#aeb0a2', '#b5a88a'][Math.floor(rand() * 3)]; ctx.beginPath(); ctx.moveTo(-nw / 2, 0); ctx.lineTo(nw / 2, 0); ctx.lineTo(nw / 2, nh * (0.6 + rand() * 0.4));
-        for (let i = 9; i >= 0; i--) ctx.lineTo(-nw / 2 + nw * i / 10, nh * (0.93 + rand() * 0.07)); ctx.closePath(); ctx.fill();      // 아래가 뜯겨 나간 종이
-        if (t) { ctx.fillStyle = 'rgba(40,36,30,0.85)'; ctx.font = `bold 21px ${KO_FONT}`; ctx.fillText(t, 0, 26, nw - 16); ctx.fillStyle = 'rgba(50,46,38,0.5)'; for (let i = 0; i < (nh - 70) / 13; i++) ctx.fillRect(-nw / 2 + 12, 46 + i * 13, (nw - 24) * (0.5 + rand() * 0.5), 2.4); }
-        ctx.fillStyle = '#5c201b'; ctx.beginPath(); ctx.arc(0, 8, 5, 0, 7); ctx.fill(); ctx.restore();
+      // 포스터 말고는 다 찢겨 나갔다. 남은 조각의 꼭짓점 [x, y, 1 = 여기서 다음까지 찢긴 가장자리]
+      const notes = [
+        [70, 90, 150, 212, '가정통신문', -0.04, [[0, 0], [150, 0, 1], [118, 62, 1], [62, 88, 1], [30, 150, 1], [0, 128]]],
+        [250, 100, 210, 150, '동아리 모집', 0.05, [[0, 0], [122, 0, 1], [104, 40, 1], [128, 74, 1], [52, 98, 1], [0, 84]]],
+        [262, 214, 210, 110, '', -0.32, [[60, 0, 1], [150, 14, 1], [118, 70, 1], [40, 52, 1]]],
+        [716, 104, 140, 198, '복도 우측통행', -0.08, [[0, 0], [140, 0], [140, 58, 1], [92, 46, 1], [48, 92, 1], [0, 74]]],
+        [742, 236, 140, 130, '', 0.42, [[10, 0, 1], [96, 18, 1], [110, 74, 1], [44, 60, 1]]],
+        [300, 306, 170, 104, '청소 당번', -0.06, [[44, 0], [170, 0], [170, 34, 1], [118, 30, 1], [84, 62, 1]]],
+        [884, 118, 96, 130, '', 0.12, [[0, 0], [96, 0, 1], [70, 26, 1], [38, 22, 1], [0, 50]]],
+        [872, 268, 96, 130, '', 0.2, [[14, 0], [82, 0, 1], [66, 30, 1], [30, 40, 1]]],
+        [92, 318, 110, 80, '', -0.1, [[10, 0], [92, 0, 1], [60, 30, 1], [28, 24, 1]]],
+      ];
+      for (const [nx, ny, nw, nh, t, a, shape] of notes) {
+        ctx.save(); ctx.translate(nx + nw / 2, ny); ctx.rotate(a); ctx.translate(-nw / 2, 0);
+        const { inner, outer } = ripped(shape, rand);
+        ctx.save(); ctx.translate(4, 5); ctx.fillStyle = 'rgba(20,18,10,0.4)'; pathOf(ctx, outer); ctx.fill(); ctx.restore();
+        ctx.fillStyle = '#d3cebf'; pathOf(ctx, outer); ctx.fill();                          // 찢긴 자리에 드러난 하얀 속
+        ctx.fillStyle = ['#a49c86', '#9a9c8e', '#a19478'][Math.floor(rand() * 3)]; pathOf(ctx, inner); ctx.fill(); ctx.clip();
+        if (t) { ctx.fillStyle = 'rgba(40,36,30,0.75)'; ctx.font = `bold 21px ${KO_FONT}`; ctx.fillText(t, nw / 2, 26, nw - 16); }
+        ctx.fillStyle = 'rgba(50,46,38,0.42)'; for (let i = 0; i < (nh - 60) / 13; i++) ctx.fillRect(12, 46 + i * 13, (nw - 24) * (0.5 + rand() * 0.5), 2.4);
+        ctx.restore();
+        if (shape[0][2]) continue;                                                         // 떨어져 걸린 조각에는 압정이 없다
+        ctx.save(); ctx.translate(nx + nw / 2 + (shape[0][0] + shape[1][0]) / 2 - nw / 2, ny + 8); ctx.fillStyle = '#5c201b'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill(); ctx.restore();
       }
+      // 종이가 뜯겨 나가고 압정만 남은 자리
+      for (const [x, y] of [[236, 262], [700, 332], [852, 92], [228, 120], [486, 392]]) { ctx.fillStyle = '#c9c4b4'; pathOf(ctx, ripped([[x - 11, y - 4, 1], [x + 9, y - 6, 1], [x + 5, y + 12, 1]], rand, 4, 3).outer); ctx.fill(); ctx.fillStyle = '#5c201b'; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); }
     }
     if (door) {
       ctx.strokeStyle = 'rgba(18,14,8,0.9)'; ctx.lineWidth = 5; ctx.strokeRect(0, 0, w, h);
@@ -320,6 +337,22 @@ export function homeSheetTexture() {
   return tex(c, { repeat: false });
 }
 
+// 종이의 테두리. corners: [x, y, 찢겼는지]를 시계 방향으로. 찢긴 변은 들쭉날쭉하고, 겉장(inner) 바깥으로 하얀 속(outer)이 조금 더 남는다
+function ripped(corners, rand, step = 6, rough = 7, white = 6) {
+  const inner = [], outer = [];
+  corners.forEach(([x, y, torn], i) => {
+    const [X, Y] = corners[(i + 1) % corners.length], l = Math.hypot(X - x, Y - y), nx = (Y - y) / l, ny = -(X - x) / l, n = torn ? Math.max(2, Math.round(l / step)) : 1, ph = rand() * 6;
+    for (let k = 0; k < n; k++) {
+      const t = k / n, off = torn && k ? Math.sin(k * 0.55 + ph) * rough * 0.7 + (rand() - 0.5) * rough : 0, px = x + (X - x) * t + nx * off, py = y + (Y - y) * t + ny * off, w = torn && k ? 1 + rand() * white : 0;
+      inner.push([px, py]); outer.push([px + nx * w, py + ny * w]);
+    }
+  });
+  return { inner, outer };
+}
+const pathOf = (ctx, pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
+// 포스터의 모양 (640×900 그림 안): 오른쪽 위 귀퉁이와 왼쪽 아래가 뜯겨 나갔다. 면도 이 모양대로 자른다 (northhall.js)
+export const POSTER = { w: 640, h: 900, ...ripped([[2, 2], [556, 2, 1], [586, 52, 1], [638, 78], [638, 898], [212, 898, 1], [150, 862, 1], [84, 852, 1], [2, 792]], rng(88), 9, 11, 9) };
+
 // 게시판의 축제 포스터: 학생들이 물감과 색연필로 직접 그린 것. 날짜가 1학년부 비밀번호다 (festival.js)
 export function festivalPosterTexture({ month, day }) {
   const W = 640, H = 900, [c, ctx] = canvas(W, H), rand = rng(1717), j = (n) => (rand() - 0.5) * n;
@@ -354,7 +387,11 @@ export function festivalPosterTexture({ month, day }) {
   ctx.fillStyle = 'rgba(70,56,30,0.16)'; ctx.fillRect(0, 0, W, H); stains(ctx, W, H, rand, 14, '74,56,28', 190, 0.24); speckle(ctx, W, H, rand, 3600, '40,30,16', 0.16, 2);
   for (const y of [300, 601]) { ctx.fillStyle = 'rgba(40,30,16,0.2)'; ctx.fillRect(0, y, W, 2.5); ctx.fillStyle = 'rgba(235,226,200,0.3)'; ctx.fillRect(0, y + 2.5, W, 2); }      // 접었던 자국
   peelOff(ctx, W, H, 'festival');
-  for (const [x, y, r] of [[60, 16, -0.5], [W - 60, 16, 0.5]]) { ctx.save(); ctx.translate(x, y); ctx.rotate(r); ctx.fillStyle = 'rgba(196,184,136,0.72)'; ctx.fillRect(-46, -15, 92, 30); ctx.restore(); }      // 테이프
+  {                                                                                   // 뜯겨 나간 귀퉁이: 바깥은 비우고, 찢긴 가장자리에 하얀 속
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); for (const [k, p] of [...POSTER.inner].reverse().entries()) k ? ctx.lineTo(...p) : ctx.moveTo(...p); ctx.closePath(); ctx.fillStyle = '#dcd6c6'; ctx.fill('evenodd');
+    ctx.globalCompositeOperation = 'destination-in'; pathOf(ctx, POSTER.outer); ctx.fill(); ctx.restore();
+  }
+  for (const [x, y, r] of [[60, 16, -0.5]]) { ctx.save(); ctx.translate(x, y); ctx.rotate(r); ctx.fillStyle = 'rgba(196,184,136,0.72)'; ctx.fillRect(-46, -15, 92, 30); ctx.restore(); }      // 테이프
   return tex(c, { repeat: false });
 }
 
@@ -1470,6 +1507,39 @@ export function plankTexture(seed = 111) {
     ctx.fillRect(x, 0, 40, h);
   }
   speckle(ctx, w, h, rand, 4000, '0,0,0', 0.15);
+  return tex(c, { repeat: false });
+}
+
+// 모니터 빛이 번진 자리
+export function screenGlowTexture() {
+  const [c, ctx] = canvas(64), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [k, a] of [[0, 0.55], [0.3, 0.32], [0.6, 0.1], [1, 0]]) g.addColorStop(k, `rgba(200,222,255,${a})`);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 64, 64); ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  return tex(c, { repeat: false });
+}
+// 학생자치실 컴퓨터 화면: 바탕 화면 위에 열려 있는 메신저. chat = [['A' | 'B', 글]…] (festival.js)
+export function messengerTexture(chat) {
+  const W = 1280, H = 720, [c, ctx] = canvas(W, H), rand = rng(77), say = (s, x, y, size, col, o = {}) => { ctx.font = `${o.bold ? 'bold ' : ''}${size}px ${KO_FONT}`; ctx.fillStyle = col; ctx.textAlign = o.align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y); };
+  const round = (x, y, w, h, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); };
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1d3a55'); g.addColorStop(1, '#0f2233'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ['내 PC', '휴지통', '학생회', '축제 포스터', '예산안'].forEach((s, i) => { round(48, 36 + i * 112, 54, 46, 5, ['#9fb4c4', '#8d979c', '#c9a44c', '#a7664e', '#5f8f6a'][i]); say(s, 75, 102 + i * 112, 17, '#d5dde2', { align: 'center' }); });
+  ctx.fillStyle = '#0a141d'; ctx.fillRect(0, H - 40, W, 40); round(10, H - 33, 26, 26, 3, '#5a8fb8'); round(52, H - 36, 176, 32, 3, '#22394c'); say('메신저', 68, H - 20, 16, '#dbe4ea');
+  // 창
+  const X = 270, Y = 18, w = 800, h = 648;
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(X + 8, Y + 8, w, h); ctx.fillStyle = '#b4c3cc'; ctx.fillRect(X, Y, w, h); ctx.fillStyle = '#34495a'; ctx.fillRect(X, Y, w, 42);
+  say('학생회 메신저', X + 18, Y + 21, 19, '#e8eef2', { bold: true }); ['–', '□', '×'].forEach((s, i) => say(s, X + w - 100 + i * 36, Y + 21, 22, '#c3ced6', { align: 'center' }));
+  let y = Y + 60;
+  chat.forEach(([who, s], i) => {
+    const mine = who === 'A'; ctx.font = `23px ${KO_FONT}`; const bw = ctx.measureText(s).width + 34, bx = mine ? X + w - 24 - bw : X + 84;
+    if (!mine) { ctx.fillStyle = '#6f8492'; ctx.beginPath(); ctx.arc(X + 48, y + 23, 22, 0, 7); ctx.fill(); ctx.fillStyle = '#b9c7cf'; ctx.beginPath(); ctx.arc(X + 48, y + 17, 8, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(X + 48, y + 38, 14, Math.PI, 0); ctx.fill(); }
+    round(bx, y, bw, 46, 9, mine ? '#e6d267' : '#eef1f2'); say(s, bx + 17, y + 24, 23, '#1d2226');
+    y += 46 + (chat[i + 1]?.[0] === who ? 8 : 17);
+  });
+  ctx.fillStyle = '#e6ebee'; ctx.fillRect(X, Y + h - 62, w, 62); round(X + w - 96, Y + h - 50, 80, 38, 4, '#c9b64e'); say('전송', X + w - 56, Y + h - 31, 18, '#2a2a20', { align: 'center' }); ctx.fillStyle = '#333'; ctx.fillRect(X + 20, Y + h - 46, 2, 28);
+  // 낡은 화면: 가로줄, 얼룩, 어두운 가장자리
+  for (let k = 0; k < H; k += 3) { ctx.fillStyle = 'rgba(0,0,0,0.1)'; ctx.fillRect(0, k, W, 1); }
+  stains(ctx, W, H, rand, 7, '10,14,10', 170, 0.2);
+  const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.5, W / 2, H / 2, W * 0.62); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.5)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
   return tex(c, { repeat: false });
 }
 

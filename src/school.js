@@ -3,6 +3,7 @@ import { rng, woodTexture, fireDoorTexture, shutterTexture, SHUTTER_SLATS } from
 import { buildClassroom, boxUV, cityBackdrop, FOOTPRINT, SPAWN as CLASS_SPAWN, MOON as CLASS_MOON } from './classroom.js';
 import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
+import { buildPlainRoom } from './plainroom.js';
 import { buildGlassFront } from './glassfront.js';
 import { buildNorthHall } from './northhall.js';
 import { buildHomeBase, homePlan } from './homebase.js';
@@ -27,7 +28,7 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //                  교실을 넣는다. 교실 크기는 그대로 두고, 가장 좁은 교실에도 들어가도록 층 평면 전체를
 //                  같은 비율로 키운다. (문 너비·벽 두께·높이는 그대로) 교실의 복도 쪽 칸막이가 방의
 //                  문 쪽 벽 자리에 오게 돌려서 붙이고, 옆으로 남는 틈은 벽으로 채운다.
-//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js)
+//   interior       방에 "interior": "office"가 있으면 회색 상자 방 안을 교무실로 채운다 (office.js). "council"(학생자치실), "grade"(1학년부)는 필요한 것만 둔다 (plainroom.js)
 //   front          "glass"면 문이 있는 벽을 유리벽과 유리문으로 바꾼다 (교무실은 officefront.js, 나머지는 glassfront.js).
 //   lock           유리문이 잠겨 있다: 여는 열쇠의 이름(items.js). sign: 문에 '관계자외 출입금지'
 //   windows        판자로 막은 창 { x, z, side, width } (바깥벽 위의 점)
@@ -396,7 +397,7 @@ export function buildFloor(scene, map, floorNo) {
   const ceilingHoles = [];     // 타일이 아예 빠진 구멍의 가운데 (ceilinghand.js가 쓴다)
   const extras = [];     // 교실이 아닌 채운 방: 가까울 때만 그린다 (main.js)
   for (const r of plain ? [] : F.rooms) {
-    const make = { office: buildOffice }[r.interior];
+    const make = { office: buildOffice, council: (g, o) => buildPlainRoom(g, o, 'council'), grade: (g, o) => buildPlainRoom(g, o, 'grade') }[r.interior];
     if (!make && !r.front) continue;
     const side = r.doors?.[0]?.side ?? 's', rot = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[side], [ox, oz] = [-Math.sin(rot), -Math.cos(rot)];
     const across = side === 's' || side === 'n';
@@ -409,7 +410,7 @@ export function buildFloor(scene, map, floorNo) {
     g.updateMatrixWorld(true);
     const parts = make ? [make(g, { W, D, H: CH })] : [];
     const front = { W, D, H: CH, wall: M.wall, skirting: M.skirting };
-    if (r.front === 'glass' && make) parts.push(buildOfficeFront(g, front));
+    if (r.front === 'glass' && r.interior === 'office') parts.push(buildOfficeFront(g, front));
     else if (r.front) {                     // 문과 유리 구간의 자리를 이 방의 좌표(x)로 바꾼다
       const lx = (x, z) => g.worldToLocal(new THREE.Vector3(x, Y, z)).x, { lo, hi } = frontRange(r);
       const ends = (across ? [lx(lo, 0), lx(hi, 0)] : [lx(0, lo), lx(0, hi)]).sort((a, b) => a - b);

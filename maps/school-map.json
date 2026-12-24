@@ -967,6 +967,7 @@
      "d": 11.2,
      "id": "4F-04",
      "kind": "office",
+     "interior": "grade",
      "hall": "e",
      "game": "1-8 열쇠",
      "doors": [
@@ -1199,6 +1200,7 @@
      "d": 6.01,
      "front": "glass",
      "lock": "councilKey",
+     "interior": "council",
      "id": "4F-21",
      "kind": "special",
      "doors": [

@@ -196,6 +196,8 @@ const ICONS = {
     <path d="M3 24 H7 M41 24 H45"/><path d="M21 17 V31 M27 17 V31" stroke-width="1.6"/></g></svg>`,
 };
 
+ICONS.artKey = ICONS.councilKey;
+
 export class Quickbar {
   constructor(el, { slots = 5, labels = {} } = {}) {
     this.el = el;

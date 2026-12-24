@@ -5,6 +5,7 @@ import { hallWork } from './hallwork.js';
 import { railWindow } from './railwindow.js';
 import { P as POST, DOOR, HEAD, RAIL, glassKit, glassDoor } from './glasskit.js';
 import { FESTIVAL } from './festival.js';
+import { POSTER } from './textures.js';
 
 // 4층 북쪽 복도 (홈베이스에서 미술실1까지). 실제 복도 사진을 보고 만들었다. 맵의 "northHall"에 적힌 순서대로 양쪽 벽을 세운다.
 //   wall 낡은 벽 | paint 위는 파랑, 가운데 흰 줄, 아래는 회색 벽 | post 스테인리스 기둥 | open 문 없는 문간
@@ -161,9 +162,13 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     const a = z(36.75), b = z(39.45), y0 = 1.12, y1 = 2.24;
     put('locker', slab(a, b, y0, y1, 0.006, 0.05).translate(0, 0, 0)); put('lockerFront', cell(new THREE.PlaneGeometry(b - a, y1 - y0).translate((a + b) / 2, (y0 + y1) / 2, 0.052), 'board'));
     {                                                                               // 축제 포스터: 날짜가 1학년부 비밀번호
-      const q = a + (b - a) * 0.568, y = 1.7, w = 0.476, h = 0.669, map = T.festivalPosterTexture(FESTIVAL);
+      const q = a + (b - a) * 0.568, y = 1.6, w = 0.697, h = 0.98, map = T.festivalPosterTexture(FESTIVAL);
       M.poster = K.std({ map, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      put('poster', new THREE.PlaneGeometry(w, h), matrix(q, y, 0.056, 0, 0, 0.02));
+      const sheet = new THREE.ShapeGeometry(new THREE.Shape(POSTER.outer.map(([u, v]) => new THREE.Vector2(u / POSTER.w - 0.5, 0.5 - v / POSTER.h)))), uv = sheet.attributes.uv;      // 뜯긴 모양대로
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + 0.5, uv.getY(i) + 0.5);
+      put('poster', sheet.scale(w, h, 1), matrix(q, y, 0.056, 0, 0, 0.02));
+      // 찢긴 종이가 사물함 위와 바닥에 떨어져 있다
+      for (const [u, d, y0, r, k] of [[-1.05, 0.2, LOW, 0.4, 1], [-0.72, 0.3, LOW, 2.1, 0.7], [0.62, 0.22, LOW, 1.2, 0.9], [1.0, 0.31, LOW, 2.9, 0.6], [-0.9, 0.66, 0, 0.8, 1.1], [-0.35, 0.85, 0, 2.5, 0.8], [0.55, 0.62, 0, 1.7, 1], [0.85, 0.95, 0, 0.2, 0.7]]) put('white', new THREE.CylinderGeometry(0.09 * k, 0.09 * k, 0.002, 5).scale(1, 1, 0.6), matrix(q + u, y0 + 0.006, d, 0, r, 0));
       toWorld(K.frameAt()(q), { kind: 'read', label: '포스터 보기', image: map.image, position: new THREE.Vector3(q, y, 0.06), box: new THREE.Box3(new THREE.Vector3(q - w / 2, y - h / 2, 0), new THREE.Vector3(q + w / 2, y + h / 2, 0.07)), inside: (x, d) => Math.abs(x - q) < 1.6 && d > 0 && d < 1.9 }, '게시판');
     }
     const u = z(36.42); put('sheet', paint(slab(u - 0.12, u + 0.12, 0.62, 0.8, 0, 0.05), 'white')); put('exit', slab(u - 0.1, u + 0.1, 0.64, 0.78, 0.05, 0.053));

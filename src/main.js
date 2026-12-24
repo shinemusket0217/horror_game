@@ -137,8 +137,10 @@ flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)))
 const LENS = flash.position.clone();
 held.fuse.position.set(0.2, -0.15, -0.42);
 held.fuse.rotation.set(0.25, -1.25, 0.15);
-held.councilKey.position.set(0.13, -0.105, -0.29);
-held.councilKey.rotation.set(-1.05, 0.25, 2.75, 'YXZ');      // 납작한 면을 이쪽으로
+for (const k of [held.councilKey, held.artKey]) {
+  k.position.set(0.13, -0.105, -0.29);
+  k.rotation.set(-1.05, 0.25, 2.75, 'YXZ');      // 납작한 면을 이쪽으로
+}
 let shownItem = null;    // 지금 손에 보이는 물건
 let handLift = 0;        // 0 = 화면 아래로 내림, 1 = 들어 올림
 function updateHand(dt, want) {
@@ -994,7 +996,7 @@ function resetStory(stage) {
   // 물건, 퓨즈, 불
   roomSearched = !first;
   searched.front = searched.back = !first;
-  quickbar.putAway(); quickbar.remove('fuse'); quickbar.remove('flashlight'); quickbar.remove('councilKey');
+  quickbar.putAway(); quickbar.remove('fuse'); quickbar.remove('flashlight'); quickbar.remove('councilKey'); quickbar.remove('artKey');
   shownItem = null; handLift = 0;
   for (const m of Object.values(held)) m.visible = false;
   for (const it of interactables) {
@@ -1064,6 +1066,14 @@ const SCENES = {
     const u = at === 'read' ? it.box.min.x * 0.5 + it.box.max.x * 0.5 : it.box.min.x + 0.12;      // 포스터 가운데 / 문과 도어락 사이
     const p = it.frame.localToWorld(new THREE.Vector3(u, 0, at === 'read' ? 1.1 : 0.9)), q = it.frame.localToWorld(new THREE.Vector3(u, 0, 0));
     player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - q.x, p.z - q.z); player.pitch = at === 'read' ? 0.2 : -0.12;
+  },
+  council() {                                             // 학생자치실 컴퓨터 앞과 1학년부 열쇠 앞을 오간다
+    const at = SCENES.council.at = SCENES.council.at === 'read' ? 'pickup' : 'read';
+    SCENES.gone();
+    const it = interactables.find((i) => i.kind === at && i.room === (at === 'read' ? '학생자치실' : '1학년부')), east = at === 'pickup';
+    if (!it) return;
+    player.pos.set(it.position.x + (east ? 0.85 : 0), 0, it.position.z + (east ? 0 : -1.0));      // 컴퓨터는 남쪽 벽, 열쇠는 문 쪽(동쪽)에서
+    player.yaw = east ? Math.PI / 2 : Math.PI; player.pitch = Math.atan2(it.position.y - room.groundY - player.eye, east ? 0.85 : 1.0);
   },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
@@ -1172,7 +1182,7 @@ function interact() {
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
     return;
   }
-  if (aimed.kind === 'read') { closeup.open(pictureView(aimed.image, lightOn || workLight)); if (!lightOn && !workLight) toast('(어두워서 잘 보이지 않는다)', 1800); return; }
+  if (aimed.kind === 'read') { const seen = aimed.lit || lightOn || workLight; closeup.open(pictureView(aimed.image, seen)); if (!seen) toast('(어두워서 잘 보이지 않는다)', 1800); return; }
   if (aimed.kind === 'swing' && aimed.locked === 'code') {        // 1학년부 도어락
     const it = aimed, spot = doorSpot(it);
     closeup.open(keypadView(FESTIVAL.code, { sound: (k) => keypadSound(k, spot), done: () => { closeup.close(); it.locked = false; toast('잠금이 풀렸다', 1800); } }));

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TEX as T, part, tube, merge, matrix, boxUV } from './classroom.js';
 import { OFFICE_SHEET, OFFICE_GEAR } from './textures.js';
 import { placePickup } from './items.js';
+import { cushion, deskKit } from './deskkit.js';
 
 // 교무실 안. 맵의 방에 "interior": "office"가 있으면 school.js가 부른다.
 //
@@ -13,20 +14,6 @@ const DW = 1.4, DD = 0.7, TOP = 0.73;          // 책상 하나의 폭, 자리 �
 const SLIM = 0.58, WING = 0.87;                // 앉는 쪽 깊이, 튀어나온 쪽 깊이 (칸막이도 여기까지)
 const FRONT_WALL = 0.255;                         // 앞면 유리 뒤에 선 벽의 안쪽 면까지 (문 쪽 끝에서)
 const PT = 0.036, PH = 1.2;                    // 칸막이 두께, 높이
-
-// 모서리가 둥근 상자 (의자 방석, 등받이)
-function cushion(w, h, d, r) {
-  const g = new THREE.BoxGeometry(w, h, d, 8, 4, 8), p = g.attributes.position, n = g.attributes.normal;
-  const v = new THREE.Vector3(), c = new THREE.Vector3(), box = [w / 2 - r, h / 2 - r, d / 2 - r];
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    c.set(...v.toArray().map((a, k) => Math.min(box[k], Math.max(-box[k], a))));
-    v.sub(c).normalize();
-    n.setXYZ(i, v.x, v.y, v.z);
-    p.setXYZ(i, c.x + v.x * r, c.y + v.y * r, c.z + v.z * r);
-  }
-  return g;
-}
 
 export function buildOffice(parent, { W, D, H }) {
   const rand = T.rng(415);
@@ -56,12 +43,7 @@ export function buildOffice(parent, { W, D, H }) {
   const put = (mat, geo, at) => { if (at) geo.applyMatrix4(at); bins[mat].push(geo); };
   // 재질 무늬가 실제 크기로 나오는 상자
   const tiled = (w, h, d, x, y, z, tile) => boxUV(new THREE.BoxGeometry(w, h, d), w, h, d, tile).applyMatrix4(matrix(x, y, z));
-  // 인쇄물 한 장(sheet의 한 칸)을 평면으로. 기본은 위를 보고 눕는다 (글자 위쪽 = -z)
-  const print = (name, w, h) => {
-    const [x, y, sw, sh] = OFFICE_SHEET.cells[name], S = OFFICE_SHEET.size, g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
-    for (let i = 0; i < 4; i++) uv.setXY(i, (x + 1 + uv.getX(i) * (sw - 2)) / S, 1 - (y + 1 + (1 - uv.getY(i)) * (sh - 2)) / S);
-    return g.rotateX(-Math.PI / 2);
-  };
+  const { print, chair, monitor, keyboard, mouse } = deskKit(put);
 
   // ── 바닥과 천장 (복도의 회색 격자 위에 덮는다) ──
   for (const [mat, y, up, tile] of [['floor', 0.002, 1, 2], ['ceiling', H - 0.003, -1, 1.2]]) {
@@ -218,25 +200,6 @@ export function buildOffice(parent, { W, D, H }) {
     for (const a of [-0.16, 0.16]) for (const b of [-0.22, 0.22]) put('dark', tube(0.025, 0.03, a, 0.028, b, 0, 0, Math.PI / 2), at);
   };
 
-  // 사무용 의자 (앉은 사람이 -z를 본다). 원점 = 바닥 가운데
-  const chair = (at) => {
-    put('seat', cushion(0.48, 0.08, 0.47, 0.035).applyMatrix4(matrix(0, 0.47, 0)), at);
-    put('seat', cushion(0.44, 0.52, 0.06, 0.028).applyMatrix4(matrix(0, 0.84, 0.235, 0.13)), at);
-    put('dark', part(0.07, 0.34, 0.02, 0, 0.6, 0.25, 0.05), at);
-    put('dark', part(0.2, 0.03, 0.26, 0, 0.42, 0.03), at);
-    put('alu', tube(0.025, 0.24, 0, 0.3, 0), at);
-    put('dark', tube(0.036, 0.13, 0, 0.17, 0), at);
-    for (const s of [-1, 1]) {                                              // 팔걸이
-      put('dark', part(0.03, 0.2, 0.04, s * 0.265, 0.56, 0.04), at);
-      put('dark', part(0.09, 0.02, 0.04, s * 0.225, 0.455, 0.04), at);
-      put('dark', cushion(0.06, 0.03, 0.26, 0.012).applyMatrix4(matrix(s * 0.265, 0.67, 0.02)), at);
-    }
-    for (let i = 0; i < 5; i++) {                                           // 다섯 발과 바퀴
-      const a = i / 5 * Math.PI * 2, spin = matrix(0, 0, 0, 0, a, 0), g = (q) => q.applyMatrix4(spin);
-      put('dark', g(part(0.045, 0.03, 0.29, 0, 0.095, 0.155, 0.12)), at);
-      put('dark', g(tube(0.027, 0.045, 0, 0.028, 0.29, 0, 0, Math.PI / 2)), at);
-    }
-  };
   const world = (seat, x, y, z, ry = 0) => seat.at.clone().multiply(matrix(x, y, z, 0, ry, 0));
 
   // ── 어지르기 ── build가 만든 물건을 돌려서 at의 바닥에 내려놓는다. 넘어진 물건의 가운데가 at에 온다
@@ -260,19 +223,6 @@ export function buildOffice(parent, { W, D, H }) {
 
   // ── 책상 위 물건 (자리 좌표, 상판 높이 기준) ──
   const Y = TOP + 0.001;
-  const monitor = (at, broken) => {
-    if (broken) put('crack', new THREE.PlaneGeometry(0.44, 0.27).applyMatrix4(matrix(broken, 0.306, 0.0195, -0.06)), at);
-    put('dark', part(0.52, 0.32, 0.03, 0, 0.3, 0, -0.06), at);
-    put('screen', part(0.485, 0.275, 0.004, 0, 0.306, 0.0155, -0.06), at);
-    put('dark', part(0.2, 0.17, 0.04, 0, 0.3, -0.03, -0.06), at);
-    put('dark', part(0.05, 0.2, 0.025, 0, 0.11, -0.045), at);
-    put('dark', part(0.24, 0.014, 0.17, 0, 0.007, -0.02), at);
-  };
-  const keyboard = (at) => {
-    put('dark', part(0.44, 0.018, 0.145, 0, 0.009, 0), at);
-    put('sheet', print('keys', 0.43, 0.136).translate(0, 0.0186, 0), at);
-  };
-  const mouse = (at) => put('dark', new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.031, 0.03, 0.054), at);
   const papers = (at, name, n) => {              // 종이 더미. n: 두께 (장)
     const h = n * 0.0011;
     put('white', part(0.21, h, 0.297, 0, h / 2, 0), at);

@@ -6,7 +6,7 @@ const asked = new URLSearchParams(location.search).get('date');
 const [month, day] = DATES.find(([m, d]) => two(m) + two(d) === asked) || DATES[Math.floor(Math.random() * DATES.length)];
 export const FESTIVAL = { month, day, code: two(month) + two(day) };
 
-// 자치실 컴퓨터의 메신저 대화 (컴퓨터는 아직 만들지 않았다)
+// 자치실 컴퓨터의 메신저 대화. A = 이 컴퓨터를 쓰던 학생(오른쪽), B = 상대(왼쪽)
 export const CHAT = [
   ['A', '이번 축제 포스터 다 됐어?'],
   ['B', 'ㅇㅇ 방금 1학년부 앞 게시판에 붙이고 옴'],
