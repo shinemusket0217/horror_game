@@ -418,7 +418,7 @@ export function buildOffice(parent, { W, D, H }) {
       for (const [geo, mat] of [[new THREE.CylinderGeometry(0.0165, 0.0165, 0.052, 10).translate(0, 0.03, 0), M.dark], [merge([tube(0.0163, 0.006, 0, 0.059, 0), tube(0.005, 0.004, 0, 0.064, 0)]), M.alu]]) { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; one.add(m); }
       b.clone().multiply(matrix(0.0385, 0, 0)).decompose(one.position, one.quaternion, one.scale); one.userData.dynamic = true; parent.add(one);
       const box = new THREE.Box3(new THREE.Vector3(-0.14, 0, -0.12), new THREE.Vector3(0.14, 0.17, 0.09)).applyMatrix4(b);
-      cells = { kind: 'battery', object: one, frame: parent, position: box.getCenter(new THREE.Vector3()), box, inside: (x, z) => Math.abs(x) < W / 2 && z > 0 && z < D };
+      cells = { kind: 'battery', object: one, space: { W, D, H, desk: { x: PT / 2 + WING, y: PH, z: PT / 2 + DW + PT } }, frame: parent, position: box.getCenter(new THREE.Vector3()), box, inside: (x, z) => Math.abs(x) < W / 2 && z > 0 && z < D };
     }
 
     const copier = at.clone().multiply(matrix(0.42, TH, -0.012, 0, -0.03, 0));                      // 복합기: 용지함 / 종이가 나오는 틈 / 스캐너

@@ -12,8 +12,9 @@ const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 *
 //   rings  [y, 가운데 x, 가운데 z, 반폭 x, 반폭 z] (위 → 아래든 아래 → 위든 한 방향으로)
 //   bumps  뼈·근육 [y, 각도, 높이, 세로 폭, 각도 폭] (각도 0 = 앞, π/2 = +x, π = 뒤)
 //   shape  (y, 각도) => 더 내밀 높이 (갈비뼈처럼 되풀이되는 것)
-function loft(rings, { n = 40, sides = 18, bumps = [], shape, seed = 0 } = {}) {
-  const pos = [], idx = [], m = rings.length - 1;
+//   map    그림을 입힐 살: 가로 = 각도(가운데가 앞), 세로 = 높이. 이음매는 뒤통수에 둔다
+function loft(rings, { n = 40, sides: around = 18, bumps = [], shape, seed = 0, map = false } = {}) {
+  const pos = [], uv = [], idx = [], m = rings.length - 1, sides = map ? around + 1 : around;
   const cr = (p, a, b, q, t) => 0.5 * (2 * a + (b - p) * t + (2 * p - 5 * a + 4 * b - q) * t * t + (3 * a - p - 3 * b + q) * t ** 3);
   // 높이에 고르게 고리를 놓는다
   const y0 = rings[0][0], y1 = rings[m][0], up = y1 > y0;
@@ -24,7 +25,7 @@ function loft(rings, { n = 40, sides = 18, bumps = [], shape, seed = 0 } = {}) {
     const a = rings[k], b = rings[k + 1], p = rings[Math.max(0, k - 1)], q = rings[Math.min(m, k + 2)], t = (y - a[0]) / (b[0] - a[0]);
     const [cx, cz, rx, rz] = [1, 2, 3, 4].map((j) => cr(p[j], a[j], b[j], q[j], t));
     for (let s = 0; s < sides; s++) {
-      const g = s / sides * TAU, sn = Math.sin(g), cs = Math.cos(g);
+      const g = map ? (s / around - 0.5) * TAU : s / sides * TAU, sn = Math.sin(g), cs = Math.cos(g);
       let h = 0;
       for (const [by, ba, bh, sy, sa] of bumps) h += bh * gauss(y - by, sy) * gauss(wrap(g - ba), sa);
       if (shape) h += shape(y, wrap(g));
@@ -32,9 +33,10 @@ function loft(rings, { n = 40, sides = 18, bumps = [], shape, seed = 0 } = {}) {
       const rough = 1 + 0.03 * Math.sin(y * 41 + g * 2 + seed) + 0.025 * Math.sin(y * 23 - g * 3 + seed * 2.3);
       const ex = Math.max(0.001, rx) * rough + h, ez = Math.max(0.001, rz) * rough + h;
       pos.push(cx + sn * ex, y, cz + cs * ez);
+      if (map) uv.push(s / around, i / n);
     }
   }
-  for (let i = 0; i < n; i++) for (let s = 0; s < sides; s++) {
+  for (let i = 0; i < n; i++) for (let s = 0; s < around; s++) {
     const a = i * sides + s, b = i * sides + (s + 1) % sides, c = a + sides, d = b + sides;
     if (up) idx.push(a, b, d, a, d, c); else idx.push(a, d, b, a, c, d);
   }
@@ -42,7 +44,9 @@ function loft(rings, { n = 40, sides = 18, bumps = [], shape, seed = 0 } = {}) {
   for (const [o, flip] of [[0, up], [n * sides, !up]]) {
     for (let s = 1; s < sides - 1; s++) idx.push(o, ...(flip ? [o + s + 1, o + s] : [o + s, o + s + 1]));
   }
-  return finish(pos, idx);
+  const geo = finish(pos, idx);
+  if (map) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return geo;
 }
 function finish(pos, idx) {
   const g = new THREE.BufferGeometry();
@@ -127,6 +131,57 @@ export const headGeometry = () => join(
   }),
   loft([[-0.06, 0, -0.018, 0.016, 0.016], [-0.035, 0, -0.016, 0.036, 0.034], [0, 0, -0.013, 0.0395, 0.039], [0.03, 0, -0.009, 0.037, 0.039], [0.09, 0, 0, 0.04, 0.05], [0.14, 0, 0, 0.03, 0.04]], { n: 10, sides: 14 }),
 );
+
+// ── 얼굴이 있는 머리 (lurker.js) ── 눈꺼풀이 없는 눈구멍, 내려앉은 코, 귀밑까지 늘어나게 벌어진 입. 원점 = 목 위 관절
+// FACE: 그림(faceTexture)과 살이 같은 자리를 쓴다. y는 높이, a는 앞에서 옆으로 돌아간 각도
+export const FACE = { y0: -0.02, y1: 0.3, eye: { a: 0.37, y: 0.17, ra: 0.2, ry: 0.0155 }, mouth: { y: 0.058, a: 0.92, ry: 0.023, lift: 0.034 } };
+const mouthAt = (y, a) => {                      // 입 안이면 1보다 작다: 가운데가 아래로 처지고, 입꼬리는 가늘게 위로 찢어져 있다
+  const { mouth: M } = FACE, u = a / M.a, mid = M.y + M.lift * u * u;
+  return Math.hypot(u, (y - mid) / (M.ry * Math.max(0.12, 1 - Math.abs(u) ** 1.6 * 0.9)));
+};
+export const faceGeometry = () => loft([
+  [-0.02, 0, 0.074, 0.006, 0.006], [-0.012, 0, 0.068, 0.022, 0.02], [0.008, 0, 0.052, 0.036, 0.04], [0.04, 0, 0.036, 0.045, 0.058], [0.075, 0, 0.026, 0.052, 0.07], [0.11, 0, 0.018, 0.06, 0.08], [0.15, 0, 0.01, 0.07, 0.092],
+  [0.19, 0, 0.004, 0.077, 0.101], [0.23, 0, -0.002, 0.078, 0.101], [0.265, 0, -0.004, 0.065, 0.084], [0.288, 0, -0.004, 0.042, 0.055], [0.3, 0, -0.004, 0.012, 0.016],
+], {
+  n: 120, sides: 128, seed: 4, map: true,
+  bumps: [
+    [0.194, 0.34, 0.013, 0.009, 0.26], [0.194, -0.34, 0.013, 0.009, 0.26],           // 눈썹뼈
+    [0.147, 0, 0.009, 0.02, 0.075], [0.13, 0, 0.008, 0.009, 0.1],                   // 내려앉은 코
+    [0.125, 0.07, -0.007, 0.004, 0.035], [0.125, -0.07, -0.007, 0.004, 0.035],      // 콧구멍
+    [0.137, 0.72, 0.012, 0.012, 0.26], [0.137, -0.72, 0.012, 0.012, 0.26],          // 광대
+    [0.112, 0.95, -0.013, 0.014, 0.3], [0.112, -0.95, -0.013, 0.014, 0.3],                // 꺼진 볼
+    [0.21, 1.25, -0.008, 0.02, 0.3], [0.21, -1.25, -0.008, 0.02, 0.3],              // 관자놀이
+    [0.155, 1.72, 0.014, 0.022, 0.09], [0.155, -1.72, 0.014, 0.022, 0.09],          // 귀
+    [0.0, 0, 0.006, 0.01, 0.4],                                                     // 턱 끝
+  ],
+  shape(y, a) {
+    const { eye: E } = FACE, e = Math.hypot((Math.abs(a) - E.a) / E.ra, (y - E.y) / E.ry), m = mouthAt(y, a), s = Math.abs(a);
+    const socket = -0.028 * smooth((1.35 - e) / 0.75) + 0.0025 * gauss(e - 1.5, 0.2);
+    const hole = -0.034 * smooth((1.06 - m) / 0.22) + 0.004 * gauss(m - 1.2, 0.16);
+    const pull = -0.0022 * smooth((2.6 - m) / 1.4) * smooth((m - 1.15) / 0.3) * (0.5 + 0.5 * Math.sin(a * 46 + y * 60));       // 입가로 당겨진 주름
+    const brow = 0.0012 * Math.sin(y * 720 + Math.cos(a * 5) * 1.6) * smooth((y - 0.2) / 0.012) * smooth((0.25 - y) / 0.02) * smooth((0.9 - s) / 0.3);
+    return socket + hole + pull + brow;
+  },
+});
+// 목은 몸과 같은 재질이라 따로 둔다
+export const neckGeometry = () => loft([[-0.06, 0, -0.018, 0.016, 0.016], [-0.035, 0, -0.016, 0.036, 0.034], [0, 0, -0.013, 0.037, 0.037], [0.03, 0, -0.009, 0.034, 0.037], [0.09, 0, 0, 0.04, 0.05], [0.14, 0, 0, 0.03, 0.04]], {
+  n: 34, sides: 30, bumps: [[0.0, 0.6, 0.01, 0.06, 0.2], [0.0, -0.6, 0.01, 0.06, 0.2], [0.0, 0, 0.006, 0.02, 0.2]],
+});
+// 들쭉날쭉한 긴 이. 위아래 한 줄씩, 입의 굽은 선을 따라 난다
+export const teethGeometry = () => {
+  const list = [], { mouth: M } = FACE;
+  for (const up of [1, -1]) for (let i = 0; i < 19; i++) {
+    const r = Math.sin(i * 12.9 + up * 4.1) * 0.5 + 0.5, u = (i - 9 + (r - 0.5) * 0.35) / 10, a = u * M.a * 0.88, w = 0.00235 * (1 - 0.25 * Math.abs(u)) * (0.8 + 0.4 * r), len = (0.0125 + 0.009 * (1 - r)) * (1 - 0.5 * u * u);
+    if ((up > 0 && i === 5) || (up < 0 && i === 12)) continue;      // 빠진 이
+    const gum = M.y + M.lift * u * u + up * M.ry * (1 - Math.abs(u) ** 1.6 * 0.9) * 0.98, R = 0.0105;
+    const t = loft([[0.004, 0, 0, w * 0.8, w * 0.8], [0, 0, 0, w, w * 0.8], [-len * 0.6, 0, 0, w * 0.86, w * 0.6], [-len * 0.93, 0, 0, w * (0.34 + 0.4 * (i % 3) / 2), w * 0.34], [-len, 0, 0, w * 0.12, w * 0.12]], { n: 7, sides: 7, seed: i });
+    if (up < 0) t.rotateZ(Math.PI);
+    t.rotateX(up * -0.1).rotateZ((r - 0.5) * 0.22).rotateY(a);
+    const cz = up > 0 ? 0.02 : 0.034, rx = (up > 0 ? 0.056 : 0.047) - R, rz = (up > 0 ? 0.076 : 0.06) - R;
+    list.push(t.translate(Math.sin(a) * rx, gum, cz + Math.cos(a) * rz));
+  }
+  return join(...list);
+};
 
 // ── 팔: 늘어뜨리면 손끝이 무릎 바로 아래에 닿을 만큼 길다. 살 없이 뼈대만: 어깨 끝, 팔꿈치, 손목이 굵게 불거진다 ──
 const ARM = (upper, fore, side) => [

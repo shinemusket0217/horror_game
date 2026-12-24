@@ -481,6 +481,20 @@ export function farCreakSound(pos) {                                            
   if (a?.state === 'running') sample(a, a.currentTime + 0.01, place(a, pos, { ref: 5, max: 1, life: 4.5 }), 'closet_open', { gain: 0.6, rate: 0.8 });
 }
 export function flickerSound() { noiseBurst(0.02, 4200, 2.5, 0.22); }                 // 손전등이 깜빡일 때 접점이 튀는 '틱'
+// 불빛 속에 괴물이 서 있다: 바닥에서 치고 올라오는 낮은 '쿵'과, 그 위로 어긋난 높은 음들이 떨며 남는다
+export function revealSound() {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = stepBus(a), tone = (type, f0, f1, gain, rise, dur, wob = 0) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + rise); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (wob) { const l = a.createOscillator(), d = a.createGain(); l.frequency.value = wob; d.gain.value = f0 * 0.012; l.connect(d).connect(o.frequency); l.start(t); l.stop(t + dur); }
+    o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
+  };
+  tone('sine', 78, 34, 1.0, 0.012, 1.7); burst(a, t, out, { dur: 0.35, type: 'lowpass', freq: 260, gain: 1.4 });
+  for (const [f, g, w] of [[587, 0.05, 6.1], [623, 0.05, 7.3], [661, 0.045, 5.2], [932, 0.03, 8.4], [988, 0.028, 6.7]]) tone('sawtooth', f, f * 0.97, g, 0.05, 2.4, w);
+}
 // 건전지 갈기: 뚜껑을 돌려 열고, 다 쓴 것을 빼고, 새것 둘을 넣고, 다시 잠근다
 export function batterySound(pos) {
   const a = ac();

@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, closetSound, ovenSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -17,6 +17,7 @@ import { Intruder, DWELL, SHUT, LURE, LURE_LATE } from './intruder.js';
 import { CeilingHand } from './ceilinghand.js';
 import { FallTile } from './falltile.js';
 import { Blackout } from './blackout.js';
+import { Lurker } from './lurker.js';
 import { GrabHand, Arm, ARM_LENGTH, WRIST } from './figure.js';
 
 // ── 렌더러 ──
@@ -491,6 +492,7 @@ document.addEventListener('mousedown', (e) => {
   if (closeup.on) { closeup.click(); return; }
   if (quickbar.held === 'flashlight') {
     clickSound();
+    if (reveal && reveal.t < REVEAL.hold) return;        // 불빛에서 눈을 떼지 못한다
     if (blackout.flat) { cellHint(); return; }
     if (blackout.dead) { if (blackout.dark) toast('(켜지지 않는다)', 1200); return; }
     flashOn = !flashOn;
@@ -530,7 +532,7 @@ const blackout = new Blackout({
       objective.set(state === 'flat' ? '손전등 건전지 갈기' : dud ? '교무실에서 다른 건전지 찾기' : '교무실에서 건전지 찾기');
       if (state === 'flat') cellHint();
     },
-    changed() {                                      // 두 번째(done)에는 여기서 불을 켜는 순간 괴물이 나타난다 (아직 없다)
+    changed() {                                      // 두 번째(done)에는 불을 켜는 순간 괴물이 보인다 (updateLurker)
       player.frozen = false; flashOn = false;
       toast('건전지를 갈았다 — 좌클릭으로 켠다', 3000);
       objective.complete();
@@ -893,6 +895,36 @@ const PEEK = { x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍
 const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, h.z - PEEK.z) < 1);
 const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing' && it.room === '2교무실');
 let shutOffice = false;      // 교무실 문을 닫아야 한다
+const cellBox = (room.interactables || []).find((it) => it.kind === 'battery');
+// ── 교무실 구석의 괴물 (lurker.js) ── 손전등이 꺼져 있는 동안 안쪽은 새까맣고, 새 건전지로 불을 켜면 거기 서 있다
+const lurker = cellBox ? new Lurker(cellBox.frame, cellBox.space) : null;
+if (lurker) player.colliders.push(...lurker.blocks);
+const REVEAL = { turn: 0.5, hold: 2.9, zoom: 31 };      // 고개가 돌아가는 시간, 붙들려 있는 시간(초), 당겨지는 시야각
+let reveal = null, revealDark = 0, lastZ = 0;
+function updateLurker(dt) {
+  const s = blackout.state, waiting = (s === 'dark' || s === 'changing' || s === 'done') && !lurker.seen;
+  if (waiting !== lurker.shade.visible) { if (waiting) lurker.hide(); else if (!lurker.seen) lurker.reset(); }
+  if (waiting && s !== 'dark' && !lurker.root.visible) lurker.wait();
+  const at = waiting || s === 'done' ? lurker.inside(player.pos) : null;
+  revealDark = Math.max(0, revealDark - dt);
+  if (waiting && at && at.z < lurker.edge + 0.34 && Math.abs(at.z - lastZ) < 0.003 && player.keys.size && !revealDark && !blackout.changing) { revealDark = 5; toast('(너무 어두워서 더 들어갈 수 없다)', 2000); }
+  lastZ = at ? at.z : 0;
+  if (waiting && s === 'done' && lightOn && at) {
+    lurker.show(); revealSound();
+    const f = lurker.face, e = camera.position, yaw = Math.atan2(e.x - f.x, e.z - f.z);
+    reveal = { t: 0, yaw: player.yaw, pitch: player.pitch, dy: Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw)), to: Math.atan2(f.y - 0.1 - e.y, Math.hypot(e.x - f.x, e.z - f.z)) };
+    player.frozen = true; player.keys.clear();
+    lurker.update(dt, camera.position, true);
+  }
+  if (reveal) {
+    const r = reveal; r.t += dt;
+    const k = Math.min(1, r.t / REVEAL.turn), q = k * k * (3 - 2 * k), z = Math.min(1, Math.max(0, r.t - 0.25) / (REVEAL.hold - 0.25)), back = Math.min(1, Math.max(0, r.t - REVEAL.hold) / 0.6);
+    if (r.t < REVEAL.hold) { player.yaw = r.yaw + r.dy * q; player.pitch = r.pitch + (r.to - r.pitch) * q; } else player.frozen = false;
+    setFov(baseFov - REVEAL.zoom * z * (2 - z) * (1 - back * back * (3 - 2 * back)));
+    if (back === 1) { reveal = null; setFov(baseFov); }
+  }
+  lurker.update(dt, camera.position);
+}
 const officeKey = (room.interactables || []).find((it) => it.item === 'councilKey');
 const ceilingHand = peekHole && officeDoor && officeKey
   ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), officeDoor.position.x > peekHole.x ? 0 : Math.PI, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
@@ -1031,7 +1063,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  resetPeek(); fallTile?.reset(); blackout.reset(); player.frozen = false; gotCell = shutOffice = false;
+  resetPeek(); fallTile?.reset(); blackout.reset(); player.frozen = false; gotCell = shutOffice = false; lurker?.reset(); reveal = null;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0; seenFor = 0; cameOut = false;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
@@ -1148,6 +1180,11 @@ const SCENES = {
     quickbar.remove('battery'); blackout.start(); blackout.dud = true; blackout.kill(); openWay();
     const c = it.box.getCenter(new THREE.Vector3()), at = it.frame.localToWorld(c.clone()), p = it.frame.localToWorld(c.add(new THREE.Vector3(0, 0, 0.85)));
     player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - at.x, p.z - at.z); player.pitch = Math.atan2(at.y - room.groundY - player.eye, 0.85);
+  },
+  reveal() {                                              // 건전지를 막 갈고 난 참: 불이 켜지면 구석에 괴물이 서 있다
+    SCENES.battery();
+    blackout.state = 'done'; blackout.power = 1; blackout.goalIn = 0; flashOn = true;
+    objective.el.className = '';
   },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
@@ -1280,6 +1317,7 @@ function interact() {
     return;
   }
   if (aimed === officeDoor && !aimed.opened && officeKey?.taken && !gotCell) { toast('(조금 더 수색해보자)', 2000); return; }      // 건전지를 두고 나가려 한다. 소리는 내지 않는다
+  if (aimed === officeDoor && !aimed.opened && lurker && blackout.state === 'done' && !lurker.seen) { toast('(손전등부터 켜 보자)', 2000); return; }
   if (aimed.kind === 'swing' && aimed.blocked) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); toast(aimed.blocked, 1800); return; }
   if (aimed.kind === 'swing' && aimed.slide) { if (aimed.toggle(aimed.opened ? DOOR_SHUT : DOOR_OPEN)) doorSound(aimed.opened, doorSpot(aimed)); return; }     // 미술실의 나무 미닫이문
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실, 학생자치실, 1학년부의 유리문
@@ -1292,7 +1330,7 @@ function interact() {
   }
   if (aimed.kind === 'stuck') { toast(aimed.message, 2400); if (aimed.cue === 'blackout') blackout.notice(); return; }     // 방화문, 셔터 (소리는 나중에), 금 간 벽
   if (aimed.kind === 'battery') {                     // 교무실의 건전지 상자
-    if (blackout.dark) { changeCells(aimed.position); return; }
+    if (blackout.dark) { shutOffice = true; changeCells(aimed.position); return; }      // 건전지를 가는 사이 뒤에서 문이 닫힌다
     if (gotCell) { toast(blackout.flat ? '(챙겨 둔 건전지부터 갈아 보자)' : '(하나면 충분하다)', 2000); return; }
     const slot = takeCell();
     pickupSound();
@@ -1471,6 +1509,7 @@ function frame(timestamp) {
   }
   if (hide.it) updateHeart(dt);
   if (fallTile && player.locked) updateTile(dt);
+  if (lurker && player.locked && !dead && !grab) updateLurker(dt);
   if (ceilingHand && player.locked && !dead && !grab) updatePeek(dt);
   camera.updateMatrixWorld();
   updateSpots();
@@ -1487,7 +1526,7 @@ function frame(timestamp) {
   document.body.classList.toggle('hiding', hide.on);
   document.body.classList.toggle('grabbed', !!grab || dead);
   if (closeup.on && (dead || grab || hide.on || pose || roomCut.active)) closeup.close();
-  if (dead || grab || closeup.on || blackout.changing) { aimed = null; promptEl.classList.remove('show'); }
+  if (dead || grab || closeup.on || blackout.changing || (reveal && reveal.t < REVEAL.hold)) { aimed = null; promptEl.classList.remove('show'); }
   else if (hide.on) {
     aimed = null;
     promptEl.innerHTML = '<b>E</b> 나오기';
@@ -1541,4 +1580,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { closeup, blackout, FESTIVAL, SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { closeup, blackout, lurker, FESTIVAL, SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
