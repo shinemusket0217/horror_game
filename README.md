@@ -161,7 +161,7 @@ npx serve .
 | `src/plainroom.js` | 아직 꾸미지 않은 방: 학생자치실(메신저가 켜진 컴퓨터)과 1학년부(미술실 열쇠). 맵의 `"interior": "council" / "grade"` |
 | `src/artprep.js` | 미술준비실: 미술실 안쪽의 여닫이문, 문을 막는 캐비닛, 공구판과 대여 장부, 부술 벽 |
 | `src/blackout.js` | 손전등이 꺼지는 대목: 금 간 벽을 본 뒤 꺼지고, 챙겨 둔 건전지로 갈지만 미술실을 나서면 다시 꺼지고, 교무실까지 물방울·발소리·삐걱임을 들으며 가서 건전지를 간다 |
-| `src/lurker.js` | 교무실 구석의 괴물: 손전등이 꺼진 동안 안쪽을 덮은 어둠, 불을 켜면 칸막이와 벽을 짚고 목을 빼 이쪽을 보는 자세 |
+| `src/lurker.js` | 교무실의 괴물: 손전등이 꺼진 동안 안쪽을 덮은 어둠, 불을 켜면 건전지 상자 위로 몸을 숙여 코앞에서 들여다보는 자세 |
 | `src/stranger.js` | 괴물의 몸: 구워 둔 `models/stranger2.bin`을 읽어 관절이 있는 몸으로 만들고 살갗의 결을 입힌다 |
 | `tools/sculpt.mjs` | 괴물을 조각해 `models/`에 굽는다 (뼈 배치, 가죽, 얼굴, 살빛, 관절). 고친 뒤 `npm i --no-save meshoptimizer && node tools/sculpt.mjs` |
 | `src/deskkit.js` | 의자, 모니터, 키보드, 마우스 (교무실, 자치실, 1학년부가 같이 쓴다) |

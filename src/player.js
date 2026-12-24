@@ -30,6 +30,7 @@ export class Player {
     this.groundY = 0;     // 바닥 높이 (학교 맵의 층 높이)
     this.crouch = false;  // C키: 앉아서 이동 (머리 흔들림·발소리 없음, 달리기 안 됨)
     this.crouchK = 0;     // 앉은 정도 0..1 (부드럽게 바뀜)
+    this.rooted = false;  // 걸음만 멈춘다 (둘러볼 수는 있다)
     this.frozen = false;  // 물건을 가까이 보는 동안 (closeup.js): 시선과 걸음을 멈춘다
     this.noclip = false;  // 벽 통과 (맵 둘러보기용)   // 발이 바닥에 닿을 때마다 불린다 ({ running })
 
@@ -52,7 +53,7 @@ export class Player {
   keyUp(code) { this.keys.delete(code); }
 
   update(dt) {
-    const k = this.frozen ? NONE : this.keys;
+    const k = this.frozen || this.rooted ? NONE : this.keys;
     let fx = 0, fz = 0;
     if (k.has('KeyW')) fz -= 1;
     if (k.has('KeyS')) fz += 1;

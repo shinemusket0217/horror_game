@@ -383,7 +383,7 @@ export function buildOffice(parent, { W, D, H }) {
     for (const e of [-1, 1]) put('alu', part(TW - 0.13, 0.04, 0.022, 0, TH - 0.05, e * (TD / 2 - 0.045)), at);
     colliders.push({ x: 0.02, z: LEN + 0.012 + TD / 2, hx: TW / 2, hz: TD / 2, rot: 0, low: true });
 
-    const oven = at.clone().multiply(matrix(-0.28, TH, -0.035, 0, 0.05, 0));                        // 전자레인지
+    const oven = at.clone().multiply(matrix(0.5, TH, -0.035, 0, -0.05, 0));                         // 전자레인지: 통로 쪽. 건전지를 갈고 불을 켜면 바로 옆에서 괴물이 들여다보고 있다 (lurker.js)
     const OD = 0.332, OZ = 0.137, face = (u0, u1, x0, z) => {                                      // 앞면 그림의 u0~u1만 떼어 붙인다
       const g = plane(0.446 * (u1 - u0), 0.258, x0 + 0.223 * (u1 - u0), 0.143, z), uv = g.attributes.uv;
       for (let k = 0; k < uv.count; k++) uv.setX(k, u0 + uv.getX(k) * (u1 - u0));
@@ -418,10 +418,10 @@ export function buildOffice(parent, { W, D, H }) {
       for (const [geo, mat] of [[new THREE.CylinderGeometry(0.0165, 0.0165, 0.052, 10).translate(0, 0.03, 0), M.dark], [merge([tube(0.0163, 0.006, 0, 0.059, 0), tube(0.005, 0.004, 0, 0.064, 0)]), M.alu]]) { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; one.add(m); }
       b.clone().multiply(matrix(0.0385, 0, 0)).decompose(one.position, one.quaternion, one.scale); one.userData.dynamic = true; parent.add(one);
       const box = new THREE.Box3(new THREE.Vector3(-0.14, 0, -0.12), new THREE.Vector3(0.14, 0.17, 0.09)).applyMatrix4(b);
-      cells = { kind: 'battery', object: one, space: { W, D, H, desk: { x: PT / 2 + WING, y: PH, z: LEN - PT / 2 } }, frame: parent, position: box.getCenter(new THREE.Vector3()), box, inside: (x, z) => Math.abs(x) < W / 2 && z > 0 && z < D };
+      cells = { kind: 'battery', object: one, space: { W, D, H, desk: { x: PT / 2 + WING, y: PH, z: LEN - PT / 2 }, front: LEN + 0.012 + TD }, frame: parent, position: box.getCenter(new THREE.Vector3()), box, inside: (x, z) => Math.abs(x) < W / 2 && z > 0 && z < D };
     }
 
-    const copier = at.clone().multiply(matrix(0.42, TH, -0.012, 0, -0.03, 0));                      // 복합기: 용지함 / 종이가 나오는 틈 / 스캐너
+    const copier = at.clone().multiply(matrix(-0.4, TH, -0.012, 0, 0.03, 0));                       // 복합기: 용지함 / 종이가 나오는 틈 / 스캐너
     gear(part(0.56, 0.17, 0.43, 0, 0.093, 0), 'plastic', copier); gear(plane(0.556, 0.166, 0, 0.093, 0.2157), 'tray', copier);
     gear(part(0.56, 0.1, 0.16, 0, 0.228, -0.135), 'charcoal', copier); gear(part(0.15, 0.1, 0.27, -0.205, 0.228, 0.08), 'plastic', copier);
     gear(part(0.41, 0.006, 0.26, 0.075, 0.186, 0.075, 0.12), 'charcoal', copier);
