@@ -364,6 +364,47 @@ export function lockerFallSound(pos) {
   sample(a, a.currentTime + 0.005, place(a, pos, { ref: 5, max: 1.3, life: 6, boom: 0.45 }), 'locker_fall', { gain: 0.9 });
 }
 
+// ── 미술 교과실에서 ── 밖에서 문을 들이받는다: 몸이 나무 문을 치는 둔한 '쾅', 문틀의 떨림, 책상 다리가 바닥에 끌리는 소리. k: 세기
+export function doorBangSound(pos, k = 1) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 6.5, max: 1.3, life: 2, boom: 0.5 }), r = Math.random;
+  k *= 0.75;
+  sample(a, t, out, 'door_hit', { gain: 0.8 * k, rate: 0.62 + r() * 0.08 }); sample(a, t, out, 'locked', { gain: 0.3 * k, rate: 0.8 + r() * 0.1 });
+  burst(a, t, out, { dur: 0.3, type: 'lowpass', freq: 150, gain: 2.4 * k }); burst(a, t, out, { dur: 0.06, type: 'bandpass', freq: 700, q: 1.2, gain: 0.9 * k });
+  for (let i = 0; i < 3; i++) burst(a, t + 0.03 + i * 0.05, out, { dur: 0.1, type: 'bandpass', freq: 300 + r() * 160, q: 2.4, gain: 0.5 * k, attack: 0.015 });
+}
+// 문 너머의 비명 (문에 막혀 먹먹하다)
+export function farScreamSound(pos) {
+  const a = ac();
+  if (a?.state === 'running') sample(a, a.currentTime + 0.01, place(a, pos, { ref: 4, max: 1, life: 3.5, boom: 0.3 }), 'scream', { gain: 0.5, rate: 0.78 });
+}
+// 벽에 몸을 던진다. n번째: 처음 둘은 둔한 '퍽'에 벽돌이 갈라져 쏟아지고, 세 번째에는 벽이 터져 나간다
+export function wallHitSound(pos, n) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, last = n > 2, out = place(a, pos, { ref: 4, max: 1.3, life: 4, boom: last ? 0.6 : 0.3 });
+  burst(a, t, out, { dur: 0.22, type: 'lowpass', freq: 170, gain: 2.2 }); burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 420, q: 1, gain: 1.0 });
+  sample(a, t, out, 'pillar_crack', { gain: last ? 0.42 : 0.2 + n * 0.06, rate: 1.25 - n * 0.05 });
+  if (last) { sample(a, t, out, 'cave_crash', { gain: 0.5, rate: 1.3 }); return; }
+  setTimeout(() => tileCrackSound(pos), 90); sample(a, t + 0.22, out, 'tilebreak', { gain: 0.22 + n * 0.1, rate: 0.8 });
+}
+// 떨어지는 동안 귀를 스치는 바람
+export function fallWindSound(dur) {
+  const a = ac();
+  if (a?.state === 'running') burst(a, a.currentTime + 0.01, stepBus(a), { dur, type: 'bandpass', freq: 520, q: 0.7, gain: 0.7, attack: dur * 0.8 });
+}
+// 매트 위로 떨어진다: 둔한 '퍽', 뒤따라 떨어지는 벽돌들, 멍한 귀울림
+export function landSound() {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = stepBus(a), o = a.createOscillator(), g = a.createGain();
+  burst(a, t, out, { dur: 0.5, type: 'lowpass', freq: 150, gain: 3.6 }); burst(a, t, out, { dur: 0.22, type: 'lowpass', freq: 560, gain: 2.4 });
+  sample(a, t, out, 'pillar_fall', { gain: 0.2, rate: 0.8 });
+  for (const [d, gain, rate] of [[0.12, 0.42, 0.7], [0.34, 0.3, 0.85], [0.7, 0.17, 0.75]]) sample(a, t + d, out, 'tilebreak', { gain, rate });
+  o.frequency.value = 3150; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.022, t + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.6); o.connect(g).connect(out); o.start(t); o.stop(t + 3.7);
+}
+
 // 천장 구멍으로 손이 끌려 들어간다: 마른 살이 타일을 '스윽' 스치고, 위에서 '톡, 드득' 하고 멀어진다
 export function slipSound(pos) {
   const a = ac();

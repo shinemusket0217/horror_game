@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -22,6 +22,7 @@ import { Rise } from './rise.js';
 import { PillarFall } from './pillarfall.js';
 import { CaveIn } from './cavein.js';
 import { WallFall } from './wallfall.js';
+import { Breakout, RAM, ramPose } from './breakout.js';
 import { Maul, MAUL } from './maul.js';
 import { makeStranger } from './stranger.js';
 
@@ -186,6 +187,8 @@ function updateFlashRig(dt) {
   flashRig.quaternion.slerp(camera.quaternion, k);
   // 벽에 바짝 붙으면 렌즈가 벽 속에 들어가 빛이 사라진다 → 손을 뒤로 거두고, 가까울수록 눈부시지 않게 빛을 줄인다
   if (hide.on) { handPull = 0; lensZ = LENS.z; flashDim = HIDE_FLASH; return; }
+  const base = THREE.MathUtils.degToRad(settings.flashAngle);
+  if (ram.fly) { handPull = 0; lensZ = LENS.z; flashDim = 2.2; flash.position.copy(LENS); flash.angle = base * 2.1; stare.was = 1; return; }      // 떨어지는 동안: 바닥이 넓게 보이게
   _lens.set(LENS.x, 0, 0).applyQuaternion(flashRig.quaternion);
   _ahead.set(0, 0, -1).applyQuaternion(flashRig.quaternion);
   const flat = Math.max(0.3, Math.hypot(_ahead.x, _ahead.z)), far = -LENS.z * flat + 0.9;
@@ -194,12 +197,13 @@ function updateFlashRig(dt) {
   _lens.copy(stare.at).sub(camera.position); const away = _lens.length(), off = _lens.angleTo(_ahead);
   const want = stare.on ? (1 - THREE.MathUtils.smoothstep(away, 1.0, 1.9)) * (1 - THREE.MathUtils.smoothstep(off, 0.35, 0.8)) : 0;
   stare.k = want || stare.k > 0.001 ? stare.k + (want - stare.k) * (1 - Math.exp(-dt * 9)) : 0;
-  const wide = stare.k; if (wide || stare.was) flash.angle = THREE.MathUtils.degToRad(settings.flashAngle) * (1 + STARE.wide * wide); stare.was = wide;
+  const ramming = ram.on || breakout?.n && !breakout.broken && breakout.x0 - camera.position.x < 1.7 ? 1 : 0; ram.k = ramming || ram.k > 0.001 ? ram.k + (ramming - ram.k) * (1 - Math.exp(-dt * 7)) : 0;      // 벽을 부수는 동안에도 빛을 넓힌다
+  const wide = stare.k; if (wide || ram.k || stare.was) flash.angle = base * (1 + STARE.wide * wide + 0.9 * ram.k); stare.was = wide || ram.k;
   const pull = Math.max(0, 0.38 - gap, 0.4 * stare.k);
   handPull += (pull - handPull) * k;
   lensZ = LENS.z + pull;
-  if (!intruder.active) flash.position.set(mix(LENS.x, STARE.at[0], wide), mix(LENS.y, STARE.at[1], wide), mix(lensZ, STARE.at[2], wide));      // 그동안은 복도의 사람이 이 빛을 쓴다
-  flashDim = mix(Math.min(1, (gap + pull) / 0.9) ** 1.5, STARE.dim, wide);
+  if (!intruder.active) flash.position.set(mix(LENS.x, STARE.at[0], wide), mix(LENS.y, STARE.at[1], wide), mix(mix(lensZ, STARE.at[2], wide), 0.45, ram.k));      // 그동안은 복도의 사람이 이 빛을 쓴다
+  flashDim = mix(Math.min(1, (gap + pull) / 0.9) ** 1.5, STARE.dim, wide); if (ram.k) flashDim = mix(flashDim, 0.6, ram.k);
 }
 
 // ── 교실 천장 등 ──
@@ -873,18 +877,77 @@ topple?.reset();
 const tipped = room.wallFall && topple ? new WallFall(scene, room.wallFall, { onCrack: lockerCrackSound, onHit: lockerFallSound }) : null;
 if (tipped) { (clusters.home ||= []).push(tipped.root); player.rise = (x, z) => tipped.rise(x, z); tipped.reset(); }
 let caveReady = false;                     // 장면 보기: 괴물을 보지 않았어도 무너진다
+const hunted = () => caveReady || !!lurker?.seen && !lurker.standing;      // 괴물에게 쫓기는 중
+
+// ── 미술 교과실: 문을 막고, 금 간 벽을 몸으로 부수고 떨어진다 ── 달아나는 길의 끝. 쫓기기 전에는 '벽 살펴보기'만 된다
+const breakout = room.crackWall ? new Breakout(scene, room.crackWall) : null;
+const artDesk = (room.interactables || []).find((i) => i.kind === 'push');               // 문을 막는 긴 책상
+if (breakout) {
+  for (const t of breakout.textures) renderer.initTexture(t);
+  (clusters['room:미술 교과실'] ||= []).push(breakout.root); breakout.reset();
+  Object.defineProperty(crackedWall, 'label', { get: () => (hunted() ? '벽에 몸 부딪히기' : '벽 살펴보기') });
+}
+// 문을 막고 나면 괴물이 밖에서 들이받는다. [다음까지 초, 세기]. 끝까지 가면 뒤의 여섯을 되풀이한다
+const BANGS = [[1.5, 0.7], [2.3, 0.85], [0.6, 0.6], [2.6, 1], [1.5, 0.9], [0.5, 1.05], [2.1, 1.1], [0.9, 0.9], [0.45, 1.15], [1.7, 1.1], [1.2, 1], [0.5, 1.2]];
+const siege = { n: 0, wait: 0, since: 9, k: 0 };
+function updateSiege(dt) {
+  if (!breakout) return;
+  siege.since += dt;
+  if (!hunted() || !artDesk.done || ram.fly) return;
+  if (!siege.n && !siege.wait) siege.wait = BANGS[0][0];
+  if ((siege.wait -= dt) > 0) return;
+  const at = (n) => BANGS[n < BANGS.length ? n : BANGS.length - 6 + (n - BANGS.length) % 6], [, k] = at(siege.n), pos = doorSpot(artDoor); pos.x -= 0.4;
+  artDesk.siege = true; artDesk.bang(k); doorBangSound(pos, k); siege.since = 0; siege.k = k;
+  if (siege.n === 1) objective.set('빠져나갈 곳 찾기');
+  if (siege.n === 2 || siege.n === 8) farScreamSound(pos);
+  siege.wait = at(++siege.n)[0];
+}
+// 벽으로 몸을 던진다. 두 번은 튕겨 나오고 세 번째에 뚫고 떨어진다
+const ram = { on: false, fly: false, t: 0, k: 0, hit: false, x: 0, z: 0, yaw: 0, pitch: 0 };
+function startRam() {
+  if (ram.on || !breakout || breakout.broken) return;
+  Object.assign(ram, { on: true, fly: false, t: 0, hit: false, x: player.pos.x, z: player.pos.z, yaw: Math.atan2(Math.sin(player.yaw), Math.cos(player.yaw)), pitch: player.pitch });
+  player.frozen = true; player.vel.set(0, 0); player.crouch = false;
+  objective.complete();
+}
+function stopRam() { ram.on = ram.fly = false; player.frozen = false; }
+function updateRam(dt) {
+  const was = ram.t, east = -Math.PI / 2, last = breakout.n >= (ram.hit ? 3 : 2); ram.t += dt;
+  if (!ram.hit && ram.t >= RAM.hit) {
+    ram.hit = true; breakout.hit(); wallHitSound(blackout.wall, breakout.n);
+    if (last) fallWindSound(1.5);
+  }
+  const p = ramPose(ram.t, last, player.eye), k = THREE.MathUtils.smoothstep(ram.t, 0, RAM.ready);      // 처음에는 서 있던 자리에서 벽 앞으로
+  for (const at of [0.08, 0.3, 0.6]) if (was < at && ram.t >= at) footstep({ run: at > 0.5 });
+  ram.fly = !!p.fly;
+  const x = breakout.x0 - p.d, turn = Math.atan2(Math.sin(east - ram.yaw), Math.cos(east - ram.yaw));
+  player.crouchK *= Math.exp(-dt * 9);
+  player.pos.set(mix(ram.x, x, k), 0, mix(ram.z, breakout.z, k)); player.yaw = ram.yaw + turn * k; player.pitch = mix(ram.pitch, p.pitch, k);
+  camera.position.set(player.pos.x, room.groundY + player.eye * (1 - 0.42 * player.crouchK) + p.y * k, player.pos.z);
+  camera.rotation.set(player.pitch, player.yaw + p.yaw * k, p.roll * k, 'YXZ');
+  if (p.over) landed();
+  else if (!last && ram.t >= RAM.end) stopRam();
+}
+// 체육관 바닥. 아직 짓지 않아서 여기서 끊긴다
+function landed() {
+  stopRam(); player.pos.x = breakout.x0 - 1; landSound();
+  dead = true; deadFor = 0; onRetry = SCENES.siege;
+  flashOn = false; player.keys.clear(); promptEl.classList.remove('show'); toastEl.classList.remove('show');
+  deathEl.classList.add('show', 'fell');
+}
 function updateCave(dt) {
-  if (!hide.on && (caveReady || lurker?.seen && !lurker.standing)) cavein.approach(player.pos, -player.vel.x);
+  if (!hide.on && hunted()) cavein.approach(player.pos, -player.vel.x);
   cavein.update(dt, camera.position);
   if (topple) {
     if (!hide.on && cavein.fallen) topple.approach(player.pos, Math.hypot(player.vel.x, player.vel.y));
     topple.update(dt, camera.position);
   }
+  if (breakout) { updateSiege(dt); breakout.update(dt, camera.position); }
   if (tipped) {
     if (!hide.on && topple.fallen) tipped.approach(player.pos, Math.max(0, -player.vel.y));
     tipped.update(dt, camera.position);
   }
-  const k = Math.max(cavein.shake, topple?.shake || 0, tipped?.shake || 0); if (!k || dead || grab) return;      // 땅이 울린다
+  const bang = 0.3 * siege.k * Math.exp(-siege.since * 7), k = Math.max(cavein.shake, topple?.shake || 0, tipped?.shake || 0, breakout?.shake || 0, bang); if (!k || dead || grab) return;      // 땅이 울린다
   const s = (a, b) => (Math.sin(elapsed * a) + Math.sin(elapsed * b + 1.3)) / 2 * k;
   camera.position.y += s(61, 43) * 0.022; camera.position.x += s(53, 37) * 0.012;
   camera.rotation.x += s(47, 71) * 0.017; camera.rotation.y += s(39, 58) * 0.011; camera.rotation.z += s(33, 51) * 0.02;
@@ -926,7 +989,7 @@ function die() {
   toastEl.classList.remove('show');
   deathEl.classList.add('show');
 }
-function retry() { if (dead && deadFor >= 1.2) onRetry(); }
+function retry() { if (dead && deadFor >= (deathEl.classList.contains('fell') ? 3.6 : 1.2)) onRetry(); }
 document.addEventListener('mousedown', retry);
 
 // ── 장면 보기 (패널) ── 지금 어디까지 했든 그 장면에 필요한 상태로 맞추고 바로 시작한다. 끝나면 거기서부터 그대로 이어진다
@@ -951,7 +1014,8 @@ function resetStory(stage) {
   skipEl.classList.remove('show');
   grab = null; endMaul(); maulIn = 0;
   stopDeathSound();
-  dead = false; deathEl.classList.remove('show');
+  dead = false; deathEl.classList.remove('show', 'fell');
+  stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9 });
   intruder.stop();
   flashOn = lightOn = false;
   closeup.close();
@@ -1116,6 +1180,16 @@ const SCENES = {
     SCENES.pillar(); if (!tipped) return;
     topple.finish(camera.position); player.pos.set(45.35, 0, 59.3); player.yaw = 0.04; player.pitch = -0.03;
   },
+  siege() {                                               // 미술 교과실 앞 복도: 들어가서 문을 닫고 책상으로 막으면 괴물이 문을 들이받는다. 벽을 부수고 나간다
+    SCENES.locker(); if (!breakout) return;
+    tipped.finish(camera.position); openWay();
+    player.pos.set(55.4, 0, artZ + 3.4); player.yaw = -0.12; player.pitch = -0.04;
+  },
+  breakWall() {                                           // 문을 막은 뒤, 금 간 벽 앞: E를 세 번 누르면 뚫고 떨어진다
+    SCENES.siege(); if (!breakout) return;
+    artDoor.set(false); artDesk.set(true);
+    player.pos.set(breakout.x0 - 1.5, 0, breakout.z); player.yaw = -Math.PI / 2; player.pitch = -0.1;
+  },
   model() {                                               // 괴물의 선 모습: 불 켠 채 복도에서 둘러본다
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
     player.pos.set(55.4, 0, artZ); player.yaw = Math.PI; player.pitch = 0.08;
@@ -1207,7 +1281,7 @@ function updateAim() {
 }
 function interact() {
   if (hide.on) { toggleHide(); return; }
-  if (!aimed) return;
+  if (!aimed || ram.on) return;
   if (aimed.kind === 'hide') { toggleHide(); return; }
   if (aimed.kind === 'pickup') {
     const it = aimed;
@@ -1252,6 +1326,7 @@ function interact() {
     if (sec && aimed.what === 'oven') ovenSound(aimed.opened, sec, doorSpot(aimed));
     return;
   }
+  if (aimed === crackedWall && hunted()) { if (artDesk.done) startRam(); else toast('(문부터 막아야 한다)', 1800); return; }
   if (aimed.kind === 'stuck') { toast(aimed.message, 2400); if (aimed.cue === 'blackout') blackout.notice(); return; }     // 방화문, 셔터 (소리는 나중에), 금 간 벽
   if (aimed.kind === 'battery') {                     // 교무실의 건전지 상자
     if (blackout.dark) { shutOffice = true; changeCells(aimed.position); return; }      // 건전지를 가는 사이 뒤에서 문이 닫힌다
@@ -1415,6 +1490,8 @@ function frame(timestamp) {
     deadFor += dt;
   } else if (grab) {
     if (player.locked) updateMaul(dt);
+  } else if (ram.on) {
+    if (player.locked) updateRam(dt);
   } else if (hide.on) {
     updateHidden(dt);
   } else {
@@ -1447,7 +1524,7 @@ function frame(timestamp) {
   document.body.classList.toggle('hiding', hide.on);
   document.body.classList.toggle('grabbed', !!grab || dead);
   if (closeup.on && (dead || grab || hide.on || pose || roomCut.active)) closeup.close();
-  if (dead || grab || closeup.on || blackout.changing) { aimed = null; promptEl.classList.remove('show'); }
+  if (dead || grab || closeup.on || ram.on || blackout.changing) { aimed = null; promptEl.classList.remove('show'); }
   else if (hide.on) {
     aimed = null;
     promptEl.innerHTML = '<b>E</b> 나오기';
@@ -1501,4 +1578,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { cavein, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { breakout, siege, ram, startRam, artDesk, artDoor, cavein, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

@@ -1623,6 +1623,15 @@ export function brickPatchTexture() {
   return tex(c, { repeat: false });
 }
 
+// 체육관 마룻바닥 (4 m): 동서로 깐 좁은 널, 왁스가 벗겨진 자리와 고무 자국
+export function gymFloorTexture() {
+  const S = 1024, [c, ctx] = canvas(S), rand = rng(2707), H = 16;
+  for (let y = 0; y < S; y += H) for (let x = -rand() * 300; x < S;) { const l = 180 + rand() * 260, v = rand(); ctx.fillStyle = `rgb(${132 + v * 34},${92 + v * 27},${50 + v * 20})`; ctx.fillRect(x, y, l - 1.5, H - 1); ctx.fillStyle = '#2a1a0c'; ctx.fillRect(x, y + H - 1, l, 1); ctx.fillRect(x + l - 1.5, y, 1.5, H); x += l; }
+  stains(ctx, S, S, rand, 26, '30,18,8', 170, 0.22); speckle(ctx, S, S, rand, 5000, '20,12,6', 0.2, 3);
+  for (let i = 0; i < 22; i++) { ctx.strokeStyle = `rgba(18,14,12,${0.15 + rand() * 0.25})`; ctx.lineWidth = 2 + rand() * 4; const x = rand() * S, y = rand() * S, a = rand() * 6.3, l = 30 + rand() * 90; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + 12, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke(); }
+  return tex(c);
+}
+
 // 모니터 빛이 번진 자리
 export function screenGlowTexture() {
   const [c, ctx] = canvas(64), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);

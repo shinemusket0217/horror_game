@@ -5,6 +5,7 @@ import { breachTunnel } from './ruin.js';
 import { buildOffice } from './office.js';
 import { buildOfficeFront } from './officefront.js';
 import { buildPlainRoom } from './plainroom.js';
+import { OPENING, CRACK_OFF } from './breakout.js';
 import { buildArtPrep } from './artprep.js';
 import { buildArtRoom, ART_WINDOWS } from './artroom.js';
 import { buildGlassFront } from './glassfront.js';
@@ -412,6 +413,7 @@ export function buildFloor(scene, map, floorNo) {
   // ── 회색 상자 방 안 채우기 ──
   let caveIn = null;           // 무너질 복도 천장 (cavein.js)
   let wallFall = null;         // 홈베이스 서쪽 통로에서 사물함과 같이 넘어질 벽 (wallfall.js)
+  let crackWall = null;        // 미술 교과실에서 몸으로 부수는 벽 (breakout.js)
   let pillarFall = null;       // 부러질 기둥과 그 둘레의 천장 (pillarfall.js)
   let fallTile = null;         // 다가가면 떨어지는 천장 타일의 자리 (falltile.js)
   const ceilingHoles = [];     // 타일이 아예 빠진 구멍의 가운데 (ceilinghand.js가 쓴다)
@@ -516,6 +518,7 @@ export function buildFloor(scene, map, floorNo) {
   const studio = plain ? null : F.rooms.find((r) => r.interior === 'artroom'), northZ = Math.min(...outline.map((p) => p[1]));      // 미술실의 바깥 창: 바깥벽과 방 벽을 같이 뚫는다
   if (studio) for (const [L, R] of ART_WINDOWS) for (const z of [northZ + T / 2, studio.z + t2 / 2]) holes.push({ orient: 'x', x: studio.x + t2 + (L + R) / 2, z, half: (R - L) / 2, h: RAIL_WINDOW.y1, sill: RAIL_WINDOW.y0, quiet: true });
   if (home) holes.push({ orient: 'z', x: home.wash.x, z: (home.wash.z0 + home.wash.z1) / 2, half: (home.wash.z1 - home.wash.z0) / 2, h: home.wash.y1, sill: home.wash.y0, quiet: true });
+  for (const r of F.rooms.filter((o) => o.interior === 'artprep')) for (const x of [r.x + r.w, F.rooms.find((o) => o.name === '체육관 상부').x]) holes.push({ orient: 'z', x, z: r.z + r.d - T / 2 - CRACK_OFF, half: OPENING.half, h: OPENING.y1, sill: OPENING.y0 });      // 금 간 벽이 부서질 자리
   for (const d of F.innerDoors || []) holes.push({ orient: null, x: d.x, z: d.z, half: d.width / 2, h: d.full ? CH : opt.doorHeight });
 
   // 엘리베이터: 통로 벽 + 문 자리에 구멍, 문짝은 닫힌 채로
@@ -701,9 +704,10 @@ export function buildFloor(scene, map, floorNo) {
       const prep = F.rooms.find((r) => r.interior === 'artprep'), inner = (F.innerDoors || []).find((d) => d.between?.includes(prep?.name));
       if (prep && inner) {
         const built = buildArtPrep(scene, { room: prep, door: inner, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables });
-        extras.push(...built.extras); updaters.push(built.update);
+        extras.push(...built.extras); updaters.push(built.update); crackWall = built.crackWall;
       }
     }
+    if (crackWall) { const gym = F.rooms.find((r) => r.name === '체육관 상부'); Object.assign(crackWall, { x1: gym.x + T / 2, wall: M.wall, Y, H: CH, ceiling: M.ceiling, colliders }); }
     if (studio) extras.push(...buildArtRoom(scene, { room: studio, Y, CH, T, depth: studio.z + t2 - northZ, win: RAIL_WINDOW, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables }).extras);
     if (home) {
       const built = buildHomeBase(scene, { scale, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables, shards, barrier: F.barriers.find((b) => b.name === '비상문'), shutter });
@@ -967,7 +971,7 @@ export function buildFloor(scene, map, floorNo) {
     ceilingHoles,
     fallTile,
     caveIn,
-    pillarFall, wallFall,
+    pillarFall, wallFall, crackWall,
     zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit, link: p.link })),
     dustBounds(sp) {
       const r = sp.room;

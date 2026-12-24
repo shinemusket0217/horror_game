@@ -177,6 +177,10 @@ html, body {
 #death p { margin: 0; opacity: 0; }
 #death .title { font-size: 40px; letter-spacing: 0.5em; margin-right: -0.5em; color: #9c2b2b; }
 #death .again { font-size: 14px; color: #8a8a8a; }
+#death .next, #death.fell .title { display: none; }
+#death.fell .next { display: block; font-size: 16px; color: #8a8a8a; }
+#death.show .next { opacity: 1; transition: opacity 1.6s 3.2s; }
+#death.show.fell .again { transition-delay: 4.2s; }
 #death.show .title { opacity: 1; transition: opacity 1.2s 0.5s; }
 #death.show .again { opacity: 1; transition: opacity 0.8s 1.3s; }
 #skip {

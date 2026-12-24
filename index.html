@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="build" content="6c1c191" />
+  <meta name="build" content="2ac7ff9" />
   <title>공포 분위기 테스트 — 교실</title>
-  <link rel="stylesheet" href="src/style.css?v=ae37b21a" />
+  <link rel="stylesheet" href="src/style.css?v=b51a15c9" />
   <script type="importmap">
     {
       "imports": {
         "three": "./vendor/three/three.module.js?v=5c545450",
         "./src/artkit.js": "./src/artkit.js?v=2fe242ad",
-        "./src/artprep.js": "./src/artprep.js?v=f0bc4d37",
+        "./src/artprep.js": "./src/artprep.js?v=1c7d83f6",
         "./src/artroom.js": "./src/artroom.js?v=44a75063",
-        "./src/audio.js": "./src/audio.js?v=4eb83ef2",
+        "./src/audio.js": "./src/audio.js?v=39020e8c",
         "./src/blackout.js": "./src/blackout.js?v=c670f026",
+        "./src/breakout.js": "./src/breakout.js?v=0926a8ad",
         "./src/cavein.js": "./src/cavein.js?v=8a201a95",
         "./src/ceilinghand.js": "./src/ceilinghand.js?v=a690e391",
         "./src/classroom.js": "./src/classroom.js?v=7f68f52b",
@@ -31,7 +32,7 @@
         "./src/firedoors.js": "./src/firedoors.js?v=78d50127",
         "./src/glassburst.js": "./src/glassburst.js?v=8535de9d",
         "./src/glassfront.js": "./src/glassfront.js?v=8810c74d",
-        "./src/glasskit.js": "./src/glasskit.js?v=87b9956e",
+        "./src/glasskit.js": "./src/glasskit.js?v=6b4d3b9a",
         "./src/hallkit.js": "./src/hallkit.js?v=1a9e8671",
         "./src/hallwork.js": "./src/hallwork.js?v=08de1486",
         "./src/hideout.js": "./src/hideout.js?v=bc4202d0",
@@ -41,7 +42,7 @@
         "./src/lamps.js": "./src/lamps.js?v=90a9fcaa",
         "./src/limbs.js": "./src/limbs.js?v=315e4ed1",
         "./src/lurker.js": "./src/lurker.js?v=b1dc7caf",
-        "./src/main.js": "./src/main.js?v=8d31359c",
+        "./src/main.js": "./src/main.js?v=772928c8",
         "./src/maul.js": "./src/maul.js?v=1400d61e",
         "./src/mirror.js": "./src/mirror.js?v=3f428e74",
         "./src/northhall.js": "./src/northhall.js?v=5d52ea4f",
@@ -58,11 +59,11 @@
         "./src/rise.js": "./src/rise.js?v=838a3d90",
         "./src/ruin.js": "./src/ruin.js?v=60e7ee25",
         "./src/samples.js": "./src/samples.js?v=ffafcac7",
-        "./src/school.js": "./src/school.js?v=d4288115",
+        "./src/school.js": "./src/school.js?v=72546c63",
         "./src/settings.js": "./src/settings.js?v=a057c1a5",
         "./src/story.js": "./src/story.js?v=0a328c3e",
         "./src/stranger.js": "./src/stranger.js?v=0538f050",
-        "./src/textures.js": "./src/textures.js?v=37475ec7",
+        "./src/textures.js": "./src/textures.js?v=f1fb8775",
         "./src/tvstatic.js": "./src/tvstatic.js?v=b564f254",
         "./src/wallfall.js": "./src/wallfall.js?v=1bc562b9",
         "./vendor/three/three.module.js": "./vendor/three/three.module.js?v=5c545450",
@@ -139,6 +140,8 @@
         <button data-scene="ruin">1-7 안: 무너진 교실을 가로질러 벽 구멍과 1-6을 지나 복도까지</button>
         <button data-scene="pillar">1-6 앞문: 나서면 기둥이 부러지고 양옆 천장이 무너진다 (앞으로 달리기)</button>
         <button data-scene="locker">홈베이스 서쪽 통로: 사물함이 뒤의 벽과 같이 넘어지고, 벽에 난 구멍으로 넘어간다 (앞으로 달리기)</button>
+        <button data-scene="siege">미술 교과실: 들어가서 문을 닫고 책상으로 막으면, 괴물이 문을 들이받는다</button>
+        <button data-scene="breakWall">미술 교과실: 금 간 벽에 몸을 부딪혀 부수고 체육관으로 떨어진다 (E 세 번)</button>
         <button data-scene="model">괴물의 선 모습 둘러보기 (G키로 밝게)</button>
       </div>
       <h3>점프 스퀘어만</h3>
@@ -176,7 +179,7 @@
 
   <div id="eyes"><div class="lid top"></div><div class="lid bottom"></div></div>
   <div id="fade"></div>
-  <div id="death"><p class="title">사망</p><p class="again">클릭 또는 Enter — 다시 보기</p></div>
+  <div id="death"><p class="title">사망</p><p class="next">체육관은 아직 만드는 중</p><p class="again">클릭 또는 Enter — 다시 보기</p></div>
   <div id="skip">Enter 건너뛰기</div>
   <div id="objective"><span class="label">목표</span><span class="text"></span></div>
   <div id="quickbar"></div>
@@ -184,6 +187,6 @@
   <div id="closeup"><div class="body"></div><div class="tip"></div><div class="cursor"></div></div>
   <div id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=8d31359c"></script>
+  <script type="module" src="./src/main.js?v=772928c8"></script>
 </body>
 </html>

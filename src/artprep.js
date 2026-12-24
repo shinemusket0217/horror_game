@@ -4,6 +4,7 @@ import { hallWork } from './hallwork.js';
 import { cushion } from './deskkit.js';
 import { artKit } from './artkit.js';
 import { BRICK } from './textures.js';
+import { HOLE, CRACK_OFF } from './breakout.js';
 
 // 미술 교과실. 실제 교실 사진을 보고 만들었다. 복도의 여닫이문으로 들어간다 (northhall.js의 leaf. 1학년부에 있던 열쇠로 연다)
 //   서쪽(복도 쪽) 벽: 남쪽 끝에 복도 문, 그 옆에 긴 책상과 의자. 문을 닫고 책상을 밀면 사진에서처럼 문 앞이 막힌다
@@ -144,7 +145,8 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
     for (const [p, q] of [[[1.24, 2.02], [1.68, 1.12]], [[1.68, 1.12], [1.65, 0.62]]]) dab('white', part(0.026, Math.hypot(q[0] - p[0], q[1] - p[1]), 0.014, 0, 0, 0), matrix((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0.008, 0, 0, Math.atan2(q[0] - p[0], p[1] - q[1])));
   }
   {
-    const c = D - 1.14, { w, h, y0 } = BRICK, sheet = new THREE.ShapeGeometry(new THREE.Shape(BRICK.outer.map(([u, v]) => new THREE.Vector2(u / BRICK.pw - 0.5, 0.5 - v / BRICK.ph)))), uv = sheet.attributes.uv;
+    const c = D - CRACK_OFF, { w, h, y0 } = BRICK, flatten = (l) => l.map(([u, v]) => new THREE.Vector2(u / BRICK.pw - 0.5, 0.5 - v / BRICK.ph)), patch = new THREE.Shape(flatten(BRICK.outer)); patch.holes.push(new THREE.Path(flatten(HOLE)));      // 가운데의 벽돌은 부서지는 것이라 따로 있다 (breakout.js)
+    const sheet = new THREE.ShapeGeometry(patch), uv = sheet.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + 0.5, uv.getY(i) + 0.5);
     M.brick = std({ map: T.brickPatchTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     put('brick', sheet.scale(w, h, 1), matrix(c, y0 + h / 2, 0.005));
@@ -194,21 +196,27 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
 
     for (const [mat, list] of Object.entries(load)) { const m = new THREE.Mesh(merge(list), M[mat]); m.castShadow = mat !== 'glass' && mat !== 'frost'; m.receiveShadow = true; m.renderOrder = mat === 'frost' ? 2 : mat === 'glass' ? 1 : 0; group.add(m); }
     group.position.x = c0; group.userData.dynamic = true; g.add(group);
-    const solids = [[-L, L, 0.06, 0.84], [-0.52, 0.04, 0.84, 1.34]].map(([a, b, d0, d1]) => ({ mid: (a + b) / 2, half: (b - a) / 2, far: d1, c: block(c0 + a, c0 + b, d0, d1, true) }));
+    let off = 0, jolt = 1, blow = 0;                                                // 문 밖에서 들이받을 때: 밀려난 거리, 들이받힌 뒤의 시간과 세기
+    const solids = [[-L, L, 0.06, 0.84], [-0.52, 0.04, 0.84, 1.34]].map(([a, b, d0, d1]) => ({ mid: (a + b) / 2, half: (b - a) / 2, far: d1, deep: (d0 + d1) / 2, c: block(c0 + a, c0 + b, d0, d1, true) }));
     const box = new THREE.Box3(new THREE.Vector3(0, 0, 0.06), new THREE.Vector3(0, TOP + 0.36, 0.84));
     let k = 0, to = 0, who = null;
-    const place = () => { const x = c0 + (c1 - c0) * k * k * (3 - 2 * k); group.position.x = x; for (const s of solids) s.c.z = z0 - x - s.mid; box.min.x = x - L; box.max.x = x + L; };
+    const place = () => {
+      const x = c0 + (c1 - c0) * k * k * (3 - 2 * k), hop = jolt < 1 ? blow * Math.exp(-jolt * 7) * Math.sin(Math.min(1, jolt / 0.05) * Math.PI / 2) : 0; group.position.set(x, hop * 0.03, off + hop * 0.12); group.rotation.set(hop * 0.05, -hop * 0.06 - off * 0.25, 0);
+      for (const s of solids) { s.c.z = z0 - x - s.mid; s.c.x = x0 + s.deep + off; }
+      box.min.x = x - L; box.max.x = x + L; };
     place();
     updates.push((dt) => {
+      if (jolt < 1) { jolt = Math.min(1, jolt + dt); place(); }
       if (k === to) return;
       k = to ? Math.min(1, k + dt / 1.5) : Math.max(0, k - dt / 1.5);
       place();
       for (const s of solids) if (who && who.x < x0 + s.far + 0.21 && Math.abs(who.z - s.c.z) < s.half + 0.2) who.x = x0 + s.far + 0.21;        // 밀려오는 자리에 서 있으면 앞으로 비켜난다
     });
     toWorld(g, {
-      kind: 'push', box, position: new THREE.Vector3(c0, 0.7, 0.84), get label() { return to ? '책상 치우기' : '책상으로 문 막기'; },
-      get refuse() { return entry.opened ? '(문부터 닫아야 한다)' : ''; },
-      toggle(p) { if (k !== to) return false; to = 1 - to; who = p; return true; }, set() { k = to = 0; place(); },
+      kind: 'push', box, position: new THREE.Vector3(c0, 0.7, 0.84), get label() { return to ? '책상 치우기' : '책상으로 문 막기'; }, siege: false,      // siege: 밖에서 들이받는 중
+      get refuse() { return entry.opened ? '(문부터 닫아야 한다)' : this.siege ? '(치우면 들어온다)' : ''; }, get done() { return to === 1 && k === 1; },
+      toggle(p) { if (k !== to) return false; to = 1 - to; who = p; return true; }, set(on = false) { k = to = on ? 1 : 0; off = blow = 0; jolt = 1; this.siege = false; place(); },
+      bang(s) { blow = s; jolt = 0; off = Math.min(0.2, off + 0.022 * s); entry.bang(s, off * 0.55); },      // 문이 한 번 들이받혔다: 문틈이 벌어지고 책상이 튄다
       inside: (x, d) => d > 0 && d < 2.6 && x > c1 - 1.2 && x < c0 + 1.2,
     }, room.name);
     Object.defineProperty(entry, 'blocked', { get: () => (to || k ? '(책상에 막혀 열리지 않는다)' : '') });
@@ -217,5 +225,6 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
   return {
     extras: [{ name: room.name, cluster: `room:${room.name}`, x0, x1, z0, z1 }],
     update: (dt) => { for (const u of updates) u(dt); },
+    crackWall: { x0: x1, z: z1 - CRACK_OFF, brick: M.brick },
   };
 }
