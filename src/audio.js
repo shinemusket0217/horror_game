@@ -273,14 +273,16 @@ const WALK = { ref: 3.5, max: 1.8, wall: 0.7, boom: 0.5 };
 const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8, boom: 1 };
 const WALK_GAIN = 0.68, RUN_GAIN = 0.68;
 let stomps = 0;
-export function distantStep(pos, run = false) {
+export function distantStep(pos, run = 0) {      // run: 걷기 0 ~ 뛰기 1 (사이 값이면 두 소리를 섞는다)
   if (stepVolume <= 0) return;
   const a = ac();
   if (!a || a.state !== 'running') return;
   const r = Math.random, out = a.createGain();
   out.gain.value = stepVolume * 2.6 * (0.85 + r() * 0.3);
-  out.connect(place(a, pos, { ...(run ? RUN : WALK), life: 1.2 }));
-  sample(a, a.currentTime + 0.005, out, (run ? 'stomp' : 'walk') + (1 + stomps++ % 3), { gain: run ? RUN_GAIN : WALK_GAIN, rate: 0.95 + r() * 0.1 });
+  const k = +run, mid = (n, d) => (WALK[n] ?? d) + ((RUN[n] ?? d) - (WALK[n] ?? d)) * k, at = a.currentTime + 0.005, n = 1 + stomps++ % 3, rate = 0.95 + r() * 0.1;
+  out.connect(place(a, pos, { ref: mid('ref'), max: mid('max'), wall: mid('wall'), fall: mid('fall', FALL), boom: mid('boom'), life: 1.2 }));
+  if (k < 1) sample(a, at, out, 'walk' + n, { gain: WALK_GAIN * (1 - k), rate });
+  if (k > 0) sample(a, at, out, 'stomp' + n, { gain: RUN_GAIN * k, rate });
 }
 
 // 벽에 걸린 TV: 나사가 빠지며 '끼이익 드득'
@@ -583,6 +585,14 @@ export function revealSound() {
   };
   tone('sine', 78, 34, 1.0, 0.012, 1.7); burst(a, t, out, { dur: 0.35, type: 'lowpass', freq: 260, gain: 1.4 });
   for (const [f, g, w] of [[587, 0.05, 6.1], [623, 0.05, 7.3], [661, 0.045, 5.2], [932, 0.03, 8.4], [988, 0.028, 6.7]]) tone('sawtooth', f, f * 0.97, g, 0.05, 2.4, w);
+}
+// 교무실의 괴물이 몸을 일으킬 때 (때와 자리는 rise.js의 CUES). 사람 같은 숨소리나 옷 스치는 소리는 없다
+//   hand_off: 짚은 손가락이 하나씩 떨어지고 손톱이 끌린다 / spine: 마른 힘줄이 당겨지고 등뼈가 마디마디 꺾인다
+const RISE_GAIN = { hand_off1: 0.4, hand_off2: 0.4, spine1: 0.6, spine2: 0.6, spine3: 0.75 };
+export function riseSound(name, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 2.2, max: 1.2, life: 3, boom: 0.3 }), name, { gain: RISE_GAIN[name] });
 }
 // 건전지 갈기: 뚜껑을 돌려 열고, 다 쓴 것을 빼고, 새것 둘을 넣고, 다시 잠근다
 export function batterySound(pos) {

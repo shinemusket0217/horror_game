@@ -1,5 +1,5 @@
 // 녹음된 효과음 (sounds/ 폴더). 미리 받아 풀어 두고, 원하는 시각에 재생한다. 출처와 허가 조건은 sounds/README.md
-const NAMES = ['scream', 'scrape', 'lub', 'dub', 'stomp1', 'stomp2', 'stomp3', 'walk1', 'walk2', 'walk3', 'glass1', 'glass2', 'glass3', 'glass4',
+const NAMES = ['hand_off1', 'hand_off2', 'spine1', 'spine2', 'spine3', 'scream', 'scrape', 'lub', 'dub', 'stomp1', 'stomp2', 'stomp3', 'walk1', 'walk2', 'walk3', 'glass1', 'glass2', 'glass3', 'glass4',
   'door_open', 'door_fast', 'door_roll', 'door_roll_slow', 'door_hit', 'door_slam', 'creak1', 'creak2', 'creak3', 'locked', 'tvfall', 'tvcreak', 'tvslam', 'tilebreak', 'closet_open', 'closet_close', 'drip1', 'drip2', 'drip3', 'cave_rumble', 'cave_crash', 'door_break', 'pillar_crack', 'pillar_fall', 'locker_rattle', 'locker_fall'];
 const buffers = new Map();
 

@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { riseSound, doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -796,7 +796,8 @@ const inOffice = (v) => cellBox.frame.worldToLocal(new THREE.Vector3(v.x, 0, v.z
 // 불이 켜지면 몸을 일으켜 걸어 나온다 (rise.js). 시선도 걸음도 붙들지 않는다
 const rise = lurker ? new Rise(lurker, {
   route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); body.hx = was; return path && path.map(inOffice); },
-  step: (p, pace) => distantStep(offOffice(p).setY(room.groundY + 0.1), pace > 0.6),      // 1-11에 걸어 들어올 때와 같은 발소리
+  step: (p, pace) => distantStep(offOffice(p).setY(room.groundY + 0.1), pace),      // 1-11에 걸어 들어올 때와 같은 발소리. 걸음이 빨라질수록 무거워진다
+  cue: riseSound,
 }) : null;
 const DOORWAY = officeDoor && lurker ? inOffice(officeDoor.position).add(new THREE.Vector3(0.1, 0, -0.75)) : null;      // 플레이어가 나가면 문 앞까지 온다
 const POST = { x: 0.2, z: 4.2, aisle: 3.4 };

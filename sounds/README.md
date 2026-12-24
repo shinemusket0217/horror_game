@@ -6,6 +6,8 @@
 | --- | --- | --- |
 | `scream.mp3` | 괴물이 얼굴을 들이밀 때의 비명 (앞의 빈 곳을 자르고 크기를 맞춘 것) | Zombie Demon Scream (Wakerone) https://freesound.org/s/435651/ |
 | `scrape.mp3` | 비명에 섞이는 쇠 긁는 소리 (둘을 겹쳐 크기를 맞춘 것) | Screeching Metal (Robo9418) https://freesound.org/s/840330/ , Metal Scrape (magnuswaker) https://freesound.org/s/530075/ |
+| `hand_off1.mp3` `hand_off2.mp3` | 교무실의 괴물이 짚었던 손을 뗄 때: 손가락이 하나씩 떨어지고 손톱이 끌린다 (셋을 잘라 겹치고 음높이를 낮춘 것) | Peeling hockey tape (DigPro120) https://freesound.org/s/531227/ , fingernail on elevator ceiling (Soundscape_Leuphana) https://freesound.org/s/210302/ , 아래의 뼈 꺾이는 녹음 |
+| `spine1.mp3` ~ `spine3.mp3` | 괴물이 몸을 일으킬 때: 허리가 당겨지고, 등뼈가 마디마디 꺾이고, 목이 꺾인다 (여럿을 한 마디씩 잘라 늘어놓고 음높이를 낮춘 것) | Bone cracking(sound effect) (renspiep) https://freesound.org/s/414505/ , Multiple Bones Cracking (rydra_wong) https://freesound.org/s/621977/ , Small Bones Breaking (ProductionNow) https://freesound.org/s/234235/ , Bone Breaks (celery snaps) (ericnorcross81) https://freesound.org/s/574752/ , Leather Creak / Stretching (IENBA) https://freesound.org/s/536187/ , Necksnap_build (danielrutterfilms) https://freesound.org/s/134025/ |
 | `lub.mp3` `dub.mp3` | 심장 '쿵-쿵'의 첫 박과 둘째 박 | SHORT HEART BEATS CLEAN (metrostock99) https://freesound.org/s/141624/ |
 | `stomp1.mp3` `stomp2.mp3` `stomp3.mp3` | 그 사람이 뛰어올 때의 발소리 '쿵' | Big Monster Stomp (Yoyamen1212) https://freesound.org/s/812538/ |
 | `walk1.mp3` `walk2.mp3` `walk3.mp3` | 그 사람이 걸을 때의 발소리 (위의 '쿵'을 먹먹하게 깎은 것) | 위와 같은 녹음 |
