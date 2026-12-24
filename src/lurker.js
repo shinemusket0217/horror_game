@@ -6,7 +6,7 @@ import * as THREE from 'three';
 //   얼굴이 코앞에 오도록, 건전지를 가는 동안 플레이어를 정해진 자리(spot)로 다가서게 하고 불을 켤 때까지 거기 세워 둔다 (main.js)
 //   놀래키려는 자세가 아니다. 저게 뭔지 들여다보는 것이라 팔과 어깨에 힘이 없고, 고개는 처음부터 조금 기울어 있다
 // 좌표는 교무실 좌표 (office.js: 원점 = 문 반대편 벽의 가운데, +z = 문 쪽). 문은 x가 작은 쪽 끝에 있어서 대각선 구석은 x가 큰 쪽 안쪽이다
-const FEET = { x: 1.48, z: 2.35, yaw: -0.72 }, SPOT = { x: 0.5, back: 0.3 }, TILT = 0.26, NOD = -0.04;      // 기울인 고개, 숙인 고개
+const FEET = { x: 1.458, z: 2.373, yaw: -0.72 }, SPOT = { x: 0.5, back: 0.3 }, TILT = 0.26, NOD = -0.04;      // 기울인 고개, 숙인 고개
 const SHADE = [[3.3, 0.12], [3.2, 0.16], [3.1, 0.26], [3.0, 0.45], [2.9, 1]], EDGE = 3.05;      // 어둠: 문 쪽에서 안으로 갈수록 짙은 막 [z, 진하기]
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -21,7 +21,8 @@ export class Lurker {
     this.edge = EDGE;                            // 어둠 속으로는 들어가지 못한다
     this.blocks = [block(0, this.edge, W / 2, 0.05), block(1.25, 2.66, 0.55, 0.55)];      // 어둠의 가장자리, 괴물의 몸 (player.colliders에 넣는다)
     this.half = [W / 2, D]; this.spot = parent.localToWorld(new THREE.Vector3(SPOT.x, 0, front + SPOT.back));      // 건전지를 갈 때 플레이어가 서는 자리
-    this.pose = { feet: FEET, waist: [0.8, -0.05, 0.02], chest: [0.8, 0.02, -0.04], neck: [-0.75, 0.05, 0.1], elbow: { L: [0.55, -0.6, -0.6], R: [-0.45, 0.8, -0.4] } };
+    this.pose = { feet: FEET, waist: [0.636, -0.05, 0.02], chest: [0.734, 0.02, -0.04], neck: [-0.75, 0.05, 0.1], elbow: { L: [0.55, -0.6, -0.6], R: [-0.45, 0.8, -0.4] },
+      legs: { L: [-0.74, 0.884, -0.144, 0.21], R: [-0.53, 1.04, -0.51, 0.01] } };      // 다리: [넓적다리, 무릎, 발목, 바깥으로 벌림]. 무릎을 굽힌 만큼 허리를 펴서 얼굴이 코앞에 오게 맞췄다
     const root = this.root = new THREE.Group();
     root.userData.dynamic = true; parent.add(root);
     this.body = body; this.joint = joint; this.head = joint.head; this.throat = throat; this.scene = body.parent;
@@ -45,7 +46,7 @@ export class Lurker {
     const P = this.pose; body.position.set(P.feet.x, 0, P.feet.z); body.rotation.y = P.feet.yaw;
     turn('waist', ...P.waist); turn('chest', ...P.chest); turn('neck', ...P.neck);        // 허리를 깊이 숙이고 목을 앞으로 뺀다
     turn('shoulderL', -0.05, 0, 0.1); turn('shoulderR', 0.05, 0, 0.06);
-    turn('thighL', -0.2, 0, 0.03); turn('shinL', 0.3); turn('footL', -0.1); turn('thighR', 0.02, 0, -0.03); turn('shinR', 0.16); turn('footR', -0.18);
+    for (const [S, s] of [['L', 1], ['R', -1]]) { const [a, b, c, out] = P.legs[S]; turn('thigh' + S, a, 0, s * out); turn('shin' + S, b); turn('foot' + S, c); }
     root.updateWorldMatrix(true, true);
     const low = Math.min(...['footL', 'footR'].map((n) => root.worldToLocal(J[n].getWorldPosition(new THREE.Vector3())).y)); body.position.y = 0.08 - low;
     root.updateWorldMatrix(true, true);
