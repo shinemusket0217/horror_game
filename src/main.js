@@ -858,7 +858,7 @@ function updateTile(dt) {      // 손전등이 꺼진 뒤 교무실로 돌아가
   fallTile.update(dt, sparkEnv, Math.hypot(pos.x - fallTile.at.x, pos.z - fallTile.at.z));
 }
 
-// ── 1-7 앞 복도가 무너진다 ── 괴물을 보고 달아나는 길에, 눈앞에서 천장이 내려앉아 앞을 막고 1-7의 뒷문이 부서져 열린다 (한 번만)
+// ── 1-7 앞 복도가 무너진다 ── 괴물을 보고 달아나는 길에, 눈앞에서 천장이 내려앉아 앞을 막고 1-7의 뒷문에 구멍이 뚫린다 (한 번만)
 const cavein = room.caveIn ? new CaveIn(scene, { ...room.caveIn, door: (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'back' && it.room === room.caveIn.room) },
   { onStart: caveRumbleSound, onCrash: caveCrashSound, onSmash: doorBreakSound }) : null;
 if (cavein) { for (const t of cavein.textures) renderer.initTexture(t); cavein.reset(); }      // 무너지는 순간 멈칫하지 않게 질감을 미리 올린다
@@ -1164,13 +1164,14 @@ function updateAim() {
   }
   // 등이 있는 교실의 스위치는 등 상태를 따라간다 (1키로 켜고 꺼도 맞게)
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
-  const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
+  let text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
     : aimed.kind === 'swing' && aimed.locked && quickbar.has(aimed.locked) ? '<b>E</b> 열쇠로 열기'
     : ['door', 'swing', 'hide', 'open', 'stuck', 'read', 'push'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
     : aimed.kind === 'battery' ? `<b>E</b> ${blackout.dark ? '다른 건전지로 갈기' : gotCell ? '건전지 상자 살펴보기' : '건전지 챙기기'}`
     : aimed.kind === 'fuseBox' ? (aimed.powered ? '' : quickbar.held === 'fuse' ? '<b>E</b> 퓨즈 끼우기' : '<b>E</b> 살펴보기')
     : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
   if (!text) aimed = null;
+  if (!text && !player.crouch && cavein?.facing(player.pos, _fwd)) text = '<b>C</b> 앉기';      // 부서진 문의 구멍
   if (promptEl.innerHTML !== text) promptEl.innerHTML = text;
   promptEl.classList.toggle('show', !!text);
 }
@@ -1290,6 +1291,7 @@ window.addEventListener('keydown', (e) => {
       interact();
       break;
     case 'KeyC':                       // 앉기 / 일어서기
+      if (player.crouch && player.under()) { toast('(머리 위가 막혀 일어설 수 없다)', 1600); break; }
       player.crouch = !player.crouch;
       break;
     case 'KeyL':                       // (테스트) 천장 등 차례로 켜기 / 끄기

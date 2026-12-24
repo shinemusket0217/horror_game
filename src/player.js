@@ -68,6 +68,7 @@ export class Player {
     if (k.has('KeyS')) fz += 1;
     if (k.has('KeyA')) fx -= 1;
     if (k.has('KeyD')) fx += 1;
+    if (!this.crouch && this.crouchK > 0.7 && this.under()) this.crouch = true;      // 낮은 구멍 밑에서는 일어설 수 없다
     const running = !this.crouch && (k.has('ShiftLeft') || k.has('ShiftRight'));
     const speed = this.crouch ? CROUCH : running ? RUN : WALK;
     this.crouchK += ((this.crouch ? 1 : 0) - this.crouchK) * (1 - Math.exp(-dt * 9));
@@ -107,7 +108,7 @@ export class Player {
     let best = max;
     for (const b of this.colliders) {
       const ox = x - b.x, oz = z - b.z;
-      if (b.low || b.hx < 0 || Math.abs(ox) > b.hx + b.hz + max || Math.abs(oz) > b.hx + b.hz + max) continue;
+      if (b.low || b.hx < 0 || (b.crawl && this.crouchK > 0.7) || Math.abs(ox) > b.hx + b.hz + max || Math.abs(oz) > b.hx + b.hz + max) continue;
       const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
       let t0 = 0, t1 = best;
       for (const [o, d, h] of [[ox * cs - oz * sn, dx * cs - dz * sn, b.hx], [ox * sn + oz * cs, dx * sn + dz * cs, b.hz]]) {
@@ -124,7 +125,7 @@ export class Player {
   blocked(a, b) {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     return this.colliders.some((c) => {
-      if (c.hx < 0) return false;
+      if (c.hx < 0 || c.crawl) return false;
       const cs = Math.cos(c.rot), sn = Math.sin(c.rot), ox = a.x - c.x, oz = a.z - c.z;
       let t0 = 0, t1 = 1;
       for (const [o, d, h] of [[ox * cs - oz * sn, dx * cs - dz * sn, c.hx], [ox * sn + oz * cs, dx * sn + dz * cs, c.hz]]) {
@@ -189,11 +190,21 @@ export class Player {
     return path;
   }
 
+  // 낮은 구멍(crawl)의 바로 밑에 있는가
+  under() {
+    return this.colliders.some((b) => {
+      if (!b.crawl || b.hx < 0) return false;
+      const dx = this.pos.x - b.x, dz = this.pos.z - b.z, cs = Math.cos(b.rot), sn = Math.sin(b.rot);
+      return Math.abs(dx * cs - dz * sn) < b.hx + this.radius && Math.abs(dx * sn + dz * cs) < b.hz + this.radius;
+    });
+  }
+
   // 원(플레이어)과 회전된 직사각형(벽, 상자)의 충돌을 밀어내기로 해결
   _collide() {
     const p = this.pos;
     const RADIUS = this.radius;
     for (const b of this.colliders) {
+      if (b.crawl && this.crouchK > 0.7) continue;      // 낮은 구멍(crawl)은 앉으면 지나간다
       const dx = p.x - b.x, dz = p.z - b.z;
       const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
       const lx = dx * cs - dz * sn;
