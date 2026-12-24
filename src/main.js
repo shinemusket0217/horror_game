@@ -16,6 +16,7 @@ import { TV } from './hideout.js';
 import { Intruder, DWELL, SHUT, LURE, LURE_LATE } from './intruder.js';
 import { CeilingHand } from './ceilinghand.js';
 import { FallTile } from './falltile.js';
+import { Blackout } from './blackout.js';
 import { GrabHand, Arm, ARM_LENGTH, WRIST } from './figure.js';
 
 // ── 렌더러 ──
@@ -158,8 +159,8 @@ function updateHand(dt, want) {
   hand.position.y = -(1 - k) * 0.28 - handPull * 0.25;
   hand.position.z = handPull;
   hand.rotation.x = -(1 - k) * 0.6;
-  lightOn = shownItem === 'flashlight' && flashOn && handLift > 0.5;
-  held.flashlight.userData.lens.emissiveIntensity = lightOn ? 2.5 : 0;
+  lightOn = shownItem === 'flashlight' && flashOn && handLift > 0.5 && !blackout.dead;
+  held.flashlight.userData.lens.emissiveIntensity = lightOn ? 2.5 * blackout.power : 0;
 }
 
 const _lens = new THREE.Vector3(), _ahead = new THREE.Vector3();
@@ -487,8 +488,9 @@ document.addEventListener('mousedown', (e) => {
   if (dead || grab || regret) return;
   if (closeup.on) { closeup.click(); return; }
   if (quickbar.held === 'flashlight') {
-    flashOn = !flashOn;
     clickSound();
+    if (blackout.dead) { if (blackout.dark) toast('(켜지지 않는다)', 1200); return; }
+    flashOn = !flashOn;
   }
 });
 
@@ -497,6 +499,20 @@ const quickbar = new Quickbar(document.getElementById('quickbar'), {
   labels: Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, v.short || v.label])),
 });
 const objective = new Objective(document.getElementById('objective'));
+// 손전등이 꺼지고, 교무실에서 건전지를 갈 때까지 (blackout.js)
+const crackedWall = (room.interactables || []).find((i) => i.cue === 'blackout');
+const blackout = new Blackout({
+  drips: room.drips || [], wall: crackedWall?.position,
+  on: {
+    died() { flashOn = lightOn = false; toast('(손전등이 꺼졌다. 건전지가 다 된 것 같다)', 2600); },
+    goal() { escapeIn = 0; objective.set('교무실에서 건전지 찾기'); },
+    changed() {                                           // 다음: 여기서 불을 켜는 순간 괴물이 나타난다 (아직 없다)
+      player.frozen = false; flashOn = false;
+      toast('건전지를 갈았다 — 좌클릭으로 켠다', 3000);
+      objective.complete(); escapeIn = ESCAPE_AFTER;
+    },
+  },
+});
 const intro = new WakeUpIntro({
   eyesEl: document.getElementById('eyes'),
   skipEl: document.getElementById('skip'),
@@ -989,7 +1005,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  resetPeek(); fallTile?.reset();
+  resetPeek(); fallTile?.reset(); blackout.reset(); player.frozen = false;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0; seenFor = 0; cameOut = false;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
@@ -1084,6 +1100,26 @@ const SCENES = {
     player.pos.set(out.x + (inner ? 0 : 0.3), 0, out.z + (inner ? -1.0 : 2.0)); player.yaw = inner ? Math.PI : -2.1; player.pitch = -0.05;
     if (inner) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else it.locked = false;
   },
+  flashDies() {                                           // 준비실의 금 간 벽 앞에서 손전등이 깜빡이다 꺼진다
+    SCENES.gone(); holdLight();
+    const w = blackout.wall;
+    if (!w) return;
+    player.pos.set(w.x - 1.9, 0, w.z); player.yaw = -Math.PI / 2; player.pitch = -0.06;
+    blackout.start(); openWay();
+  },
+  darkWalk() {                                            // 손전등이 꺼진 채 미술실 앞 복도에 선다. 교무실까지 걸어가며 소리를 듣는다
+    SCENES.gone(); holdLight();
+    blackout.start(); blackout.kill(); openWay();
+    player.pos.set(55.4, 0, 13.2); player.yaw = Math.PI; player.pitch = -0.02;
+  },
+  battery() {                                             // 교무실 건전지 상자 앞 (손전등이 꺼진 채)
+    SCENES.gone(); holdLight();
+    const it = interactables.find((i) => i.kind === 'battery');
+    if (!it) return;
+    blackout.start(); blackout.kill(); openWay();
+    const c = it.box.getCenter(new THREE.Vector3()), at = it.frame.localToWorld(c.clone()), p = it.frame.localToWorld(c.add(new THREE.Vector3(0, 0, 0.85)));
+    player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - at.x, p.z - at.z); player.pitch = Math.atan2(at.y - room.groundY - player.eye, 0.85);
+  },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
   light() { sceneHide(); sceneLight(); intruder.skipTo(25.1); },
@@ -1103,6 +1139,8 @@ const SCENES = {
 };
 function sceneIn() { resetStory('hide'); intruder.start(frontDoor.frame); beginHiding(); }
 function sceneHide() { sceneIn(); setHidden(true); updateHidden(0); }
+function holdLight() { if (officeKey) { officeKey.taken = true; officeKey.object.visible = false; } if (quickbar.held !== 'flashlight') quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
+function openWay() { for (const it of interactables) if (it.kind === 'swing' && (it.room === '미술실1' || it.room === '미술준비실')) { it.locked = false; it.set(true); } }      // 준비실에서 복도까지
 function sceneLight() { quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
 // 층 고르기: 고른 층으로 다시 연다
 const floorBox = document.getElementById('floors'), floorNow = params.get('floor') ?? '4';
@@ -1165,6 +1203,7 @@ function updateAim() {
   const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
     : aimed.kind === 'swing' && aimed.locked && quickbar.has(aimed.locked) ? '<b>E</b> 열쇠로 열기'
     : ['door', 'swing', 'hide', 'open', 'stuck', 'read', 'push'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
+    : aimed.kind === 'battery' ? `<b>E</b> ${blackout.dark ? '건전지 갈기' : aimed.label}`
     : aimed.kind === 'fuseBox' ? (aimed.powered ? '' : quickbar.held === 'fuse' ? '<b>E</b> 퓨즈 끼우기' : '<b>E</b> 살펴보기')
     : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
   if (!text) aimed = null;
@@ -1220,7 +1259,14 @@ function interact() {
     if (sec && aimed.what === 'oven') ovenSound(aimed.opened, sec, doorSpot(aimed));
     return;
   }
-  if (aimed.kind === 'stuck') { toast(aimed.message, 2400); return; }     // 방화문, 셔터 (소리는 나중에)
+  if (aimed.kind === 'stuck') { toast(aimed.message, 2400); if (aimed.cue === 'blackout') blackout.notice(); return; }     // 방화문, 셔터 (소리는 나중에), 금 간 벽
+  if (aimed.kind === 'battery') {                     // 교무실의 건전지 상자
+    if (!blackout.dark) { toast('(새 건전지다. 지금은 필요 없다)', 2200); return; }
+    if (quickbar.held !== 'flashlight') quickbar.select(quickbar.items.indexOf('flashlight'));
+    player.frozen = true;
+    blackout.change(aimed.position);
+    return;
+  }
   if (aimed.kind === 'door' && aimed.unlocked) {      // 그 사람이 나간 뒤: 마음대로 여닫는다
     if (aimed.opened) { aimed.close(DOOR_SHUT); doorSound(false, doorSpot(aimed)); }
     else { aimed.open(DOOR_OPEN); doorSound(true, doorSpot(aimed)); }
@@ -1408,14 +1454,18 @@ function frame(timestamp) {
   document.body.classList.toggle('hiding', hide.on);
   document.body.classList.toggle('grabbed', !!grab || dead);
   if (closeup.on && (dead || grab || hide.on || pose || roomCut.active)) closeup.close();
-  if (dead || grab || closeup.on) { aimed = null; promptEl.classList.remove('show'); }
+  if (dead || grab || closeup.on || blackout.changing) { aimed = null; promptEl.classList.remove('show'); }
   else if (hide.on) {
     aimed = null;
     promptEl.innerHTML = '<b>E</b> 나오기';
     promptEl.classList.toggle('show', !hide.busy && !(intruder.active && intruder.mode === 'hunt'));   // 언제든 나올 수 있지만, 사람이 있을 때 나오면 들킨다
   } else if (pose || roomCut.active || hide.busy) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
-  updateHand(dt, quickbar.held);
+  updateHand(dt, blackout.changing ? null : quickbar.held);
+  if (player.locked && !dead && !grab && !closeup.on && !hide.on && !roomCut.active) {
+    camera.getWorldDirection(_fwd);
+    blackout.update(dt, { eye: camera.position, look: _fwd, lit: lightOn, speed: player.speed });
+  }
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); escapeIn = ESCAPE_AFTER; }   // 복도로 나왔다
   else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; escapeIn = 0; objective.set('교무실 수색하기'); }      // 교무실에 처음 들어섰다
   if (escapeIn > 0 && player.locked && !dead && !grab && (escapeIn -= dt) <= 0) { escapeIn = 0; objective.set('4층을 빠져나갈 방법을 찾아보기'); }
@@ -1423,7 +1473,7 @@ function frame(timestamp) {
   const heldDecay = hide.on || grab ? 2 : HELD;
   flash.decay = intruder.active ? 2 : heldDecay;
   if (moonLent) moon.decay = heldDecay;
-  if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim : 0;
+  if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim * blackout.power : 0;
   // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
   lamps.pxScale = pxScale;
@@ -1457,4 +1507,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { closeup, FESTIVAL, SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { closeup, blackout, FESTIVAL, SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

@@ -230,13 +230,13 @@ export function setStepVolume(v) { stepVolume = v; }
 let glass = 0;
 const GLASS_GAIN = [0.85, 0.8, 0.8, 0.6];      // 녹음마다 크기가 달라 비슷하게 맞춘다
 // run: 달리는 중인지 / crunch: 유리 파편 위인지
-export function footstep({ run = false, crunch = false } = {}) {
+export function footstep({ run = false, crunch = false, at = null } = {}) {        // at: 내 발밑이 아니라 그 자리에서 난다
   if (stepVolume <= 0) return;
   const a = ac();
   if (!a || a.state !== 'running') return;
   const out = a.createGain();
   out.gain.value = stepVolume * (run ? 1.35 : 1) * (0.85 + Math.random() * 0.3);
-  out.connect(stepBus(a));
+  out.connect(at ? place(a, at, { ref: 3.6, max: 1.2, life: 0.9 }) : stepBus(a));
   const t = a.currentTime + 0.005;
   const r = Math.random;
 
@@ -466,6 +466,31 @@ export function dragSound(dur, pos) {
   }
   burst(a, t + dur, out, { dur: 0.22, type: 'lowpass', freq: 220, gain: 1.5 });
   clunk(a, t + dur + 0.01, out, 0.8);
+}
+// ── 손전등이 꺼진 동안 (blackout.js) ──
+export function echoStep(pos) { footstep({ at: pos, run: true }); }                   // 내 것과 똑같은 발소리가 뒤에서
+let drips = 0;
+export function dripSound(pos) {                                                      // 화장실의 물방울 (녹음 셋을 바꿔 가며)
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  drips = (drips + 1 + Math.floor(Math.random() * 2)) % 3;
+  sample(a, a.currentTime + 0.01, place(a, pos, { ref: 5, max: 1.2, fall: 1.1, life: 1.4 }), `drip${drips + 1}`, { gain: 0.55, rate: 0.93 + Math.random() * 0.1 });
+}
+export function farCreakSound(pos) {                                                  // 지나온 쪽 멀리서 문이 천천히 삐걱인다
+  const a = ac();
+  if (a?.state === 'running') sample(a, a.currentTime + 0.01, place(a, pos, { ref: 5, max: 1, life: 4.5 }), 'closet_open', { gain: 0.6, rate: 0.8 });
+}
+export function flickerSound() { noiseBurst(0.02, 4200, 2.5, 0.22); }                 // 손전등이 깜빡일 때 접점이 튀는 '틱'
+// 건전지 갈기: 뚜껑을 돌려 열고, 다 쓴 것을 빼고, 새것 둘을 넣고, 다시 잠근다
+export function batterySound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.05, out = place(a, pos, { ref: 2, max: 1, life: 3 }), r = Math.random;
+  const twist = (at) => { for (let i = 0; i < 3; i++) burst(a, t + at + i * 0.13, out, { dur: 0.11, type: 'bandpass', freq: 2100 + r() * 700, q: 2, gain: 0.3, attack: 0.03 }); };
+  twist(0.1);
+  for (const at of [0.72, 0.84, 0.93]) burst(a, t + at, out, { dur: 0.035, type: 'bandpass', freq: 1700 + r() * 900, q: 4, gain: 0.6 });
+  for (const at of [1.3, 1.62]) { clunk(a, t + at, out, 0.5); burst(a, t + at, out, { dur: 0.03, type: 'bandpass', freq: 2600, q: 4, gain: 0.5 }); }
+  twist(1.95); clunk(a, t + 2.38, out, 0.35);
 }
 // 도어락 전자음: 숫자 누름 / 틀림(크게 세 번) / 맞음(올라가는 세 음, 빗장이 빠진다)
 export function keypadSound(kind, pos) {

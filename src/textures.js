@@ -1510,14 +1510,13 @@ export function plankTexture(seed = 111) {
   return tex(c, { repeat: false });
 }
 
-// 공구판 (m, 왼쪽 아래가 0,0): 공구마다 자리에 페인트로 모양을 그려 두었다. 망치는 그림만 남고 없다 (artprep.js가 나머지 공구를 이 모양대로 건다)
+// 공구판 (m, 왼쪽 아래가 0,0): 공구마다 자리에 페인트로 모양을 그려 두었다 (artprep.js가 이 모양대로 공구를 건다)
 const driver = (x) => [['steel', [[x - 0.006, 0.18], [x + 0.006, 0.18], [x + 0.006, 0.32], [x - 0.006, 0.32]]], ['red', [[x - 0.016, 0.3], [x + 0.016, 0.3], [x + 0.019, 0.42], [x - 0.019, 0.42]]]];
-export const TOOLS = { w: 1.5, h: 0.9, list: [
+export const TOOLS = { w: 1.18, h: 0.9, list: [
   ['톱', 0.36, [['steel', [[0.12, 0.63], [0.52, 0.6], [0.52, 0.73], [0.12, 0.68]]], ['red', [[0.5, 0.59], [0.56, 0.57], [0.63, 0.61], [0.62, 0.7], [0.56, 0.76], [0.5, 0.74]]]], 0.52],
   ['스패너', 0.2, [['steel', [[0.185, 0.18], [0.215, 0.18], [0.215, 0.36], [0.245, 0.41], [0.23, 0.45], [0.212, 0.41], [0.188, 0.41], [0.17, 0.45], [0.155, 0.41], [0.185, 0.36]]]], 0.1],
   ['드라이버', 0.5, [...driver(0.42), ...driver(0.5), ...driver(0.58)], 0.1],
-  ['망치', 0.95, [['steel', [[0.86, 0.62], [1.0, 0.61], [1.06, 0.655], [1.0, 0.7], [0.86, 0.69]]], ['red', [[0.932, 0.26], [0.968, 0.26], [0.963, 0.63], [0.937, 0.63]]]], 0.17],
-  ['펜치', 1.3, [['steel', [[1.28, 0.5], [1.32, 0.5], [1.325, 0.6], [1.3, 0.67], [1.275, 0.6]]], ['red', [[1.255, 0.28], [1.275, 0.28], [1.3, 0.48], [1.325, 0.28], [1.345, 0.28], [1.325, 0.52], [1.275, 0.52]]]], 0.17],
+  ['펜치', 0.92, [['steel', [[0.9, 0.5], [0.94, 0.5], [0.945, 0.6], [0.92, 0.67], [0.895, 0.6]]], ['red', [[0.875, 0.28], [0.895, 0.28], [0.92, 0.48], [0.945, 0.28], [0.965, 0.28], [0.945, 0.52], [0.895, 0.52]]]], 0.17],
 ] };
 export function toolBoardTexture() {
   const k = 800, W = TOOLS.w * k, H = TOOLS.h * k, [c, ctx] = canvas(W, H), rand = rng(404);
@@ -1532,12 +1531,21 @@ export function toolBoardTexture() {
   speckle(ctx, W, H, rand, 7000, '20,16,8', 0.2, 2.4);
   return tex(c, { repeat: false });
 }
-// 공구 대여 장부: 망치만 반납되지 않았다
+// 건전지 상자의 앞면과 뚜껑
+export function batteryBoxTexture() {
+  const [c, ctx] = canvas(384, 192), rand = rng(88);
+  ctx.fillStyle = '#b8892c'; ctx.fillRect(0, 0, 384, 192); ctx.fillStyle = '#25221d'; ctx.fillRect(0, 0, 384, 26); ctx.fillRect(0, 150, 384, 42);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#1c1914'; ctx.font = `bold 84px ${KO_FONT}`; ctx.fillText('건전지', 192, 90);
+  ctx.fillStyle = '#d9c48c'; ctx.font = `bold 26px ${KO_FONT}`; ctx.fillText('1.5V  15개입', 192, 172);
+  stains(ctx, 384, 192, rand, 6, '50,34,12', 90, 0.3); speckle(ctx, 384, 192, rand, 1500, '30,22,10', 0.22, 2);
+  return tex(c, { repeat: false });
+}
+// 공구 대여 장부: 교무실에서 빌려 간 건전지만 반납되지 않았다
 export function toolLogTexture() {
   const W = 640, H = 906, [c, ctx] = canvas(W, H), rand = rng(515), cols = [34, 196, 330, 500, 606], say = (s, x, y, size, col, turn = 0, bold = '') => { ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.font = `${bold} ${size}px ${KO_FONT}`; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, 0, 0); ctx.restore(); };
   ctx.fillStyle = '#cfc6ad'; ctx.fillRect(0, 0, W, H); stains(ctx, W, H, rand, 12, '84,64,32', 190, 0.26);
   say('공구 대여 장부', W / 2, 74, 44, '#2a261e', 0, 'bold'); say('미술준비실', W / 2, 122, 22, '#5a5344');
-  const top = 160, row = 66, rows = [['물품', '빌린 곳', '용도', '반납'], ['톱', '과학실', '실험대 수리', 'O'], ['펜치', '1-3', '사물함 수리', 'O'], ['드라이버', '방송실', '스피커 교체', 'O'], ['물감, 붓', '학생회', '축제 포스터', 'O'], ['망치', '1-11', '게시판 수리', '']];
+  const top = 160, row = 66, rows = [['물품', '빌린 곳', '용도', '반납'], ['톱', '과학실', '실험대 수리', 'O'], ['펜치', '1-3', '사물함 수리', 'O'], ['드라이버', '방송실', '스피커 교체', 'O'], ['물감, 붓', '학생회', '축제 포스터', 'O'], ['건전지', '교무실', '벽시계 교체', '']];
   ctx.strokeStyle = 'rgba(50,44,32,0.75)'; ctx.lineWidth = 2;
   for (let i = 0; i <= 10; i++) { ctx.beginPath(); ctx.moveTo(cols[0], top + i * row); ctx.lineTo(cols[4], top + i * row); ctx.stroke(); }
   for (const x of cols) { ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top + 10 * row); ctx.stroke(); }

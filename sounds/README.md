@@ -11,6 +11,7 @@
 | `glass1.mp3` ~ `glass4.mp3` | 유리 파편을 밟을 때 (넷 중 하나를 무작위로) | glass_crack1-4, Baystation 12 (Space Station 14를 거쳐) https://github.com/Baystation12/Baystation12 (CC BY-SA 3.0) |
 | `door_open.mp3` `door_roll_slow.mp3` `door_slam.mp3` `door_fast.mp3` `door_roll.mp3` `door_hit.mp3` | 교실 미닫이문: 그 사람이 열기, 닫기, 열어젖히기 / 플레이어가 열기, 닫기 (원래 빠르기) / 문짝이 부딪히는 쿵. 한 녹음을 나눠 길이와 크기를 맞춘 것 | Metal-Framed Glass Sliding Door - Open, Close and Impact (KoimeMatsuchiya) https://freesound.org/s/874651/ |
 | `creak1.mp3` ~ `creak3.mp3` | 교무실 유리문 경첩 (셋 중 하나를 무작위로) | 50 RPG sound effects (Kenney, www.kenney.nl) https://opengameart.org/content/50-rpg-sound-effects |
+| `drip1.mp3` ~ `drip3.mp3` | 손전등이 꺼진 동안 화장실에서 떨어지는 물방울 (한 방울씩 자르고 낮은 웅웅거림을 깎은 것) | Dripping water loop (qubodup) https://opengameart.org/content/dripping-water-loop (CC0) |
 | `closet_open.mp3` | 교무실 나무 장 문을 열 때 | 받은 파일 creak_long1 (출처 표기 필요 없음) |
 | `closet_close.mp3` | 교무실 나무 장 문을 닫을 때 | doorcreaky, Baystation 12 https://github.com/Baystation12/Baystation12 (CC BY-SA 3.0) |
 | `locked.mp3` | 잠긴 교실 문을 열어 보려 할 때 | WoodenDoorBudge, SCP - Containment Breach (Joonas Rikkonen 외) https://github.com/Regalis11/scpcb (CC BY-SA 3.0) |

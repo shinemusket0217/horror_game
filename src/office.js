@@ -30,6 +30,7 @@ export function buildOffice(parent, { W, D, H }) {
     pages: std({ color: 0xd9d4c4, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: 1 }),
     sheet: std({ map: T.officeSheetTexture(), roughness: 0.8 }),
     crack: std({ map: T.glassCrackTexture(), transparent: true, depthWrite: false, roughness: 0.15, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    battery: std({ map: T.batteryBoxTexture(), roughness: 0.8, emissive: 0x120c02 }),      // 손전등 없이도 희미하게 보이게
     gear: std({ map: T.officeGearTexture(), roughness: 0.5 }),                // 장, 전자레인지, 복합기
     // 아래는 교실과 똑같은 재질이라 하나로 합쳐진다
     alu: std({ color: 0xa8aaa8, metalness: 0.6, roughness: 0.5 }),
@@ -368,6 +369,7 @@ export function buildOffice(parent, { W, D, H }) {
     put('sheet', print(names[i % 3], 0.21, 0.297), matrix(x, 0.0045 + i * 0.0004, z, 0, rand() * 6.28, 0));
   }
 
+  let cells = null;                                                          // 전자레인지 위의 건전지 상자
   // ── 책상 끝의 탁자, 전자레인지, 복합기 ── 칸막이에 붙어 문 쪽을 본다
   const plane = (w, h, x, y, z) => new THREE.PlaneGeometry(w, h).translate(x, y, z);
   {
@@ -402,6 +404,19 @@ export function buildOffice(parent, { W, D, H }) {
       box: () => new THREE.Box3(new THREE.Vector3(0, 0.012, -0.01), new THREE.Vector3(OD, 0.274, 0.06)), hole: new THREE.Box3(new THREE.Vector3(0, 0.02, -0.29), new THREE.Vector3(OD, 0.265, 0)),
     });
     for (const a of [-0.19, 0.19]) for (const b of [-0.13, 0.13]) put('dark', part(0.03, 0.013, 0.03, a, 0.006, b), oven);
+
+    {                                                                                              // 뚜껑이 뒤로 젖혀진 건전지 상자. 몇 개는 빠져 있다
+      const b = oven.clone().multiply(matrix(-0.07, 0.2745, 0.03, 0, 0.16, 0)), w = 0.2, d = 0.125, h = 0.05;
+      put('battery', part(w, 0.11, 0.003, 0, 0, 0).applyMatrix4(matrix(0, h + 0.045, -d / 2 - 0.02, -0.32)), b); put('battery', part(w, h, 0.003, 0, h / 2, d / 2), b);
+      for (const s of [-1, 1]) gear(part(0.003, h, d, s * w / 2, h / 2, 0), 'charcoal', b);
+      gear(part(w, h, 0.003, 0, h / 2, -d / 2), 'charcoal', b); gear(part(w, 0.003, d, 0, 0.002, 0), 'charcoal', b);
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) if (i + j * 5 !== 8 && i + j * 5 !== 13 && i + j * 5 !== 14) {
+        const x = (i - 2) * 0.0385, z = (j - 1) * 0.0385;
+        put('dark', new THREE.CylinderGeometry(0.0165, 0.0165, 0.052, 10).translate(x, 0.03, z), b); gear(new THREE.CylinderGeometry(0.0163, 0.0163, 0.006, 10).translate(x, 0.059, z), 'metal', b); gear(new THREE.CylinderGeometry(0.005, 0.005, 0.004, 8).translate(x, 0.064, z), 'metal', b);
+      }
+      const box = new THREE.Box3(new THREE.Vector3(-0.14, 0, -0.12), new THREE.Vector3(0.14, 0.17, 0.09)).applyMatrix4(b);
+      cells = { kind: 'battery', label: '건전지 상자 살펴보기', frame: parent, position: box.getCenter(new THREE.Vector3()), box, inside: (x, z) => Math.abs(x) < W / 2 && z > 0 && z < D };
+    }
 
     const copier = at.clone().multiply(matrix(0.42, TH, -0.012, 0, -0.03, 0));                      // 복합기: 용지함 / 종이가 나오는 틈 / 스캐너
     gear(part(0.56, 0.17, 0.43, 0, 0.093, 0), 'plastic', copier); gear(plane(0.556, 0.166, 0, 0.093, 0.2157), 'tray', copier);
@@ -500,5 +515,5 @@ export function buildOffice(parent, { W, D, H }) {
     m.receiveShadow = true;
     parent.add(m);
   }
-  return { colliders, interactables: [key, ...openables], update: (dt) => { for (const o of openables) o.update(dt); key.object.getWorldPosition(key.position); } };
+  return { colliders, interactables: [key, cells, ...openables], update: (dt) => { for (const o of openables) o.update(dt); key.object.getWorldPosition(key.position); } };
 }
