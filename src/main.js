@@ -1061,7 +1061,7 @@ const SCENES = {
     SCENES.gone();
     const it = interactables.find((i) => i.kind === at && i.room === (at === 'read' ? '게시판' : '1학년부'));
     if (!it) return;
-    const u = at === 'read' ? it.box.min.x * 0.5 + it.box.max.x * 0.5 : it.box.max.x - 0.4;      // 포스터 가운데 / 문과 도어락 사이
+    const u = at === 'read' ? it.box.min.x * 0.5 + it.box.max.x * 0.5 : it.box.min.x + 0.12;      // 포스터 가운데 / 문과 도어락 사이
     const p = it.frame.localToWorld(new THREE.Vector3(u, 0, at === 'read' ? 1.1 : 0.9)), q = it.frame.localToWorld(new THREE.Vector3(u, 0, 0));
     player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - q.x, p.z - q.z); player.pitch = at === 'read' ? 0.2 : -0.12;
   },
@@ -1187,8 +1187,7 @@ function interact() {
     toast('열쇠로 잠금을 풀었다', 1800);
     return;
   }
-  if (aimed.kind === 'swing' && aimed.slide) { if (aimed.toggle(aimed.opened ? DOOR_SHUT : DOOR_OPEN)) doorSound(aimed.opened, doorSpot(aimed)); return; }     // 1학년부의 유리 미닫이문
-  if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실 유리문
+  if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실, 학생자치실, 1학년부의 유리문
   if (aimed.kind === 'open') {                        // 교무실의 장, 서랍, 전자레인지
     if (aimed.locked) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); return; }
     const sec = aimed.toggle();

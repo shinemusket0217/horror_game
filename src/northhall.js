@@ -3,7 +3,7 @@ import { TEX as T, part, tube, merge, matrix, boxUV, doorLeaf } from './classroo
 import { wallUV } from './corridor.js';
 import { hallWork } from './hallwork.js';
 import { railWindow } from './railwindow.js';
-import { P as POST, HEAD, RAIL, glassKit } from './glasskit.js';
+import { P as POST, DOOR, HEAD, RAIL, glassKit, glassDoor } from './glasskit.js';
 import { FESTIVAL } from './festival.js';
 
 // 4층 북쪽 복도 (홈베이스에서 미술실1까지). 실제 복도 사진을 보고 만들었다. 맵의 "northHall"에 적힌 순서대로 양쪽 벽을 세운다.
@@ -84,51 +84,33 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     glass: (a, b, o) => glassFront(a, b, o),
   };
 
-  // ── 1학년부: 오른쪽은 미닫이 유리문, 왼쪽은 뿌연 유리. 문은 뿌연 유리 뒤로 밀려 들어간다 ──
+  // ── 1학년부: 오른쪽은 유리문(교무실과 같은 여닫이), 왼쪽은 뿌연 유리 ──
   const glassFront = (a, b, o) => {
-    const c = (a + b) / 2, g = frameAt()(c), Z = -0.05, kit = glassKit({ Z, wall, skirting, rand }), rows = [[0.09, RAIL], [RAIL + 0.05, HEAD]];
+    const dr = b - POST, dl = dr - DOOR, l = a + POST, r = dl - POST, g = frameAt()((a + b) / 2), Z = -0.05, kit = glassKit({ Z, wall, skirting, rand }), rows = [[0.09, RAIL], [RAIL + 0.05, HEAD]];
     const steel = (...q) => kit.put('steel', kit.slab(...q));
     for (const u of [a, b - POST]) steel(u, u + POST, 0, CH, -WT, 0);
-    steel(c - POST / 2, c + POST / 2, 0, CH, -0.06, 0);
+    steel(r, dl, 0, CH, -WT, 0);
     steel(a, b, HEAD, HEAD + POST, -0.095, -0.005); steel(a, b, CH - 0.05, CH, -0.095, -0.005);
-    const l = a + POST, r = c - POST / 2, dl = c + POST / 2, dr = b - POST;
     steel(l, r, 0, 0.09, -0.06, -0.01); steel(l, r, RAIL, RAIL + 0.05, -0.05, -0.01);
-    steel(dl, dr, 0, 0.012, -WT, 0);
     kit.put('frost', kit.pane(l, r, ...rows[0], -0.03));
-    kit.shatter(l, r, ...rows[1], [l + 0.62, 1.52], { spokes: 13, hole: 0.15, seed: 611, regions: [[l, r, false]], z: -0.03 });
+    kit.shatter(l, r, ...rows[1], [l + 0.42, 1.56], { spokes: 13, hole: 0.15, seed: 611, regions: [[l, r, false]], z: -0.03 });
     for (const [p, q] of [[l, r], [dl, dr]]) kit.glaze(p, q, HEAD + POST, CH - 0.05, false, -0.05);
     kit.spill(l + 0.1, r - 0.1, 0.1, 0.8, 5, 26); kit.spill(l + 0.2, r - 0.1, -0.7, -0.2, 3, 14);
     { const v = new THREE.Vector3((l + r) / 2, 0, 0.4).applyMatrix4(K.side); shards.push({ x: v.x, z: v.z, r: 0.45 }); }
     kit.flush(g);
-    block(a, c, -WT, 0, true); block(b - POST, b, -WT, 0);
-    // 문짝
-    const leaf = new THREE.Group(), w = dr - dl + 0.05, far = -(w - 0.04);
-    leaf.position.set(dl - 0.05, 0, -0.08); leaf.userData.dynamic = true;
-    for (const q of [[0, 0.05, 0.015, HEAD - 0.005], [w - 0.05, w, 0.015, HEAD - 0.005], [0.05, w - 0.05, 0.015, 0.11], [0.05, w - 0.05, HEAD - 0.08, HEAD - 0.005], [0.05, w - 0.05, RAIL, RAIL + 0.05]]) steel(...q, -0.016, 0.016);
-    kit.glaze(0.05, w - 0.05, 0.11, RAIL, false, 0); kit.glaze(0.05, w - 0.05, RAIL + 0.05, HEAD - 0.08, false, 0);
-    kit.put('dark', kit.slab(w - 0.042, w - 0.012, 0.98, 1.2, 0.016, 0.019));
-    kit.put('sheet', kit.print('sign', 0.31, 0.24, w * 0.5, 1.52, 0.005));
-    kit.flush(leaf); g.add(leaf);
-    const shut = block(dl, dr, -WT, 0, true), home = shut.hx;
-    let k = 0, to = 0, sec = 1; const start = leaf.position.x;
-    const door = {
-      kind: 'swing', slide: true, position: new THREE.Vector3((dl + dr) / 2, 1.1, Z), box: new THREE.Box3(new THREE.Vector3(dl, 0, -0.12), new THREE.Vector3(b + 0.3, HEAD, 0.05)), lock: 'code', locked: 'code',      // 비밀번호로 연다 (festival.js)
-      get label() { return this.locked ? '비밀번호 누르기' : to ? '문 닫기' : '문 열기'; }, get opened() { return to === 1; },
-      toggle(s) { if (k !== to) return false; to = 1 - to; sec = s; shut.hx = -1; return true; },
-      set(open) { k = to = open ? 1 : 0; leaf.position.x = start + far * k; shut.hx = open ? -1 : home; },
-      rattle() {},
-      // 문간에 서 있을 때는 닫지 못한다 (몸이 끼지 않게)
-      inside: (x, z) => x > dl - 1 && x < dr + 1 && Math.abs(z) < 1.9 && !(to && x > dl - 0.25 && x < dr + 0.25 && z > -0.36 && z < 0.26),
-    };
-    updates.push((dt) => {
-      if (k === to) return;
-      k = to ? Math.min(1, k + dt / sec) : Math.max(0, k - dt / sec);
-      leaf.position.x = start + far * k * k * (3 - 2 * k);
-      if (k === to && !to) shut.hx = home;
-    });
+    block(a, dl, -WT, 0, true); block(b - POST, b, -WT, 0);
+    // 문: 교무실과 같은 여닫이 유리문. 오른쪽 경첩으로 안쪽에 열리고, 손잡이 옆 가운데 기둥에 도어락이 있다 (비밀번호는 festival.js)
+    const px = dl - POST / 2, pad = new THREE.Box3(new THREE.Vector3(dl - POST - 0.03, 1.1, -0.02), new THREE.Vector3(dl + 0.02, 1.45, 0.05)), own = [];
+    const { door, update } = glassDoor(kit, g, own, { door0: dl, D: -0.1, Z, lock: 'code', right: true, whole: true, pad });
+    for (const k of own) {                                                            // 문짝의 충돌 상자는 세계 좌표로 옮겨 두고, 문이 움직이면 glassDoor가 고친다
+      const v = new THREE.Vector3(k.x, 0, k.z).applyMatrix4(K.side);
+      k.turn = Math.atan2(-K.side.elements[2], K.side.elements[0]);
+      colliders.push(k.world = { x: v.x, z: v.z, hx: k.hx, hz: k.hz, rot: k.turn, low: k.low });
+    }
+    updates.push(update);
     toWorld(g, door, o.room);
-    put('dark', slab(b + 0.1, b + 0.2, 1.08, 1.31, K.SKIN, 0.034)); put('homeFront', cell(new THREE.PlaneGeometry(0.094, 0.224).translate(b + 0.15, 1.195, 0.035), 'keypad'));      // 도어락
-    put('steel', slab(b + 0.095, b + 0.205, 1.312, 1.32, K.SKIN, 0.04)); put('exit', slab(b + 0.146, b + 0.154, 1.284, 1.288, 0.034, 0.0365));
+    put('dark', slab(px - 0.032, px + 0.032, 1.2, 1.35, 0, 0.022)); put('homeFront', cell(new THREE.PlaneGeometry(0.06, 0.142).translate(px, 1.275, 0.0232), 'keypad'));
+    put('steel', slab(px - 0.034, px + 0.034, 1.35, 1.356, 0, 0.027)); put('exit', slab(px - 0.004, px + 0.004, 1.333, 1.337, 0.022, 0.0245));
   };
 
   // ── 벽 세우기 ──

@@ -138,21 +138,25 @@ export function glassKit({ Z, wall, skirting, rand }) {
 }
 
 // ── 유리문: 왼쪽 경첩, 안쪽으로 열린다 ── (원점 = 경첩, 문짝은 +x로 뻗는다). door0 = 문간의 왼쪽 끝
-export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign = true, lock = false }) {
+// right: 경첩이 오른쪽(손잡이가 왼쪽), whole: 손잡이 옆이 깨지지 않은 문, pad: 도어락 숫자판 자리 (잠겨 있는 동안 여기를 봐도 걸린다)
+export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign = true, lock = false, right = false, whole = false, pad = null }) {
   const { put, flush, slab, pane, print, shatter } = kit, door1 = door0 + DOOR;
   const leaf = new THREE.Group(), LW = DOOR - 0.012;
-  leaf.position.set(door0 + 0.006, 0, Z);
+  const way = right ? -1 : 1, X = (a, b) => (right ? [-b, -a] : [a, b]);          // 문짝 좌표: 경첩에서 손잡이 쪽으로 잰 거리 → x
+  leaf.position.set(right ? door1 - 0.006 : door0 + 0.006, 0, Z);
   leaf.userData.dynamic = true;
   for (const [a, b2, y0, y1] of [[0, 0.055, 0.012, HEAD - 0.008], [LW - 0.055, LW, 0.012, HEAD - 0.008], [0.055, LW - 0.055, 0.012, 0.11], [0.055, LW - 0.055, HEAD - 0.088, HEAD - 0.008]]) {
-    put('steel', slab(a, b2, y0, y1, -0.02, 0.02));
+    put('steel', slab(...X(a, b2), y0, y1, -0.02, 0.02));
   }
   // 손잡이 옆이 깨져 있다 (누가 손을 넣어 열려고 한 듯한 구멍)
-  shatter(0.055, LW - 0.055, 0.11, HEAD - 0.088, [LW - 0.2, 1.1], { spokes: 12, hole: 0.11, seed, regions: [[0.055, LW - 0.055, false]], z: 0, line: 0.0024 });
-  if (sign) put('sheet', print('sign', 0.31, 0.24, 0.47, 1.5, 0.006));
-  if (sign) put('white', pane(-0.155, 0.155, -0.12, 0.12, 0).rotateY(Math.PI).translate(0.47, 1.5, -0.002));
+  const [g0, g1] = X(0.055, LW - 0.055);
+  if (whole) kit.glaze(g0, g1, 0.11, HEAD - 0.088, false, 0);
+  else shatter(g0, g1, 0.11, HEAD - 0.088, [way * (LW - 0.2), 1.1], { spokes: 12, hole: 0.11, seed, regions: [[g0, g1, false]], z: 0, line: 0.0024 });
+  if (sign) put('sheet', print('sign', 0.31, 0.24, way * 0.47, 1.5, 0.006));
+  if (sign) put('white', pane(-0.155, 0.155, -0.12, 0.12, 0).rotateY(Math.PI).translate(way * 0.47, 1.5, -0.002));
   for (const s of [-1, 1]) {
-    put('steel', tube(0.014, 0.6, LW - 0.1, 0.98, s * 0.062));
-    for (const y of [0.76, 1.2]) put('steel', tube(0.009, 0.05, LW - 0.085, y, s * 0.038, Math.PI / 2));
+    put('steel', tube(0.014, 0.6, way * (LW - 0.1), 0.98, s * 0.062));
+    for (const y of [0.76, 1.2]) put('steel', tube(0.009, 0.05, way * (LW - 0.085), y, s * 0.038, Math.PI / 2));
   }
   flush(leaf);
   parent.add(leaf);
@@ -163,10 +167,10 @@ export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign
   const box = new THREE.Box3();
   // 지금 문짝이 있는 자리에 맞춰 충돌 상자와 바라보는 판정을 옮긴다 (움직이는 동안은 지나갈 수 있다)
   const settle = () => {
-    const a = k * OPEN, mx = leaf.position.x + Math.cos(a) * LW / 2, mz = Z - Math.sin(a) * LW / 2;
+    const a = k * OPEN, mx = leaf.position.x + way * Math.cos(a) * LW / 2, mz = Z - Math.sin(a) * LW / 2;
     box.setFromCenterAndSize(new THREE.Vector3(mx, HEAD / 2, mz), new THREE.Vector3(Math.max(0.12, Math.cos(a) * LW), HEAD, Math.max(0.12, Math.sin(a) * LW)));
     const c = shutBox.world || shutBox, moving = k !== to;
-    if (!moving) { const v = new THREE.Vector3(mx, 0, mz); if (shutBox.world) v.applyMatrix4(parent.matrixWorld); c.x = v.x; c.z = v.z; c.rot = (shutBox.turn || 0) + a; }
+    if (!moving) { const v = new THREE.Vector3(mx, 0, mz); if (shutBox.world) v.applyMatrix4(parent.matrixWorld); c.x = v.x; c.z = v.z; c.rot = (shutBox.turn || 0) + way * a; }
     c.hx = moving ? -1 : LW / 2; c.hz = moving ? -1 : 0.05;
   };
   settle();
@@ -174,11 +178,12 @@ export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign
   // 그 범위 안에 들어서 있을 때는 어디를 봐도 걸리므로, 문짝이나 빈 문간을 볼 때만
   const gap = new THREE.Box3(new THREE.Vector3(door0, 0, Z - 0.06), new THREE.Vector3(door1, HEAD, Z + 0.06)), at = new THREE.Vector3();
   const swept = (p) => {
-    const dx = p.x - leaf.position.x, dz = Z - p.z;
+    const dx = way * (p.x - leaf.position.x), dz = Z - p.z;
     return p.y > 0 && p.y < HEAD && dz > 0 && Math.hypot(dx, dz) < LW && Math.atan2(dz, dx) < OPEN;
   };
   const reach = (ray, far) => {
     let d = Infinity;
+    if (pad && door.locked && ray.intersectBox(pad, at)) d = at.distanceTo(ray.origin);
     for (const b of to || k ? [box, gap] : [box]) if (ray.intersectBox(b, at)) d = Math.min(d, at.distanceTo(ray.origin));
     if ((to || k) && !swept(ray.origin)) for (let t = 0.04; t < Math.min(d, far); t += 0.04) if (swept(ray.at(t, at))) d = t;
     return d;
@@ -187,19 +192,19 @@ export function glassDoor(kit, parent, colliders, { door0, D, Z, seed = 12, sign
   const door = {
     kind: 'swing', box, reach, frame: parent, position: new THREE.Vector3(door0 + DOOR / 2, 1.1, Z),
     lock, locked: lock,                            // 잠긴 문: 여는 열쇠의 이름(items.js)
-    get label() { return to ? '문 닫기' : '문 열기'; },
+    get label() { return this.locked === 'code' ? '비밀번호 누르기' : to ? '문 닫기' : '문 열기'; },
     get opened() { return to === 1; },
     toggle(s) { if (k !== to) return false; to = 1 - to; sec = s; settle(); return true; },
-    set(open) { k = to = open ? 1 : 0; leaf.rotation.y = OPEN * k; settle(); },      // 소리도 움직임도 없이 그 상태로
+    set(open) { k = to = open ? 1 : 0; leaf.rotation.y = way * OPEN * k; settle(); },      // 소리도 움직임도 없이 그 상태로
     rattle() { shake = 0.4; },               // 잠긴 문을 당겨 본다
     // 열린 문간 한가운데 서 있을 때는 닫지 못한다 (몸이 끼지 않게)
-    inside: (x, z) => x > door0 - 1.1 && x < door1 + 1.7 && z > D - 2.5 && z < D + 2.5 && !(to && Math.abs(z - Z) < 0.24 && x > door0 - 0.2 && x < door1 + 0.2),
+    inside: (x, z) => x > door0 - (right ? 1.7 : 1.1) && x < door1 + (right ? 1.1 : 1.7) && z > D - 2.5 && z < D + 2.5 && !(to && Math.abs(z - Z) < 0.24 && x > door0 - 0.2 && x < door1 + 0.2),
   };
   const update = (dt) => {
     if (shake > 0) { shake = Math.max(0, shake - dt); leaf.rotation.y = 0.007 * Math.sin(shake * 62) * shake / 0.4; }
     if (k === to) return;
     k = to ? Math.min(1, k + dt / sec) : Math.max(0, k - dt / sec);
-    leaf.rotation.y = OPEN * k * k * (3 - 2 * k);
+    leaf.rotation.y = way * OPEN * k * k * (3 - 2 * k);
     if (k === to) settle();
   };
   return { door, update };
