@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { riseSound, doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { riseSound, gripSound, gripOffSound, doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -19,6 +19,7 @@ import { FallTile } from './falltile.js';
 import { Blackout } from './blackout.js';
 import { Lurker } from './lurker.js';
 import { Rise } from './rise.js';
+import { Doorway, POST as GATE_POST } from './doorway.js';
 import { PillarFall } from './pillarfall.js';
 import { CaveIn } from './cavein.js';
 import { WallFall } from './wallfall.js';
@@ -799,7 +800,14 @@ const rise = lurker ? new Rise(lurker, {
   step: (p, pace) => distantStep(offOffice(p).setY(room.groundY + 0.1), pace),      // 1-11에 걸어 들어올 때와 같은 발소리. 걸음이 빨라질수록 무거워진다
   cue: riseSound,
 }) : null;
-const DOORWAY = officeDoor && lurker ? inOffice(officeDoor.position).add(new THREE.Vector3(0.1, 0, -0.75)) : null;      // 플레이어가 나가면 문 앞까지 온다
+// 플레이어가 나가면 문 앞까지 와서, 문틀을 붙잡고 복도로 빠져나온다 (doorway.js)
+const gateMid = officeDoor && lurker ? inOffice(officeDoor.position) : null, DOORWAY = gateMid && { x: gateMid.x + 0.06, z: GATE_POST };
+const doorway = gateMid ? new Doorway({
+  cx: gateMid.x, half: 0.5, D: gateMid.z - 0.05,
+  open: (s) => { if (!officeDoor.opened && officeDoor.toggle(s)) { doorSwingSound(s, true, doorSpot(officeDoor)); setTimeout(() => gripSound(doorSpot(officeDoor), 1.2), s * 1000); } },
+  grab: (p, k) => gripSound(offOffice(p).setY(room.groundY + p.y), k), free: (p) => gripOffSound(offOffice(p).setY(room.groundY + p.y)), pull: (p) => riseSound('body_up2', offOffice(p).setY(room.groundY + p.y), 1.7),
+}) : null;
+if (rise) rise.gate = doorway;
 const POST = { x: 0.2, z: 4.2, aisle: 3.4 };
 let revealDark = 0, lastZ = 0;
 const stepUp = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };      // 건전지를 가는 동안 상자 앞으로 다가선다
@@ -832,9 +840,11 @@ function updateLurker(dt) {
     player.rooted = false; player.leash = null;
   }
   if (lurker.seen && !lurker.standing) {      // 책상 사이 통로까지는 따라 들어가지 않고 문 쪽에서 기다린다 (길을 막아 버리면 나올 수가 없다)
-    const me = inOffice(player.pos), post = !lurker.inside(player.pos) ? DOORWAY : me.z < POST.aisle ? POST : null;
-    if (post) rise.update(dt, post, 0.1, me); else rise.update(dt, me);
-    lurker.quick = mix(1.6, 5, rise.pose);      // 빨리 걸을 때는 고개도 얼른 따라온다
+    const me = inOffice(player.pos), inside = !!lurker.inside(player.pos), side = me.x < gateMid.x ? -1 : 1;
+    const post = doorway.on || doorway.out ? { x: gateMid.x + doorway.side * 0.9, z: gateMid.z + 1.7 } : !inside ? DOORWAY : me.z < POST.aisle ? POST : null;      // 빠져나온 다음에는 일단 문 앞 복도에 선다
+    if (!inside && !doorway.on && !doorway.out && rise.arrived(DOORWAY)) { officeDoor.enabled = false; doorway.start(rise, side, !officeDoor.opened); }
+    if (post) rise.update(dt, post, 0.1, post === DOORWAY ? { x: DOORWAY.x, z: 99 } : me, Math.hypot(me.x - gateMid.x, me.z - gateMid.z - 0.8) > 1.3); else rise.update(dt, me);
+    lurker.quick = doorway.on && doorway.t > 0.95 ? 9 : mix(1.6, 5, rise.pose);      // 빨리 걸을 때는 고개도 얼른 따라온다
   }
   lurker.update(dt, camera.position);
   stare.on = lurker.seen; if (stare.on) stare.at.copy(lurker.face);
@@ -1025,7 +1035,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  resetPeek(); fallTile?.reset(); cavein?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; rise?.stop(); lurker?.reset(); stare.on = false;
+  resetPeek(); fallTile?.reset(); cavein?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); stare.on = false;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
@@ -1037,7 +1047,7 @@ function resetStory(stage) {
   for (const m of Object.values(held)) m.visible = false;
   for (const it of interactables) {
     if (it.kind === 'pickup') { it.taken = !first && !it.later; it.object.visible = !it.taken; it.scatter?.(); }      // later: 뒤에 얻는 물건은 늘 다시 놓는다
-    if (it.kind === 'swing') { it.set(false); it.locked = it.lock; }
+    if (it.kind === 'swing') { it.set(false); it.locked = it.lock; if (it === officeDoor) it.enabled = true; }
     if (it.kind === 'open' || it.kind === 'push') it.set();
     if (it.kind === 'fuseBox' && it.lit) it.powered = !first;
     if (it.kind === 'battery') it.object.visible = true;
@@ -1163,6 +1173,14 @@ const SCENES = {
     SCENES.battery();
     blackout.state = 'done'; blackout.power = 1; blackout.goalIn = 0; flashOn = true;
     objective.el.className = '';
+  },
+  exit() {                                                // 교무실 앞 복도에서 문을 본다: 괴물이 문틀을 붙잡고 빠져나온다. 누를 때마다 열린 문과 닫힌 문을 오간다
+    const shut = SCENES.exit.shut = SCENES.exit.shut === false;
+    SCENES.gone(); holdLight(); objective.el.className = '';
+    if (!doorway) return;
+    intruder.stop();      // 그 사람이 지나가며 교무실 문을 다시 열어 두지 않게
+    officeDoor.set(!shut); lurker.show(); rise.start(camera.position); rise.skip({ x: DOORWAY.x, z: GATE_POST - 1 });
+    const p = offOffice({ x: gateMid.x - 0.8, z: gateMid.z + 3 }), d = officeDoor.position; player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - d.x, p.z - d.z); player.pitch = 0;
   },
   collapse() {                                            // 달아나는 길: 불 켠 채 1-9 앞에서 서쪽을 본다. 앞으로 달리면 1-7 앞이 무너진다
     SCENES.gone(); holdLight(); objective.el.className = '';
@@ -1580,4 +1598,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { breakout, siege, ram, startRam, artDesk, artDoor, cavein, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

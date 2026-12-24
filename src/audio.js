@@ -589,11 +589,21 @@ export function revealSound() {
 // 교무실의 괴물이 몸을 일으킬 때 (때와 자리는 rise.js의 CUES). 사람 같은 숨소리나 옷 스치는 소리는 없다
 //   hand_lift: 들러붙은 손바닥이 떨어지고 손가락이 겉을 쓸며 내려간다 / body_up: 무거운 몸이 낮게 울며 끌려 올라간다
 const RISE_GAIN = { hand_lift1: 0.38, hand_lift2: 0.38, body_up1: 0.5, body_up2: 0.52 };
-export function riseSound(name, pos) {
+export function riseSound(name, pos, rate = 1) {
   const a = ac();
   if (!a || a.state !== 'running') return;
-  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 2.2, max: 1.2, life: 3, boom: 0.3 }), name, { gain: RISE_GAIN[name] });
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 2.2, max: 1.2, life: 3, boom: 0.3 }), name, { gain: RISE_GAIN[name], rate });
 }
+// 문틀을 붙잡는다: 손바닥이 스테인리스 틀을 치는 '턱', 틀에 끼운 유리가 떤다. k: 세기
+export function gripSound(pos, k = 1) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 4, max: 1.2, life: 1, boom: 0.4 }), r = Math.random;
+  sample(a, t, out, 'door_hit', { gain: 0.42 * k, rate: 0.85 + r() * 0.15 });
+  burst(a, t, out, { dur: 0.16, type: 'lowpass', freq: 190, gain: 1.3 * k }); burst(a, t, out, { dur: 0.05, type: 'bandpass', freq: 850 + r() * 200, q: 1.5, gain: 0.7 * k });
+  for (let i = 0; i < 4; i++) burst(a, t + 0.03 + i * 0.035, out, { dur: 0.06, type: 'bandpass', freq: 2500 + r() * 900, q: 6, gain: 0.22 * k * (1 - i * 0.2) });
+}
+export function gripOffSound(pos) { riseSound('hand_lift1', pos, 1.8); }      // 쥐었던 손이 틀을 쓸며 떨어진다
 // 건전지 갈기: 뚜껑을 돌려 열고, 다 쓴 것을 빼고, 새것 둘을 넣고, 다시 잠근다
 export function batterySound(pos) {
   const a = ac();
