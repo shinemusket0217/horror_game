@@ -4,7 +4,7 @@ import * as THREE from 'three';
 //   건전지를 갈고 불을 켜면 어둠이 걷히고, 한 손은 책상 칸막이, 한 손은 벽을 짚은 채 목을 빼고 이쪽을 보고 있다. 몸은 stranger.js
 //   놀래키려는 자세가 아니다. 저게 뭔지 들여다보는 것이라 팔과 어깨에 힘이 없고, 고개는 처음부터 조금 기울어 있다
 // 좌표는 교무실 좌표 (office.js: 원점 = 문 반대편 벽의 가운데, +z = 문 쪽). 문은 x가 작은 쪽 끝에 있어서 대각선 구석은 x가 큰 쪽 안쪽이다
-const FEET = { x: 1.5, z: 1.94, yaw: -0.5 }, TILT = 0.26;      // TILT: 기울인 고개
+const FEET = { x: 1.5, z: 1.94, yaw: -0.5 }, TILT = 0.26, NOD = 0.24;      // 기울인 고개, 숙인 고개 (얼굴이 뒤로 누워 있어서 이만큼 숙여야 이쪽을 보는 것처럼 보인다)
 const SHADE = [[3.3, 0.12], [3.2, 0.16], [3.1, 0.26], [3.0, 0.45], [2.9, 1]], EDGE = 3.05;      // 어둠: 문 쪽에서 안으로 갈수록 짙은 막 [z, 진하기]
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -68,7 +68,7 @@ export class Lurker {
   // 관절 위쪽까지의 회전 (몸의 방향에서)
   above(j) { const q = new THREE.Quaternion(); for (let p = j.parent; p && p !== this.body; p = p.parent) q.premultiply(p.quaternion); return q; }
   // 서 있는 모습 구경하기 (H 패널): 월드의 p에서 yaw 쪽을 본다
-  stand(p, yaw) { this.rest(); this.scene.add(this.body); this.body.position.copy(p); this.body.rotation.y = yaw; this.body.visible = this.standing = true; }
+  stand(p, yaw) { this.rest(); this.head.rotation.x = NOD + 0.22; this.scene.add(this.body); this.body.position.copy(p); this.body.rotation.y = yaw; this.body.visible = this.standing = true; }
 
   _block(i, on) { this.blocks[i].hx = on ? this.blocks[i].on : -1; }
   reset() { this.standing = false; this.lean(); this.root.visible = this.shade.visible = this.seen = false; this._block(0, false); this._block(1, false); }
@@ -84,7 +84,7 @@ export class Lurker {
   update(dt, eye, snap = false) {
     if (!this.root.visible || this.standing) return;
     const { head, body } = this, t = body.worldToLocal(this._t.copy(eye)).sub(body.worldToLocal(head.getWorldPosition(new THREE.Vector3()))), clamp = (v, a) => Math.max(-a, Math.min(a, v));
-    const yaw = clamp(Math.atan2(t.x, t.z), 0.9), pitch = clamp(-Math.atan2(t.y - 0.04, Math.hypot(t.x, t.z)), 0.5);
+    const yaw = clamp(Math.atan2(t.x, t.z), 0.9), pitch = clamp(NOD - Math.atan2(t.y - 0.04, Math.hypot(t.x, t.z)), 0.75);
     this._q.setFromEuler(new THREE.Euler(pitch, yaw, TILT, 'YXZ')).premultiply(this.above(head).invert());
     if (snap) head.quaternion.copy(this._q); else head.quaternion.slerp(this._q, 1 - Math.exp(-dt * 1.6));
   }

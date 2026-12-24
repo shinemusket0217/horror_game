@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // 괴물의 몸: tools/sculpt.mjs가 구워 둔 models/stranger.bin을 읽어 관절이 있는 한 장의 살로 만든다.
 // 서 있는 자세로 온다. 좌표(m): 원점 = 두 발 사이의 바닥, +y 위, +z 앞, +x 그 사람의 왼쪽. 관절 이름은 sculpt.mjs의 bone()
-const FILE = new URL('../models/stranger1.bin', import.meta.url);      // 다시 구우면 이름의 번호를 올린다 (캐시)
+const FILE = new URL('../models/stranger2.bin', import.meta.url);      // 다시 구우면 이름의 번호를 올린다 (캐시)
 
 let loading = null;
 const load = () => (loading ||= (async () => {
@@ -54,8 +54,8 @@ export function strangerSkin() {
       .replace('#include <color_fragment>', `vec3 dt = skinDetail(); vec3 base = pow(vColor.rgb, vec3(2.2));
       base *= 0.5 + 1.0 * dt.b; base *= 1.0 - 0.22 * smoothstep(0.5, 0.25, dt.r);
       base = mix(base, base * vec3(0.5, 0.56, 0.72), dt.g * 0.7); 
-      { vec3 q = vRest * 100.0 - vec3(0.6, 214.0, 0.0); float t = q.x / 3.1, w = 0.17 + fwidth(q.y), d = abs(q.y + 0.35 * t * t + 0.05 * sin(q.x * 2.3)), on = smoothstep(1.0, 0.75, abs(t)) * step(27.0, q.z);      // 다문 입: 표정 없는 가는 금
-        base *= 1.0 - on * (0.86 * smoothstep(w, 0.05, d) + 0.34 * smoothstep(1.1, 0.0, d) * (1.0 - smoothstep(w, 0.05, d))); }
+      { vec3 q = vRest * 100.0 - vec3(0.6, 214.0, 0.0); float t = q.x / 3.6, d = q.y + 0.3 * t * t, on = smoothstep(1.1, 0.15, abs(t)) * step(27.0, q.z);      // 입: 어디까지가 입인지 알 수 없게 번진 그늘
+        base *= 1.0 - on * (0.62 * exp(-d * d / 0.32) + 0.3 * exp(-d * d / 2.4)); }
       diffuseColor.rgb *= base;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + 0.3 * (0.5 - vColor.a) + 0.35 * (0.5 - dt.r), 0.3, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

@@ -152,7 +152,8 @@ const toFace = (x, y, z) => { x = (x - SKULL[0]) / HEAD + PIVOT[0]; y = (y - SKU
   face(ell(0, -8.6, 5.4, 3.3, 3.6, 3.4), 2);
   face(ell(9.5, 4.2, 2.6, 2.3, 3.2, 4.0), 3.4, true, true); face(ell(6.3, -7.0, 5.6, 2.3, 3.8, 3.2), 2.6, true, true); face(ell(4.4, 12.4, -3.5, 3.6, 2.1, 4.4), 3, false, true);      // 관자놀이, 볼, 내려앉은 정수리
   face(ell(EYE.x, EYE.y - 0.1, EYE.z + 1.4, 1.75, 1.75, 5.0), 1.9, true, true);
-  face(cap([0, 1.0, 7.0], [0.1, -4.5, 9.5], 0.55, 0.8), 1.5); face(ell(0.95, -4.8, 8.3, 0.7, 0.6, 1.0), 0.8, true);
+  face(ell(0, -3.6, 6.3, 2.0, 3.6, 1.5), 2.6);                                                                               // 코뼈는 없다. 있던 자리만 밋밋하게 나와 있다
+  face(ell(0, MOUTH.y, 9.6, MOUTH.w, 0.8, 1.0), 2.2, false, true);                                                             // 입이 있던 자리의 옅은 골 (그늘은 stranger.js가 칠한다)
   face(cap([6.6, -1.2, -1.0], [6.4, -3.6, -0.4], 0.7, 0.5), 1.0, true);                                                         // 문드러진 귀
  
   put({ at: [0, SKULL[1] + 1, SKULL[2] + 5], R: 21, f(x, y, z) { [x, y, z] = toFace(x, y, z); let d = 30; for (const p of list) { const e = p.sh.f(p.mirror ? abs(x) : x, y, z) * HEAD; d = p.neg ? -smin(-d, e, p.k) : smin(d, e, p.k); } return d; } }, 1.6);
@@ -214,7 +215,7 @@ for (const [s, { sh, el, wr }, S] of [[1, LEFT, 'L'], [-1, RIGHT, 'R']]) {
 }
 
 // ── 가죽 씌우기 ── 뼈 무더기를 r만큼 부풀렸다가 도로 줄인다. 2r보다 좁은 틈만 메워져 뼈 사이에 팽팽한 가죽이 남는다
-const listFor = (c, R, from = parts) => from.filter((p) => hypot(c[0] - p.at[0], c[1] - p.at[1], c[2] - p.at[2]) - p.R < R + p.k + 1);
+const listFor = (c, R, from = parts) => from.filter((p) => hypot(c[0] - p.at[0], c[1] - p.at[1], c[2] - p.at[2]) - p.R < R + p.k + 1 && !(p.wrap && p.f(...c) > R + p.k + 1));
 function wrapSkin(name, r, inset, k, h) {
   const own = parts.filter((p) => p.group === name), lo = [0, 1, 2].map((i) => min(...own.map((p) => p.at[i] - p.R)) - r - 2 * h), hi = [0, 1, 2].map((i) => max(...own.map((p) => p.at[i] + p.R)) + r + 2 * h), n = lo.map((v, i) => Math.ceil((hi[i] - v) / h) + 1), at = (i, j, q) => i + n[0] * (j + n[1] * q), F = 1e9;
   const g = new Float32Array(n[0] * n[1] * n[2]).fill(0), b = 6;
@@ -229,7 +230,7 @@ function wrapSkin(name, r, inset, k, h) {
   for (let y = 0; y < n[1]; y++) for (let x = 0; x < n[0]; x++) line((i) => g[at(x, y, i)], (i, v) => { g[at(x, y, i)] = v; }, n[2]);
   for (let i = 0; i < g.length; i++) g[i] = r - (sqrt(g[i]) - 0.5) * h;
   for (let pass = 0; pass < 2; pass++) for (const [ax, step] of [[0, 1], [1, n[0]], [2, n[0] * n[1]]]) { const src = g.slice(); for (let z = 0; z < n[2]; z++) for (let y = 0; y < n[1]; y++) for (let x = 0; x < n[0]; x++) { const c = [x, y, z][ax], o = at(x, y, z); if (c > 0 && c < n[ax] - 1) g[o] = (src[o - step] + 2 * src[o] + src[o + step]) / 4; } }      // 계단 지우기
-  put({ at: lo.map((v, i) => (v + hi[i]) / 2), R: hypot(...lo.map((v, i) => hi[i] - v)) / 2, f(x, y, z) {
+  put({ wrap: true, at: lo.map((v, i) => (v + hi[i]) / 2), R: hypot(...lo.map((v, i) => hi[i] - v)) / 2, f(x, y, z) {
     const X = (x - lo[0]) / h, Y = (y - lo[1]) / h, Z = (z - lo[2]) / h, i = floor(X), j = floor(Y), q = floor(Z); if (i < 0 || j < 0 || q < 0 || i >= n[0] - 1 || j >= n[1] - 1 || q >= n[2] - 1) return r + 3;
     const u = X - i, v = Y - j, w = Z - q, o = at(i, j, q), a = 1, b = n[0], c = n[0] * n[1];
     return inset + mix(mix(mix(g[o], g[o + a], u), mix(g[o + b], g[o + a + b], u), v), mix(mix(g[o + c], g[o + a + c], u), mix(g[o + b + c], g[o + a + b + c], u), v), w);
@@ -319,7 +320,7 @@ for (let v = 0; v < count; v++) {
   const tip = max(soft((78 - p[1]) / 16) * (abs(p[0]) > 24 ? 1 : 0), 0.7 * soft((16 - p[1]) / 22)); c = c.map((b, i) => mix(b, [46, 40, 44][i], 0.5 * soft((1 - j) / 0.8) * (0.5 + m2) + 0.62 * tip));
   let wet = 0.4 + 0.35 * thin;
   if (inHead) {
-    const eye = soft((fz + 0.6) / 1.2) * soft((1.62 - hypot((abs(fx) - EYE.x) / 1.75, (fy - EYE.y + 0.1) / 1.7)) / 0.95), nostril = fz > 7 ? soft(1.15 - hypot((abs(fx) - 0.75) / 0.6, (fy + 5.35) / 0.4)) : 0;
+    const eye = soft((fz + 0.6) / 1.2) * soft((1.62 - hypot((abs(fx) - EYE.x) / 1.75, (fy - EYE.y + 0.1) / 1.7)) / 0.95), nostril = fz > 5.5 ? 0.55 * soft(1.25 - hypot((abs(fx) - 0.7) / 1.0, (fy + 5.0) / 0.95)) : 0;
     const k = (1 - eye) * (1 - 0.85 * nostril); c = c.map((b) => b * k); wet *= 1 - eye;
   }
   qp.set(p.map((q, i) => round((q - LO[i]) / SIZE[1] * 65535)), v * 3); qn.set(n.map((q) => round(q * 127)), v * 4); col.set([...c.map((b) => round(min(255, max(0, b)))), round(wet * 255)], v * 4);
@@ -344,5 +345,5 @@ const head = Buffer.from(JSON.stringify({ count, index: I.length, lo: LO, size: 
 size.writeUInt32LE(head.length + pad.length);
 const buf = Buffer.concat([size, head, pad, ...[qn, col, si, sw, qp, I].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength))]), root = join(dirname(fileURLToPath(import.meta.url)), '..');
 mkdirSync(join(root, 'models'), { recursive: true });
-const zip = gzipSync(buf, { level: 9 }); writeFileSync(join(root, 'models', process.env.OUT || 'stranger1.bin'), zip);
+const zip = gzipSync(buf, { level: 9 }); writeFileSync(join(root, 'models', process.env.OUT || 'stranger2.bin'), zip);
 console.log(`models/ ${(zip.length / 1024).toFixed(0)}KB (푼 크기 ${(buf.length / 1024).toFixed(0)}KB)`);
