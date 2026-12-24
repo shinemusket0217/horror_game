@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 // 교무실의 괴물이 문틀을 양손으로 붙잡고 복도로 몸을 빼낸다 (rise.js의 걸음이 문 앞 자리에 닿으면 이어받고, 다 나오면 돌려준다)
 //   왼손이 문틀 위쪽, 오른손이 반대편(경첩 쪽) 아래쪽을 감싸 쥔다. 플레이어가 달아나는 서쪽에서는 경첩 쪽이 기둥에 가려 왼손만 보인다 → 문틀 밑으로 머리를 들이밀고 잠깐 멈춰 플레이어를 돌아본다 → 두 팔로 당겨 한 번에 빠져나온다. 손은 끝까지 쥐고 있다가 하나씩 놓는다
+//   달려왔으면(rush) 그 힘 그대로 두 손으로 문틀을 치며 멈춘다. 손을 뻗고 머리를 들이미는 데까지가 더 빠르다
 //   문이 닫혀 있으면 먼저 손잡이를 잡아채 안쪽으로 열어젖힌다
 // 좌표는 교무실 좌표 (+z = 복도 쪽, 문의 경첩은 -x 쪽). 시간은 손을 뻗기 시작한 때부터 잰 초 (문을 여는 동안은 0보다 작다)
 export const POST = 4.78;                          // 문 앞에 서는 자리 (z). 문짝이 안쪽으로 열리는 범위 밖이다
@@ -31,27 +32,44 @@ export class Doorway {
   }
   reset() { this.on = this.out = false; }
 
-  // side: 플레이어가 있는 쪽 (-1 / 1), shut: 문이 닫혀 있다
-  start(rise, side, shut) {
-    this.on = true; this.t = shut ? -YANK : 0; this.side = side; this.from = { ...rise.pos, yaw: rise.yaw }; this.done = new Set(); this.shut = shut; rise.pace = 0.6;
+  // side: 플레이어가 있는 쪽 (-1 / 1), shut: 문이 닫혀 있다, rush: 달려왔다
+  start(rise, side, shut, rush = false) {
+    this.on = true; this.t = shut ? -YANK : 0; this.side = side; this.from = { ...rise.pos, yaw: rise.yaw }; this.done = new Set(); this.shut = shut; this.rush = rush; this.speed = { ...rise.speed }; rise.pace = 0.6;
+  }
+  // 시간이 흐르는 빠르기: 달려왔으면 손을 뻗는 것은 빠르게, 머리를 내밀고 쳐다보는 동안은 느리게
+  rate(t) { return !this.rush ? 1 : t < 0 ? 1.5 : t < PULL ? mix(1.75, 0.45, ease(t, 0.75, 1.08)) : 1.15; }
+  // 달려온 빠르기에서 시작해 to에 부드럽게 멎는다 (a에서 b까지)
+  glide(k, t, a, b, to) {
+    const u = clamp((t - a) / (b - a), 0, 1), d = to - this.from[k], m = this.speed[k] * (b - a) / this.rate(a), v = clamp(m * Math.sign(d), 0, 2.5 * Math.abs(d)) * Math.sign(d);
+    return this.from[k] + v * (u - 2 * u * u + u ** 3) + d * (3 * u * u - 2 * u ** 3);
   }
   once(name, t, f) { if (this.t >= t && !this.done.has(name)) { this.done.add(name); f(); } }
 
   // 이 순간의 자세. clear: 나갈 자리가 비어 있다
   update(dt, rise, clear) {
-    const { side, from, cx } = this, was = this.t; this.t += dt;
+    const { side, from, cx } = this, was = this.t; this.t += dt * this.rate(was);
     if (!clear && was <= HOLD) this.t = min(this.t, HOLD);
     const t = this.t, X1 = cx + side * 0.22, Z0 = this.D - 0.5, Z1 = this.D + 0.82, u = clamp((t - PULL) / (END - PULL), 0, 1), far = u * u * (2 - u);
-    const x = mix(mix(from.x, cx, ease(t, 0.1, 1)), X1, far), z = mix(mix(from.z, Z0, ease(t, 0.3, 1.05)), Z1, far), yaw = mix(from.yaw * (1 - ease(t, 0, 0.6)), side * 0.95, ease(t, 1.55, END));
+    const t0 = this.shut ? -YANK : 0, stand = POST - 0.06;      // stand: 문짝이 안쪽으로 열리는 동안 서 있는 자리
+    let x0, z0;
+    if (!this.rush) { x0 = mix(from.x, cx, ease(t, 0.1, 1)); z0 = mix(from.z, Z0, ease(t, 0.3, 1.05)); }
+    else if (this.shut) { x0 = this.glide('x', t, t0, t0 + 0.55, cx); z0 = mix(this.glide('z', t, t0, t0 + 0.55, stand), Z0, ease(t, 0.05, 1)); }
+    else { x0 = this.glide('x', t, 0, 1, cx); z0 = this.glide('z', t, 0, 1, Z0); }
+    const x = mix(x0, X1, far), z = mix(z0, Z1, far), yaw = mix(from.yaw * (1 - ease(t, t0, t0 + 0.6)), side * 0.95, ease(t, 1.55, END));
 
     // ── 발 ── 한 발을 문턱 앞에 디디고, 당기면서 두 발을 차례로 문밖에 내놓는다
-    const step = (S, time, fx, fz, fy) => { rise.side = S; const a = { ...rise.footAt(S) }; rise.heel[S] = 0; rise.step = { S, u: 0, rest: 0, time, from: { x, z, yaw }, to: { x, z, yaw }, a, b: { x: fx, z: fz, y: a.y > 0.1 ? 0.1 : a.y, yaw: fy, pitch: 0 } }; };
-    this.once('1', 0.36, () => step('R', 0.46, cx - 0.1, this.D - 0.4, 0));
+    const step = (S, time, fx, fz, fy) => { rise.side = S; const a = { ...((this.rush && rise.foot[S]) || rise.footAt(S)) }; rise.heel[S] = 0; rise.step = { S, u: 0, rest: 0, time: time / this.rate(t), from: { x, z, yaw }, to: { x, z, yaw }, a, b: { x: fx, z: fz, y: min(a.y, 0.1), yaw: fy, pitch: 0 } }; };
+    if (this.rush) {      // 달려온 발을 차례로 문턱 앞에 디디며 선다. 뒤에 처져 있던 발부터
+      const near = { R: () => step('R', 0.4, cx - 0.1, this.shut ? stand : this.D - 0.4, 0), L: () => step('L', 0.4, cx + 0.1, this.shut ? stand : this.D - 0.85, 0) };
+      this.once('0', t0, () => { this.late = rise.side; near[rise.side === 'L' ? 'R' : 'L'](); });
+      this.once('0b', t0 + 0.42, () => near[this.late]());
+    }
+    if (!this.rush || this.shut) this.once('1', 0.36, () => step('R', 0.46, cx - 0.1, this.D - 0.4, 0));
     this.once('2', PULL, () => step('L', 0.4, cx + 0.1 + side * 0.12, this.D + 0.38, side * 0.3));
     this.once('3', PULL + 0.43, () => step('R', 0.42, X1 + side * 0.18 - 0.07 * cos(side * 0.95), Z1 + 0.16 + 0.07 * sin(side * 0.95), side * 0.95));
 
     // ── 소리 ── 
-    for (const S of ['L', 'R']) { this.once('grab' + S, GRIP[S][1] - 0.03, () => this.grab(this.hold[S].at, S === 'L' ? 1 : 0.8)); this.once('free' + S, OFF[S], () => this.free(this.hold[S].at)); }
+    for (const S of ['L', 'R']) { this.once('grab' + S, GRIP[S][1] - 0.03, () => this.grab(this.hold[S].at, (S === 'L' ? 1 : 0.8) * (this.rush ? 1.35 : 1))); this.once('free' + S, OFF[S], () => this.free(this.hold[S].at)); }
     this.once('pull', PULL - 0.04, () => this.pull(V(x, 1.2, z)));
     if (this.shut) this.once('open', -YANK + 0.34, () => this.open(OPEN));
 
@@ -69,7 +87,7 @@ export class Doorway {
     const bar = yank && { at: V(hx + w * cos(r) + 0.03 * sin(r), 1.12, this.D - 0.03 - w * sin(r)), palm: V(sin(r), 0, cos(r)), fingers: V(-cos(r), 0.1, sin(r)).normalize() };
     if ((!yank && t < a) || t > OFF[S] + FADE) return null;
     // 문틀 안쪽에서 손가락을 편 채 뻗어 나와, 바깥 면을 더듬듯 감싸 쥔다
-    const k = yank ? ease(t, -YANK, -YANK + 0.3) : ease(t, a, a + 0.3), over = yank ? ease(t, LET, 0.18) : 1, go = ease(t, a + 0.12, b), shut = ease(t, b - 0.12, b + 0.08), off = ease(t, OFF[S], OFF[S] + FADE), past = ease(t, PULL + 0.1, PULL + 0.55), near = ease(t, 0.65, 1.05);
+    const k = yank ? ease(t, -YANK, -YANK + 0.3) : ease(t, a, a + 0.3), over = yank ? ease(t, LET, 0.18) : 1, go = ease(t, a + 0.12, b), shut = ease(t, b - 0.12, b + 0.08), off = ease(t, OFF[S], OFF[S] + FADE), past = ease(t, PULL + 0.1, PULL + 0.55), near = this.rush ? ease(t, 0.1, 0.4) : ease(t, 0.65, 1.05);      // 달려왔으면 몸이 문에 일찍 붙으니 팔꿈치도 일찍 안쪽으로 접는다
     const pre = V(at.x - s * 0.12, at.y + 0.1, at.z - 0.3), fist = yank ? max(shut, 1 - ease(t, LET, LET + 0.12)) : shut, curl = FIST.map((f, i) => f.map((v, j) => mix(LOOSE[i][j], v, fist)));
     let p0 = V(s * 0.5, -0.8, 0.2), f0 = V(0, 0.25, 1);
     if (yank) { pre.copy(bar.at.clone().lerp(pre, over)); p0 = toward(bar.palm, p0, over); f0 = toward(bar.fingers, f0, over); }

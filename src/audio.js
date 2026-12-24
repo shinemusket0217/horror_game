@@ -594,6 +594,14 @@ export function riseSound(name, pos, rate = 1) {
   if (!a || a.state !== 'running') return;
   sample(a, a.currentTime + 0.005, place(a, pos, { ref: 2.2, max: 1.2, life: 3, boom: 0.3 }), name, { gain: RISE_GAIN[name], rate });
 }
+// 벌떡 일어난다: 짚고 있던 책상을 밀치는 쿵, 책상 다리와 의자가 밀려 덜컹거린다
+export function boltSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 8, max: 1.3, life: 3, boom: 0.5 });
+  sample(a, t, out, 'door_hit', { gain: 0.9, rate: 0.6 }); burst(a, t, out, { dur: 0.25, type: 'lowpass', freq: 160, gain: 2.6 });
+  sample(a, t + 0.05, out, 'locker_rattle', { gain: 0.5, rate: 0.8 }); sample(a, t, out, 'body_up1', { gain: 0.7, rate: 2 });
+}
 // 문틀을 붙잡는다: 손바닥이 스테인리스 틀을 치는 '턱', 틀에 끼운 유리가 떤다. k: 세기
 export function gripSound(pos, k = 1) {
   const a = ac();

@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { riseSound, gripSound, gripOffSound, doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -798,7 +798,11 @@ const inOffice = (v) => cellBox.frame.worldToLocal(new THREE.Vector3(v.x, 0, v.z
 const rise = lurker ? new Rise(lurker, {
   route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); body.hx = was; return path && path.map(inOffice); },
   step: (p, pace) => distantStep(offOffice(p).setY(room.groundY + 0.1), pace),      // 1-11에 걸어 들어올 때와 같은 발소리. 걸음이 빨라질수록 무거워진다
-  cue: riseSound,
+  cue: (name, p) => (name === 'bolt' ? boltSound(p) : riseSound(name, p)),
+  land: (p) => {      // 달려오다가 문 앞에 닿으면 멈추지 않고 그대로 문틀을 붙잡는다
+    if (!doorway || doorway.on || doorway.out || Math.hypot(p.x - DOORWAY.x, p.z - DOORWAY.z) > 1.15) return false;
+    officeDoor.enabled = false; doorway.start(rise, inOffice(player.pos).x < gateMid.x ? -1 : 1, !officeDoor.opened, true); return true;
+  },
 }) : null;
 // 플레이어가 나가면 문 앞까지 와서, 문틀을 붙잡고 복도로 빠져나온다 (doorway.js)
 const gateMid = officeDoor && lurker ? inOffice(officeDoor.position) : null, DOORWAY = gateMid && { x: gateMid.x + 0.06, z: GATE_POST };
@@ -809,7 +813,7 @@ const doorway = gateMid ? new Doorway({
 }) : null;
 if (rise) rise.gate = doorway;
 const POST = { x: 0.2, z: 4.2, aisle: 3.4 };
-let revealDark = 0, lastZ = 0;
+let revealDark = 0, lastZ = 0, boltIn = 0;      // boltIn: 장면 다시 보기에서 벌떡 일어나기 전에 잠깐 (초)
 const stepUp = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };      // 건전지를 가는 동안 상자 앞으로 다가선다
 const mix = (a, b, k) => a + (b - a) * k, turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k, ease = (t, a, b) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 // 자리에 선 눈에서 괴물의 얼굴을 보는 방향. 불을 켜기 전에 미리 여기를 보고 있어야 켜는 순간 소리와 얼굴이 같이 나온다
@@ -842,9 +846,11 @@ function updateLurker(dt) {
   if (lurker.seen && !lurker.standing) {      // 책상 사이 통로까지는 따라 들어가지 않고 문 쪽에서 기다린다 (길을 막아 버리면 나올 수가 없다)
     const me = inOffice(player.pos), inside = !!lurker.inside(player.pos), side = me.x < gateMid.x ? -1 : 1;
     const post = doorway.on || doorway.out ? { x: gateMid.x + doorway.side * 0.9, z: gateMid.z + 1.7 } : !inside ? DOORWAY : me.z < POST.aisle ? POST : null;      // 빠져나온 다음에는 일단 문 앞 복도에 선다
+    boltIn = Math.max(0, boltIn - dt);
+    if (!inside && !doorway.on && !doorway.out && !boltIn) rise.bolt(); else rise.calm();      // 나가 버리면 벌떡 일어나 달려온다
     if (!inside && !doorway.on && !doorway.out && rise.arrived(DOORWAY)) { officeDoor.enabled = false; doorway.start(rise, side, !officeDoor.opened); }
     if (post) rise.update(dt, post, 0.1, post === DOORWAY ? { x: DOORWAY.x, z: 99 } : me, Math.hypot(me.x - gateMid.x, me.z - gateMid.z - 0.8) > 1.3); else rise.update(dt, me);
-    lurker.quick = doorway.on && doorway.t > 0.95 ? 9 : mix(1.6, 5, rise.pose);      // 빨리 걸을 때는 고개도 얼른 따라온다
+    lurker.quick = doorway.on && doorway.t > 0.95 ? 9 : rise.rush ? 8 : mix(1.6, 5, rise.pose);      // 빨리 걸을 때는 고개도 얼른 따라온다
   }
   lurker.update(dt, camera.position);
   stare.on = lurker.seen; if (stare.on) stare.at.copy(lurker.face);
@@ -1174,13 +1180,13 @@ const SCENES = {
     blackout.state = 'done'; blackout.power = 1; blackout.goalIn = 0; flashOn = true;
     objective.el.className = '';
   },
-  exit() {                                                // 교무실 앞 복도에서 문을 본다: 괴물이 문틀을 붙잡고 빠져나온다. 누를 때마다 열린 문과 닫힌 문을 오간다
+  exit() {                                                // 막 뛰쳐나와 복도에서 교무실을 돌아본다: 괴물이 벌떡 일어나 달려와서 문틀을 붙잡고 빠져나온다. 누를 때마다 열린 문과 닫힌 문을 오간다
     const shut = SCENES.exit.shut = SCENES.exit.shut === false;
     SCENES.gone(); holdLight(); objective.el.className = '';
     if (!doorway) return;
     intruder.stop();      // 그 사람이 지나가며 교무실 문을 다시 열어 두지 않게
-    officeDoor.set(!shut); lurker.show(); rise.start(camera.position); rise.skip({ x: DOORWAY.x, z: GATE_POST - 1 });
-    const p = offOffice({ x: gateMid.x - 0.8, z: gateMid.z + 3 }), d = officeDoor.position; player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - d.x, p.z - d.z); player.pitch = 0;
+    officeDoor.set(!shut); lurker.show(); rise.start(new THREE.Vector3(lurker.spot.x, room.groundY + player.eye, lurker.spot.z)); rise.t = 1; boltIn = 0.9;
+    const p = offOffice({ x: gateMid.x - 1.6, z: gateMid.z + 2.7 }), d = officeDoor.position; player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - d.x, p.z - d.z); player.pitch = 0;
   },
   collapse() {                                            // 달아나는 길: 불 켠 채 1-9 앞에서 서쪽을 본다. 앞으로 달리면 1-7 앞이 무너진다
     SCENES.gone(); holdLight(); objective.el.className = '';
