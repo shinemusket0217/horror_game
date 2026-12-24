@@ -96,10 +96,7 @@ const VISIT = {
   fade: [[76.22, 1], [78.96, 0]],                              // 멀어지며 사라지는 빛
 };
 export const SHUT = 66.4;                 // 나가서 문을 닫기 시작하는 시각
-// 나가서 멀어지는 발소리가 들리는 동안. 이때 손전등으로 문 쪽 벽을 비추면 발소리가 뚝 끊기고 복도 불빛도 꺼진다 (hush).
-// HUSH초 숨죽이고 있다가, 다시 걸어서 멀어진다. 비추는 순간 걸린다. 문이 닫히기 전부터 계속 비추고 있었으면 발소리가 나기 시작한 뒤(LURE_LATE)에
-export const LURE = [67.8, 79], LURE_LATE = 71.5;
-const HUSH = 2.2;
+export const AWAY = [67.8, 79];           // 나가서 문을 닫은 뒤 멀어지는 발소리가 들리는 동안
 // ── 걸음 ── c: 발이 닿을 때부터 그 발이 다시 닿을 때까지 (0~1). plant까지 바닥을 딛고 버티다가 앞으로 내딛는다.
 const GAIT = { plant: 0.64, high: 0.08 };
 const frac = (x) => x - Math.floor(x);
@@ -246,7 +243,6 @@ export class Intruder {
     this.mode = 'walk';
     this._walkTo(0);
     this.stepCount = Math.floor(this.phase / Math.PI + 0.5); this.peer = 0; this.reveal = 0;
-    this.power = 1; this.hushed = false; this.still = 0;      // 손전등이 켜져 있는지, 숨죽인 적이 있는지, 숨죽이고 있을 남은 시간
     this.active = true;
     // 빛이 장면에서 빠졌다 들어오면 셰이더를 전부 다시 만드느라 끊긴다 → root는 늘 보이게 두고 부품만 숨긴다
     this.body.visible = this.haze.visible = this.glow.visible = this.beam.visible = false;
@@ -309,12 +305,6 @@ export class Intruder {
     this._pose(this.t);
     this.stepCount = Math.floor(this.phase / Math.PI + 0.5);
   }
-  // 멀어지다가 문 쪽 벽에 비친 불빛을 봤다: 그 자리에 멈춰 불을 끄고 숨죽인다 (한 번만)
-  hush() {
-    if (this.hushed) return;
-    this.hushed = true; this.still = HUSH; this.power = 0;
-    this.onEvent('hush');
-  }
   // 나간 뒤 앞문이 닫혀 있고, 아직 가까이에 있는지
   get outside() { return this.active && this.mode === 'visit' && this.v >= SHUT; }
 
@@ -344,11 +334,6 @@ export class Intruder {
   }
 
   _visit(dt) {
-    if (this.still > 0) {                      // 숨죽이고 있다. 발도 떼지 않는다
-      this.moving *= Math.exp(-dt * 12);
-      if ((this.still -= dt) <= 0) this.power = 1;
-      return;
-    }
     const before = this.v, yaw0 = this._yaw(before);
     this.v += dt;
     const [x, z] = this._at(this.v);
@@ -525,7 +510,7 @@ export class Intruder {
     const { turn, dir } = this._pose(this.t);
     const gain = 1 / Math.max(exposure, 0.2);
     const visit = this.mode === 'visit', inside = this.torch.position.x < 4.62;
-    const on = clamp01(this.t / 0.6) * (visit ? track(VISIT.fade, this.v) : 1) * this.power;
+    const on = clamp01(this.t / 0.6) * (visit ? track(VISIT.fade, this.v) : 1);
     const pane = visit ? (inside ? 0 : 1 - ease((this.v - SHUT - 2.2) / 1.5)) : turn;    // 1 = 손전등이 문짝 바로 앞에 있다
     this.beamMat.uniforms.uWall.value.w = visit && inside ? -1e9 : this.wall;
     // 복도 멀리 있을 때는 더 세게: 창문에 비치는 불빛이 교실에서도 보이게

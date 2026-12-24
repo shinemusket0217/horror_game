@@ -1,17 +1,26 @@
 import * as THREE from 'three';
+import { veil } from './lurker.js';
 // 괴물에게 잡혔을 때. 몸은 교무실의 괴물(lurker.js)과 같은 것을 빌려 쓴다
 //   시야가 괴물 쪽으로 홱 돌아가고, 얼굴이 코앞까지 달려들어 턱을 벌린 채 부들부들 떤다. 불이 한 번 깜빡이면 더 가까이에 입이 다 벌어져 있고, 그대로 삼킨다
+//   얼굴과 손만 보인다. 그 뒤의 몸과 배경은 교무실에서 괴물을 가리던 것과 같은 어둠(veil)에 묻힌다
 //   pose(t)는 시각 t만으로 정해진다. 어느 순간이든 따로 꺼내 볼 수 있다
 export const MAUL = { whip: 0.17, lunge: [0.08, 0.32], blink: [0.8, 0.89], bite: 1.16, end: 1.26 };      // 초
 const FAR = 0.95, NEAR = 0.23, CLOSE = 0.18, GAPE = 0.12;      // 눈에서 얼굴 앞면까지(m): 돌아봤을 때, 달려든 뒤, 깜빡이기 직전, 깜빡인 뒤
 const EYES = new THREE.Vector3(0, 0.03, 0.18), MOUTH = new THREE.Vector3(0, -0.085, 0.2);      // 머리 관절에서 잰 자리
 const LIGHT = { at: [0.09, -0.22, 0.3], aim: [-0.02, 0.2, -1], angle: 0.95, glow: 40 };      // 손전등은 떨어지며 턱 밑에서 올려 비춘다 (카메라 기준). glow: 얼굴에 닿는 밝기
 
+// 어둠. BACK: 얼굴 앞면에서 이만큼(m) 뒤로 갈수록 짙은 막 [거리, 진하기]. ROOM: 눈을 둘러싼 새까만 공의 반지름 (곁의 벽과 바닥까지 가린다)
+const BACK = [[0.06, 0.12], [0.09, 0.22], [0.12, 0.34], [0.145, 0.5], [0.17, 0.65], [0.2, 1]], ROOM = 0.62;
+
 const { min, max, sin, exp, PI } = Math, clamp = (t) => min(1, max(0, t)), mix = (a, b, k) => a + (b - a) * k, span = (t, a, b) => clamp((t - a) / (b - a)), ease = (k) => k * k * (3 - 2 * k);
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class Maul {
-  constructor(lurker) { this.lurker = lurker; this.eye = new THREE.Vector3(); this.rot = new THREE.Quaternion(); this.to = new THREE.Quaternion(); this.f = new THREE.Vector3(); this.r = new THREE.Vector3(); this.on = false; }
+  constructor(lurker) { this.lurker = lurker; this.eye = new THREE.Vector3(); this.rot = new THREE.Quaternion(); this.to = new THREE.Quaternion(); this.f = new THREE.Vector3(); this.r = new THREE.Vector3(); this.on = false;
+    const dark = this.dark = new THREE.Group(); dark.userData.dynamic = true; dark.visible = false; lurker.scene.add(dark);
+    this.back = BACK.map(([z, k], i) => { const m = veil(new THREE.PlaneGeometry(30, 30), k, 20 - i); m.userData.z = z; dark.add(m); return m; });
+    dark.add(this.ball = veil(new THREE.SphereGeometry(1, 24, 16).scale(-1, 1, 1), 1, 21));      // 뒤집어서 안쪽이 보인다
+  }
 
   // from: 괴물이 오는 쪽의 한 점. 없으면 등 뒤
   start(camera, from = null) {
@@ -20,9 +29,9 @@ export class Maul {
     if (from) f.copy(from).sub(this.eye); else camera.getWorldDirection(f).negate();
     f.y = 0; if (f.lengthSq() < 1e-4) f.set(0, 0, 1); f.normalize(); r.crossVectors(f, UP);
     this.to.setFromRotationMatrix(new THREE.Matrix4().lookAt(this.eye, this.eye.clone().add(f), UP));
-    lurker.rest(); lurker.standing = true; lurker.root.visible = lurker.shade.visible = false; lurker.scene.add(lurker.body); lurker.body.visible = lurker.throat.visible = true;
+    lurker.rest(); lurker.standing = true; lurker.root.visible = lurker.shade.visible = false; lurker.scene.add(lurker.body); lurker.body.visible = lurker.throat.visible = this.dark.visible = true;
   }
-  stop() { if (this.on) { this.on = this.lurker.throat.visible = false; this.lurker.reset(); } }
+  stop() { if (this.on) { this.on = this.lurker.throat.visible = this.dark.visible = false; this.lurker.reset(); } }
 
   // 돌려주는 값: { fov, light } (light = 손전등 세기)
   pose(t, camera) {
@@ -58,6 +67,11 @@ export class Maul {
     body.position.set(0, 0, 0); body.updateMatrixWorld(true); head.localToWorld(aim);
     body.position.copy(eye).addScaledVector(f, d).addScaledVector(r, after ? 0 : 0.012).addScaledVector(UP, -0.12 * (1 - rush)).sub(aim);
     body.updateMatrixWorld(true);
+
+    // ── 어둠 ── 얼굴 바로 뒤를 따라온다. 시야가 돌아가는 동안 짙어진다
+    this.dark.position.copy(eye); this.dark.quaternion.copy(this.to);
+    for (const m of this.back) m.position.z = -(d + m.userData.z);
+    this.ball.scale.setScalar(max(ROOM, d + 0.2)); this.ball.material.opacity = ease(span(t, 0, M.whip * 0.7));
 
     // ── 손 ── 양쪽에서 얼굴을 감싸 쥔다
     const w = (a, b, c) => new THREE.Vector3().addScaledVector(r, a).addScaledVector(UP, b).addScaledVector(f, c), grip = ease(span(t, 0.1, 0.36));

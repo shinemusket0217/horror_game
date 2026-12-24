@@ -12,6 +12,9 @@ const FEET = { x: 1.458, z: 2.373, yaw: -0.72 }, SPOT = { x: 0.5, back: 0.3 }, T
 const BLOCK = { x: 1.25, z: 2.66, r: 0.55 };      // 숙인 몸이 막는 자리
 const SHADE = [[3.3, 0.12], [3.2, 0.16], [3.1, 0.26], [3.0, 0.45], [2.9, 1]], EDGE = 3.05;      // 어둠: 문 쪽에서 안으로 갈수록 짙은 막 [z, 진하기]
 
+// 새까만 막 한 장. 옅은 것부터 겹쳐 두면 안으로 갈수록 어두워진다 (잡힐 때도 쓴다: maul.js)
+export const veil = (geo, opacity, order) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity, depthWrite: false, fog: false })); m.renderOrder = order; return m; };
+
 const X = new THREE.Vector3(1, 0, 0);
 
 export class Lurker {
@@ -34,7 +37,7 @@ export class Lurker {
 
     // ── 어둠 ──
     const shade = this.shade = new THREE.Group(); shade.userData.dynamic = true; parent.add(shade);
-    SHADE.forEach(([z, opacity], i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity, depthWrite: false, fog: false })); m.position.set(0, H / 2, z); m.renderOrder = 20 - i; shade.add(m); });
+    SHADE.forEach(([z, opacity], i) => { const m = veil(new THREE.PlaneGeometry(W, H), opacity, 20 - i); m.position.set(0, H / 2, z); shade.add(m); });
     this._t = new THREE.Vector3(); this._q = new THREE.Quaternion();
     this.reset();
   }

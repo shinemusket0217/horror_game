@@ -150,7 +150,7 @@ export function sparkSound(pos, vol = 1) {
 // ── 발소리 ──
 // 테라조 바닥을 운동화로 딛는 소리: '쿵'(뒤꿈치) + 둔한 '톡/슥'(밑창) + 빈 교실의 울림.
 // 유리 파편 위를 밟으면 유리 밟는 소리(녹음)가 섞인다.
-let noiseBuf = null, bus = null, echo = null, wetGain = null, stepVolume = 0.6;
+let noiseBuf = null, bus = null, echo = null, stepVolume = 0.6;
 
 function noise(a) {
   if (!noiseBuf) {
@@ -184,12 +184,12 @@ function stepBus(a) {
   const input = a.createGain();
   input.connect(dry).connect(speaker(a));
   input.connect(conv).connect(wet).connect(speaker(a));
-  bus = input; echo = conv; wetGain = wet;
+  bus = input; echo = conv;
   return bus;
 }
 
 // 낮은 울림: 무거운 것이 내리찍을 때 바닥과 벽이 '우웅' 우는 잔향 (높은 소리는 빼고 1.9초)
-let low = null, lowGain = null;
+let low = null;
 function rumble(a) {
   if (low) return low;
   const n = Math.floor(a.sampleRate * 1.9), ir = a.createBuffer(2, n, a.sampleRate), k = 1 - Math.exp(-2 * Math.PI * 420 / a.sampleRate);
@@ -205,7 +205,7 @@ function rumble(a) {
   low = a.createConvolver();
   low.normalize = false;
   low.buffer = ir;
-  const g = lowGain = a.createGain();
+  const g = a.createGain();
   g.gain.value = 0.17;
   low.connect(g).connect(speaker(a));
   return low;
@@ -272,19 +272,7 @@ export function footstep({ run = false, crunch = false, at = null } = {}) {     
 const WALK = { ref: 3.5, max: 1.8, wall: 0.7, boom: 0.5 };
 const RUN = { ref: 5, max: 4, wall: 0.7, fall: 1.8, boom: 1 };
 const WALK_GAIN = 0.68, RUN_GAIN = 0.68;
-let stomps = 0, lastStep = null;
-// 발소리를 뚝 끊는다: 나고 있던 소리와 방·바닥에 남은 울림까지 (울림 길은 다 비워진 뒤 되살린다)
-export function hushSteps() {
-  const a = ac();
-  if (!a) return;
-  const t = a.currentTime, cut = (g, back) => {
-    if (!g) return;
-    const v = g.gain.value;
-    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(v, t); g.gain.linearRampToValueAtTime(0, t + 0.04);
-    if (back) g.gain.setValueAtTime(back, t + 1.95);
-  };
-  cut(lastStep); cut(wetGain, 0.32); cut(lowGain, 0.17);
-}
+let stomps = 0;
 export function distantStep(pos, run = false) {
   if (stepVolume <= 0) return;
   const a = ac();
@@ -292,7 +280,6 @@ export function distantStep(pos, run = false) {
   const r = Math.random, out = a.createGain();
   out.gain.value = stepVolume * 2.6 * (0.85 + r() * 0.3);
   out.connect(place(a, pos, { ...(run ? RUN : WALK), life: 1.2 }));
-  lastStep = out;
   sample(a, a.currentTime + 0.005, out, (run ? 'stomp' : 'walk') + (1 + stomps++ % 3), { gain: run ? RUN_GAIN : WALK_GAIN, rate: 0.95 + r() * 0.1 });
 }
 
@@ -388,12 +375,13 @@ export function tvCrashSound(pos) {
 }
 
 let deathOut = null;
+const MAUL_GAIN = 0.6, BITE_GAIN = 0.55;      // 덮칠 때와 삼킬 때의 크기
 // ── 괴물이 얼굴을 들이밀 때 ── 비명 녹음에, 한 옥타브 가까이 낮춘 같은 비명과 바닥을 치는 낮은 '쿵'을 겹친다
 export function maulSound() {
   const a = ac();
   if (!a) return;
   stopDeathSound();
-  const t = a.currentTime; deathOut = a.createGain(); deathOut.gain.value = 1; deathOut.connect(speaker(a));
+  const t = a.currentTime; deathOut = a.createGain(); deathOut.gain.value = MAUL_GAIN; deathOut.connect(speaker(a));
   sample(a, t, deathOut, 'scream', { gain: 0.85 }); sample(a, t, deathOut, 'scream', { gain: 0.5, rate: 0.6 });
   // 쇠 긁는 소리: 달려들 때, 그리고 불이 깜빡이며 입이 벌어질 때 더 높게 한 번 더
   for (const [at, gain, rate] of [[0.06, 0.48, 1], [0.06, 0.22, 0.5], [0.86, 0.43, 1.16]]) sample(a, t + at, deathOut, 'scrape', { gain, rate });
@@ -407,7 +395,7 @@ export function biteSound() {
   const a = ac();
   if (!a) return;
   stopDeathSound(0.012);
-  const t = a.currentTime + 0.01; deathOut = a.createGain(); deathOut.gain.value = 0.9; deathOut.connect(speaker(a));
+  const t = a.currentTime + 0.01; deathOut = a.createGain(); deathOut.gain.value = BITE_GAIN; deathOut.connect(speaker(a));
   burst(a, t, deathOut, { dur: 0.16, type: 'lowpass', freq: 190, gain: 2.2 });
   for (const [d, f, k] of [[0, 1500, 1], [0.028, 2300, 0.7], [0.05, 900, 1.1], [0.09, 3100, 0.5], [0.13, 1250, 0.8], [0.2, 1900, 0.4], [0.27, 760, 0.5]]) burst(a, t + d, deathOut, { dur: 0.035, type: 'bandpass', freq: f, q: 1.6, gain: 1.5 * k, attack: 0.001 });
 }
