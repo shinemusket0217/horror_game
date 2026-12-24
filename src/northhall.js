@@ -22,7 +22,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
   // 북쪽 반과 남쪽 반을 따로 묶어서 멀리 있는 쪽은 그리지 않는다
   const MID = 21 * S, x0 = 37.35 * S, x1 = hall.east.x + 0.4;
   const K = hallWork(scene, { Y, CH, rand, names, zones: ['hall:n', 'hall:s'], zoneAt: (x, z) => (z < MID ? 0 : 1), wall, wood, skirting, colliders, interactables });
-  const { M, std, updates, at, put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, knobDoor, plate, locker, beige, two, face, paint, print, rod, bin, crate, mop } = K;
+  const { M, std, updates, at, put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, plate, locker, beige, two, face, paint, print, rod, bin, crate, mop } = K;
   // ── 문과 창 ──
   const posts = (a, b) => { for (const u of [a, b]) beam(u - 0.045, u + 0.045, 0, CH, -0.13, 0.03); };
   const upper = (a, b) => {                                                         // 위쪽 작은 창 두 장
@@ -81,17 +81,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
       block(a, b, -WT, 0);
       locked(g, a, b, o.room, leaf, h, o.message);
     },
-    leaf: (a, b, o) => {                                                              // 실제 문의 사진을 보고 만들었다: 깊은 문틀, 앞으로 나온 가로대, 그 위의 넓은 채광창 한 장
-      const l = a + 0.09, r = b - 0.09, back = -0.115, m = 0.06, [y0, y1] = [TRANSOM + 0.05, TOP], pale = (...q) => put('sheet', K.paint(slab(...q), 'beige'));
-      beam(a, a + 0.052, 0, CH, back, 0.035); beam(a + 0.052, l, 0, CH, back, 0.014); block(a, l, back, 0.035);
-      beam(b - 0.052, b, 0, CH, back, 0.035); beam(r, b - 0.052, 0, CH, back, 0.014); block(r, b, back, 0.035);
-      beam(l, r, 2.1, TRANSOM, back, 0.024);
-      beam(l, r, TRANSOM, y0, -0.09, -0.045); beam(l, r, y1, CH, -0.09, -0.045);
-      for (const [p, q] of [[l, l + m], [r - m, r]]) beam(p, q, y0, y1, -0.09, -0.045);
-      for (const q of [[l + m, r - m, y0, y0 + 0.012], [l + m, r - m, y1 - 0.012, y1], [l + m, l + m + 0.012, y0, y1], [r - m - 0.012, r - m, y0, y1]]) pale(...q, -0.075, -0.041);
-      pane('glass', l + m, r - m, y0, y1, -0.066);
-      knobDoor(l, r, { Z: -0.085, D: -0.06, right: true, lock: o.lock, room: o.room });
-    },
+    leaf: (a, b, o) => K.leafDoor(a, b, o),
     steel: (a, b, o) => K.steelDoor(a, b, o.room),
     glass: (a, b, o) => glassFront(a, b, o),
   };

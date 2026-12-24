@@ -506,6 +506,7 @@ function changeCells(pos) {
   blackout.change(pos);
 }
 const artDoor = (room.interactables || []).find((i) => i.lock === 'artKey');      // 미술 교과실의 복도 쪽 문
+const artZ = artDoor ? artDoor.frame.localToWorld(artDoor.box.getCenter(new THREE.Vector3())).z : 0;      // 그 앞에 서는 자리
 const crackedWall = (room.interactables || []).find((i) => i.cue === 'blackout');
 const blackout = new Blackout({
   drips: room.drips || [], wall: crackedWall?.position, rooms: room.art || [],
@@ -1080,7 +1081,7 @@ const SCENES = {
   darkWalk() {                                            // 손전등이 꺼진 채 미술 교과실 앞 복도에 선다. 교무실까지 걸어가며 소리를 듣는다
     SCENES.gone(); holdLight();
     quickbar.remove('battery'); blackout.start(); blackout.dud = true; blackout.kill(); openWay();
-    player.pos.set(55.4, 0, 18); player.yaw = Math.PI; player.pitch = -0.02;
+    player.pos.set(55.4, 0, artZ); player.yaw = Math.PI; player.pitch = -0.02;
   },
   battery() {                                             // 교무실 건전지 상자 앞 (손전등이 꺼진 채)
     SCENES.gone(); holdLight();
@@ -1097,12 +1098,12 @@ const SCENES = {
   },
   model() {                                               // 괴물의 선 모습: 불 켠 채 복도에서 둘러본다
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
-    player.pos.set(55.4, 0, 18); player.yaw = Math.PI; player.pitch = 0.08;
-    lurker?.stand(new THREE.Vector3(55.4, room.groundY, 21.2), Math.PI);
+    player.pos.set(55.4, 0, artZ); player.yaw = Math.PI; player.pitch = 0.08;
+    lurker?.stand(new THREE.Vector3(55.4, room.groundY, artZ + 3.2), Math.PI);
   },
   maul() {                                                // 괴물에게 잡혔을 때: 미술 교과실 앞 복도에 서 있으면 곧 등 뒤에서 덮친다
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
-    player.pos.set(55.4, 0, 18); player.yaw = Math.PI; player.pitch = -0.02;
+    player.pos.set(55.4, 0, artZ); player.yaw = Math.PI; player.pitch = -0.02;
     maulIn = 1.6;
   },
   rush() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(0.5); },                     // 안 숨고 버틴다
@@ -1222,7 +1223,7 @@ function interact() {
     toast('열쇠로 잠금을 풀었다', 1800);
     return;
   }
-  if (aimed.kind === 'push') {                        // 미술 교과실 캐비닛
+  if (aimed.kind === 'push') {                        // 미술 교과실 책상
     if (aimed.refuse) toast(aimed.refuse, 1800); else if (aimed.toggle(player.pos)) dragSound(1.5, doorSpot(aimed));
     return;
   }

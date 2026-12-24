@@ -467,7 +467,7 @@ export function unlockSound(pos, quick = false) {
   burst(a, t + 2.15, out, { dur: 0.04, type: 'bandpass', freq: 1100, q: 3, gain: 0.5, attack: 0.001 });
   clunk(a, t + 2.35, out);
 }
-// 철제 캐비닛을 바닥에 끌어 미는 소리: 낮게 긁히는 마찰음이 끊기듯 이어지고, 멈출 때 쿵
+// 무거운 가구를 바닥에 끌어 미는 소리: 낮게 긁히는 마찰음이 끊기듯 이어지고, 멈출 때 쿵
 export function dragSound(dur, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;

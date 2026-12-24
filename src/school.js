@@ -491,7 +491,7 @@ export function buildFloor(scene, map, floorNo) {
   const hallWins = (hall?.windows || []).map((w) => ({ side: w.side, L: w.side === 'n' ? w.x : w.z, R: w.side === 'n' ? w.x + w.w : w.z + w.d, y0: RAIL_WINDOW.y0, y1: RAIL_WINDOW.y1 }));
   hallWins.forEach((w, i) => holes.push({ orient: w.side === 'n' ? 'x' : 'z', [w.side === 'n' ? 'x' : 'z']: (w.L + w.R) / 2, [w.side === 'n' ? 'z' : 'x']: hall.windows[i][w.side === 'n' ? 'z' : 'x'], half: (w.R - w.L) / 2, h: w.y1, sill: w.y0, quiet: true }));
   if (home) holes.push({ orient: 'z', x: home.wash.x, z: (home.wash.z0 + home.wash.z1) / 2, half: (home.wash.z1 - home.wash.z0) / 2, h: home.wash.y1, sill: home.wash.y0, quiet: true });
-  for (const d of F.innerDoors || []) holes.push({ orient: null, x: d.x, z: d.z, half: d.width / 2, h: opt.doorHeight });
+  for (const d of F.innerDoors || []) holes.push({ orient: null, x: d.x, z: d.z, half: d.width / 2, h: d.full ? CH : opt.doorHeight });
 
   // 엘리베이터: 통로 벽 + 문 자리에 구멍, 문짝은 닫힌 채로
   const el = F.elevator;

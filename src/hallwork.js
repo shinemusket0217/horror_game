@@ -127,6 +127,18 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
     leaf.add(body, glass, grip);
     return mount(hinged(leaf, g, own, { door0: a, LW, D, Z, lock, right }), own, g, room);
   };
+  // 여닫이문과 그 문틀. 실제 문의 사진을 보고 만들었다: 깊은 문틀, 앞으로 나온 가로대, 그 위의 넓은 채광창 한 장. thick: 벽 두께
+  const leafDoor = (a, b, { thick = WT, lock = false, room }) => {
+    const l = a + 0.09, r = b - 0.09, back = -thick - 0.015, d = back + 0.115, m = 0.06, y0 = 2.25, y1 = 2.62, pale = (...q) => put('sheet', kit.paint(slab(...q), 'beige'));
+    beam(a, a + 0.052, 0, CH, back, 0.035); beam(a + 0.052, l, 0, CH, back, 0.014); block(a, l, back, 0.035);
+    beam(b - 0.052, b, 0, CH, back, 0.035); beam(r, b - 0.052, 0, CH, back, 0.014); block(r, b, back, 0.035);
+    beam(l, r, 2.1, 2.2, back, 0.024);
+    beam(l, r, 2.2, y0, d - 0.09, d - 0.045); beam(l, r, y1, CH, d - 0.09, d - 0.045);
+    for (const [p, q] of [[l, l + m], [r - m, r]]) beam(p, q, y0, y1, d - 0.09, d - 0.045);
+    for (const q of [[l + m, r - m, y0, y0 + 0.012], [l + m, r - m, y1 - 0.012, y1], [l + m, l + m + 0.012, y0, y1], [r - m - 0.012, r - m, y0, y1]]) pale(...q, d - 0.075, d - 0.041);
+    pane('glass', l + m, r - m, y0, y1, d - 0.066);
+    return knobDoor(l, r, { Z: d - 0.085, D: d - 0.06, right: true, lock, room });
+  };
   // 흰 철문 (잠김). y0: 바닥에서 떠 있는 높이
   const steelDoor = (a, b, room, { y0 = 0.12, y1 = 2.14, depth = WT, label = true, recess = 0 } = {}) => {
     const c = (a + b) / 2, g = frameAt()(c), t = 0.05;
@@ -205,6 +217,6 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
   };
   return {
     M, std, updates, roots, SKIN, at: (m) => { side = m; }, get side() { return side; },
-    put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, knobDoor, steelDoor, plate, locker, beige, two, extinguisher, face, flush, ...kit,
+    put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, leafDoor, steelDoor, plate, locker, beige, two, extinguisher, face, flush, ...kit,
   };
 }

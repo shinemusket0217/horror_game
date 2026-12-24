@@ -94,7 +94,7 @@ export function merge(geos) {
 // ── 책상과 의자 (원점 = 바닥 가운데, 학생은 +z 쪽에 앉아 -z(칠판)를 본다) ──
 const DESK_TOP = 0.75;
 
-function deskGeometry() {
+export function deskGeometry() {
   const cream = [part(0.65, 0.014, 0.45, 0, DESK_TOP - 0.007, 0)];
   const dark = [
     part(0.66, 0.028, 0.46, 0, DESK_TOP - 0.026, 0),      // 검은 테두리
