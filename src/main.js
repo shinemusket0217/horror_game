@@ -208,6 +208,8 @@ const nearestLamp = () => lamps.lamps.map((l) => l.light.position).sort((a, b) =
 const doorSpot = (it) => it.frame.localToWorld(it.box.getCenter(new THREE.Vector3()));      // 문소리가 나는 자리
 const frontDoor = (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'front' && it.lit);
 const wallSwitch = (room.interactables || []).find((it) => it.kind === 'lightSwitch' && it.lit);
+let lampsDead = false;      // 1-11에 온 사람이 불을 끄고 나면, 그 뒤로는 스위치를 눌러도 켜지지 않는다
+function killLamps() { lampsDead = true; if (lamps.anyOn) lamps.toggleSequence(); }
 let leaving = false;        // 목표 '교실에서 나가기'가 떠 있는 동안
 let searching = false;      // 목표 '교무실 수색하기'가 떠 있는 동안 (학생자치실 열쇠를 찾으면 끝)
 let escapeIn = 0;           // 목표를 이룬 뒤 '4층을 빠져나갈 방법을 찾아보기'가 뜨기까지 남은 초 (0 = 기다리지 않음)
@@ -221,7 +223,7 @@ const intruder = new Intruder(scene, flash, {
     if (name === 'unlock') unlockSound(doorSpot(frontDoor));
     else if (name === 'open') doorOpenSound(1.7, doorSpot(frontDoor));
     else if (name === 'close') doorCloseSound(1.4, doorSpot(frontDoor));
-    else if (name === 'switch') { switchSound(wallSwitch?.position); if (lamps.anyOn) lamps.toggleSequence(); }
+    else if (name === 'switch') { switchSound(wallSwitch?.position); killLamps(); }
     else if (name === 'gone') {        // 다 멀어졌다: 손전등 빛을 돌려받고, 이제 나올 수 있다. 앞문은 잠그지 않고 갔다
       intruder.stop();
       frontDoor.unlocked = true;
@@ -942,6 +944,7 @@ function resetStory(stage) {
     if (it.kind === 'battery') it.object.visible = true;
   }
   if (!first) quickbar.add('flashlight');
+  lampsDead = false;
   if (lamps.anyOn === first) lamps.toggleSequence();
   if (stage === 'hide') hideout.settle(); else hideout.hang();
   blockTv(stage === 'hide');
@@ -959,7 +962,7 @@ const SCENES = {
   visit() { sceneHide(); intruder.approach(3); },        // 앞문으로 걸어오는 데부터
   gone() {                                                // 다 멀어지고 난 뒤: 앞문이 열리고 '교실에서 나가기'가 뜬다
     sceneHide(); setHidden(false);
-    if (lamps.anyOn) lamps.toggleSequence();
+    killLamps();
     placeAt(-2.2, -2.4, 4.5, 1.3, -3.4); intruder.skipTo(AWAY[1] + 0.1);
     sceneLight();
   },
@@ -1232,11 +1235,11 @@ function interact() {
   }
   switchSound(aimed.position);
   if (aimed.kind === 'lightSwitch') {
-    if (aimed.lit && lamps.lamps.length && (!aimed.fuseBox || aimed.fuseBox.powered)) {
+    if (aimed.lit && !lampsDead && lamps.lamps.length && (!aimed.fuseBox || aimed.fuseBox.powered)) {
       lamps.toggleSequence();
       aimed.set(lamps.anyOn);
     } else {
-      aimed.set(!aimed.on);                 // 등이 죽은 교실: 딸깍 소리만 나고 아무 일도 없다
+      aimed.set(!aimed.on);                 // 등이 죽은 교실, 그 사람이 불을 끄고 간 뒤: 딸깍 소리만 나고 아무 일도 없다
       if (aimed.on) toast('...아무 반응이 없다');
     }
   }
