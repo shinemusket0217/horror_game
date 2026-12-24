@@ -70,7 +70,7 @@ export function strangerSkin() {
 // 관절마다의 자리(at)는 서 있을 때의 월드 방향 그대로다: 관절.rotation이 0이면 선 자세
 export async function makeStranger() {
   const { geo, bones } = await load(), joints = bones.map((b) => Object.assign(new THREE.Bone(), { name: b.name })), v = (p) => new THREE.Vector3(p[0] / 100, p[1] / 100, p[2] / 100);
-  const body = new THREE.SkinnedMesh(geo, strangerSkin()); body.castShadow = body.receiveShadow = true; body.frustumCulled = false;
+  const body = new THREE.SkinnedMesh(geo, strangerSkin()); body.receiveShadow = true; body.frustumCulled = false;
   bones.forEach((b, i) => { const j = joints[i]; j.position.copy(v(b.a)); j.userData.tip = v(b.b).sub(v(b.a)); if (b.parent < 0) body.add(j); else { j.position.sub(v(bones[b.parent].a)); joints[b.parent].add(j); } });
   body.updateMatrixWorld(true); body.bind(new THREE.Skeleton(joints), new THREE.Matrix4());
   body.normalizeSkinWeights?.();

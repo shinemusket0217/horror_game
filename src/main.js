@@ -102,12 +102,13 @@ scene.add(moon, moon.target);
 // 카메라를 그대로 따라가지 않고 손에 든 것처럼 약간 늦게 따라온다.
 // 들고 다니는 손전등은 NEAR(m)보다 가까우면 더 세지지 않는다. 거리 제곱에 반비례하는 대로 두면
 // 코앞의 흰색·아이보리색이 하얗게 날아가 글씨와 무늬가 안 보인다. 그보다 멀면 밝기는 그대로다.
-// 셰이더에서는 감쇠 값이 HELD인 빛에만 적용한다. 숨어서 켤 때와 손이 덮칠 때, 복도의 사람이 비추는 빛은 밝기를 따로 맞춰 두었다
+// 셰이더에서는 감쇠 값이 2보다 얼마나 큰지로 정한다: HELD면 NEAR, 2면 0(제한 없음), 그 사이면 그만큼.
+// 숨어서 켤 때와 손이 덮칠 때, 복도의 사람이 비추는 빛은 밝기를 따로 맞춰 두었다
 const NEAR = 2.2, HELD = 2.002;
 {
   const k = 'lights_pars_begin', call = 'getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay )';
   if (!THREE.ShaderChunk[k].includes(call)) console.warn('three.js가 바뀌어 손전등 근거리 밝기를 줄이지 못했습니다');
-  THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace(call, `${call} * ( spotLight.decay < 2.001 ? 1.0 : pow( 1.0 + pow( ${NEAR.toFixed(2)} / max( lightDistance, 0.1 ), 8.0 ), -0.25 ) )`);
+  THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace(call, `${call} * pow( 1.0 + pow( ${(NEAR / (HELD - 2)).toFixed(1)} * max( spotLight.decay - 2.0, 0.0 ) / max( lightDistance, 0.1 ), 8.0 ), -0.25 )`);
 }
 const flashRig = new THREE.Object3D();
 scene.add(flashRig);
@@ -173,7 +174,7 @@ function updateHand(dt, want) {
 
 const _lens = new THREE.Vector3(), _ahead = new THREE.Vector3();
 let handPull = 0, flashDim = 1, lensZ = LENS.z;      // 벽 앞에서 손을 거둔 거리, 빛을 줄인 비율, 렌즈 자리
-const stare = { on: false, at: new THREE.Vector3(), k: 0 };      // 코앞의 얼굴 (updateLurker가 채운다), 손전등을 거기 겨눈 정도
+const stare = { on: false, at: new THREE.Vector3(), k: 0, was: 0 }, STARE = { wide: 0.6, at: [0.1, -0.1, 0.4], near: 0.8, dim: 0.27 };      // 빛을 넓히는 비율, 빛의 자리, 덜 세지는 거리(NEAR 대신), 밝기: 가까운 몸은 밝고 뒷벽은 가라앉는다      // 코앞의 얼굴 (updateLurker가 채운다), 손전등을 거기 겨눈 정도
 function updateFlashRig(dt) {
   flashRig.position.copy(camera.position);
   // 회전은 부드럽게 따라가기 → 빠르게 돌면 빛이 살짝 뒤처진다
@@ -185,16 +186,16 @@ function updateFlashRig(dt) {
   _ahead.set(0, 0, -1).applyQuaternion(flashRig.quaternion);
   const flat = Math.max(0.3, Math.hypot(_ahead.x, _ahead.z)), far = -LENS.z * flat + 0.9;
   const gap = player.clearance(flashRig.position.x + _lens.x, flashRig.position.z + _lens.z, _ahead.x / flat, _ahead.z / flat, far) / flat + LENS.z;   // 렌즈에서 벽까지
-  // 코앞의 얼굴을 볼 때: 손전등은 눈보다 오른쪽 아래에 있어서 똑바로 비추면 얼굴 밑으로 지나간다. 손을 당겨 얼굴에 겨눈다
+  // 코앞의 괴물을 볼 때: 손전등은 눈보다 오른쪽 아래, 앞쪽에 있어서 똑바로 비추면 얼굴 밑으로 지나간다. 손을 뒤로 당기고 빛을 넓혀 얼굴과 양팔을 다 비춘다
   _lens.copy(stare.at).sub(camera.position); const away = _lens.length(), off = _lens.angleTo(_ahead);
   const want = stare.on ? (1 - THREE.MathUtils.smoothstep(away, 1.0, 1.9)) * (1 - THREE.MathUtils.smoothstep(off, 0.35, 0.8)) : 0;
   stare.k = want || stare.k > 0.001 ? stare.k + (want - stare.k) * (1 - Math.exp(-dt * 9)) : 0;
-  flash.target.position.copy(AHEAD); if (stare.k) flash.target.position.lerp(flashRig.worldToLocal(_lens.copy(stare.at)), stare.k);
+  const wide = stare.k; if (wide || stare.was) flash.angle = THREE.MathUtils.degToRad(settings.flashAngle) * (1 + STARE.wide * wide); stare.was = wide;
   const pull = Math.max(0, 0.38 - gap, 0.4 * stare.k);
   handPull += (pull - handPull) * k;
   lensZ = LENS.z + pull;
-  if (!intruder.active) flash.position.z = lensZ;      // 복도의 사람이 이 빛을 쓰는 동안은 lendMoon이 대신한다
-  flashDim = Math.min(1, (gap + pull) / 0.9) ** 1.5;
+  if (!intruder.active) flash.position.set(mix(LENS.x, STARE.at[0], wide), mix(LENS.y, STARE.at[1], wide), mix(lensZ, STARE.at[2], wide));      // 복도의 사람이 이 빛을 쓰는 동안은 lendMoon이 대신한다
+  flashDim = mix(Math.min(1, (gap + pull) / 0.9) ** 1.5, STARE.dim, wide);
 }
 
 // ── 교실 천장 등 ──
@@ -911,9 +912,15 @@ const cellBox = (room.interactables || []).find((it) => it.kind === 'battery');
 // ── 교무실의 괴물 (lurker.js) ── 손전등이 꺼져 있는 동안 안쪽은 새까맣고, 새 건전지로 불을 켜면 코앞에서 들여다보고 있다
 const lurker = cellBox && stranger ? new Lurker(cellBox.frame, cellBox.space, stranger) : null;
 if (lurker) player.colliders.push(...lurker.blocks);
-const REVEAL = { turn: 0.5, hold: 2.9, zoom: 15 };      // 고개가 돌아가는 시간, 붙들려 있는 시간(초), 당겨지는 시야각
+const REVEAL = { turn: 0.15, hold: 2.9, zoom: 8, aim: [0, 0.02] };      // 시선을 맞추는 시간, 붙들려 있는 시간(초), 당겨지는 시야각, 얼굴에서 비켜 보는 각도 (양팔이 다 들어오게)
 let reveal = null, revealDark = 0, lastZ = 0;
 const stepUp = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };      // 건전지를 가는 동안 상자 앞으로 다가선다
+const mix = (a, b, k) => a + (b - a) * k, turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k, ease = (t, a, b) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+// 자리에 선 눈에서 괴물의 얼굴을 보는 방향. 불을 켜기 전에 미리 여기를 보고 있어야 켜는 순간 소리와 얼굴이 같이 나온다
+function gaze() {
+  const e = _view.set(lurker.spot.x, room.groundY + player.eye, lurker.spot.z); lurker.update(0, e, true);
+  const f = lurker.face; return { yaw: Math.atan2(e.x - f.x, e.z - f.z) + REVEAL.aim[0], pitch: Math.atan2(f.y - e.y, Math.hypot(e.x - f.x, e.z - f.z)) + REVEAL.aim[1] };
+}
 function updateLurker(dt) {
   const s = blackout.state, waiting = (s === 'dark' || s === 'changing' || s === 'done') && !lurker.seen;
   if (waiting !== lurker.shade.visible) { if (waiting) lurker.hide(); else if (!lurker.seen) lurker.reset(); }
@@ -924,23 +931,23 @@ function updateLurker(dt) {
   if (waiting && at && s === 'changing') {
     const c = cellBox.frame.localToWorld(cellBox.box.getCenter(_view)), e = lurker.spot;
     if (!stepUp.on) Object.assign(stepUp, { on: true, x: player.pos.x, z: player.pos.z, yaw: player.yaw, pitch: player.pitch });
-    const k = Math.min(1, blackout.t / 1.3), q = k * k * (3 - 2 * k), yaw = Math.atan2(e.x - c.x, e.z - c.z), pitch = Math.atan2(c.y - room.groundY - player.eye, Math.hypot(e.x - c.x, e.z - c.z)) * 0.7;
-    player.pos.x = stepUp.x + (e.x - stepUp.x) * q; player.pos.z = stepUp.z + (e.z - stepUp.z) * q;
-    player.yaw = stepUp.yaw + Math.atan2(Math.sin(yaw - stepUp.yaw), Math.cos(yaw - stepUp.yaw)) * q; player.pitch = stepUp.pitch + (pitch - stepUp.pitch) * q;
+    const q = ease(blackout.t, 0, 1), up = ease(blackout.t, 0.8, 2.45), yaw = Math.atan2(e.x - c.x, e.z - c.z), pitch = Math.atan2(c.y - room.groundY - player.eye, Math.hypot(e.x - c.x, e.z - c.z)) * 0.7, g = gaze();      // 다가서서 상자를 내려다보다가, 천천히 고개를 든다
+    player.pos.x = mix(stepUp.x, e.x, q); player.pos.z = mix(stepUp.z, e.z, q); player.crouch = false;
+    player.yaw = turnTo(turnTo(stepUp.yaw, yaw, q), g.yaw, up); player.pitch = mix(mix(stepUp.pitch, pitch, q), g.pitch, up);
   } else stepUp.on = false;
-  player.rooted = !!at && waiting && s === 'done';      // 불을 켜기 전에는 그 자리에서 움직이지 않는다
+  player.rooted = !!at && waiting && s === 'done';      // 불을 켜기 전에는 그 자리에서 움직이지 않고, 시선도 조금만 움직인다
+  player.leash = player.rooted ? { ...gaze(), x: 0.12, y: 0.07 } : null; player.tether(); if (player.rooted) player.crouch = false;
   if (player.rooted && !revealDark && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((c) => player.keys.has(c))) { revealDark = 4; toast('(손전등부터 켜 보자)', 1800); }
   if (waiting && s === 'done' && lightOn && at) {
     lurker.show(); revealSound();
     lurker.update(dt, camera.position, true);
-    const f = lurker.face, e = camera.position, yaw = Math.atan2(e.x - f.x, e.z - f.z);
-    reveal = { t: 0, yaw: player.yaw, pitch: player.pitch, dy: Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw)), to: Math.atan2(f.y - 0.03 - e.y, Math.hypot(e.x - f.x, e.z - f.z)) };
-    player.frozen = true; player.keys.clear();
+    reveal = { t: 0, yaw: player.yaw, pitch: player.pitch, to: gaze() }; stare.k = 1;
+    player.frozen = true; player.rooted = false; player.leash = null; player.keys.clear();
   }
   if (reveal) {
     const r = reveal; r.t += dt;
-    const k = Math.min(1, r.t / REVEAL.turn), q = k * k * (3 - 2 * k), z = Math.min(1, Math.max(0, r.t - 0.25) / (REVEAL.hold - 0.25)), back = Math.min(1, Math.max(0, r.t - REVEAL.hold) / 0.6);
-    if (r.t < REVEAL.hold) { player.yaw = r.yaw + r.dy * q; player.pitch = r.pitch + (r.to - r.pitch) * q; } else player.frozen = false;
+    const q = ease(r.t, 0, REVEAL.turn), z = Math.min(1, Math.max(0, r.t - 0.25) / (REVEAL.hold - 0.25)), back = Math.min(1, Math.max(0, r.t - REVEAL.hold) / 0.6);
+    if (r.t < REVEAL.hold) { player.yaw = turnTo(r.yaw, r.to.yaw, q); player.pitch = mix(r.pitch, r.to.pitch, q); } else player.frozen = false;
     setFov(baseFov - REVEAL.zoom * z * (2 - z) * (1 - back * back * (3 - 2 * back)));
     if (back === 1) { reveal = null; setFov(baseFov); }
   }
@@ -1085,7 +1092,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  resetPeek(); fallTile?.reset(); blackout.reset(); player.frozen = player.rooted = false; gotCell = shutOffice = false; lurker?.reset(); reveal = null; stare.on = false;
+  resetPeek(); fallTile?.reset(); blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; lurker?.reset(); reveal = null; stare.on = false;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0; seenFor = 0; cameOut = false;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
@@ -1570,7 +1577,7 @@ function frame(timestamp) {
   if (shutOffice) { if (!officeDoor?.opened) shutOffice = false; else if (officeDoor.toggle(1.1)) { shutOffice = false; doorSwingSound(1.1, false, doorSpot(officeDoor)); } }      // 움직이던 중이면 멈춘 뒤에
   if (escapeIn > 0 && player.locked && !dead && !grab && (escapeIn -= dt) <= 0) { escapeIn = 0; objective.set('4층을 빠져나갈 방법을 찾아보기'); }
   lendMoon(!dead && (!!grab || (intruder.active && lightOn)));
-  const heldDecay = hide.on || grab ? 2 : HELD;
+  const heldDecay = hide.on || grab ? 2 : mix(HELD, 2 + (HELD - 2) * STARE.near / NEAR, stare.k);
   flash.decay = intruder.active ? 2 : heldDecay;
   if (moonLent) moon.decay = heldDecay;
   if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim * blackout.power : 0;

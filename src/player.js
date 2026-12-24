@@ -31,6 +31,7 @@ export class Player {
     this.crouch = false;  // C키: 앉아서 이동 (머리 흔들림·발소리 없음, 달리기 안 됨)
     this.crouchK = 0;     // 앉은 정도 0..1 (부드럽게 바뀜)
     this.rooted = false;  // 걸음만 멈춘다 (둘러볼 수는 있다)
+    this.leash = null;    // 시선을 붙들어 두는 방향 { yaw, pitch, x, y } (x, y: 벗어날 수 있는 각도)
     this.frozen = false;  // 물건을 가까이 보는 동안 (closeup.js): 시선과 걸음을 멈춘다
     this.noclip = false;  // 벽 통과 (맵 둘러보기용)   // 발이 바닥에 닿을 때마다 불린다 ({ running })
 
@@ -39,11 +40,19 @@ export class Player {
       this.yaw -= e.movementX * SENS;
       this.pitch -= e.movementY * SENS;
       this.pitch = THREE.MathUtils.clamp(this.pitch, -1.45, 1.45);
+      this.tether();
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.dom;
       if (!this.locked) this.keys.clear();
     });
+  }
+
+  // leash가 있으면 그 방향에서 조금만 벗어나게 붙든다
+  tether() {
+    const l = this.leash; if (!l) return;
+    this.yaw = l.yaw + THREE.MathUtils.clamp(Math.atan2(Math.sin(this.yaw - l.yaw), Math.cos(this.yaw - l.yaw)), -l.x, l.x);
+    this.pitch = THREE.MathUtils.clamp(this.pitch, l.pitch - l.y, l.pitch + l.y);
   }
 
   lock() { this.dom.requestPointerLock?.(); }

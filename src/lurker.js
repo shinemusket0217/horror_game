@@ -6,7 +6,7 @@ import * as THREE from 'three';
 //   얼굴이 코앞에 오도록, 건전지를 가는 동안 플레이어를 정해진 자리(spot)로 다가서게 하고 불을 켤 때까지 거기 세워 둔다 (main.js)
 //   놀래키려는 자세가 아니다. 저게 뭔지 들여다보는 것이라 팔과 어깨에 힘이 없고, 고개는 처음부터 조금 기울어 있다
 // 좌표는 교무실 좌표 (office.js: 원점 = 문 반대편 벽의 가운데, +z = 문 쪽). 문은 x가 작은 쪽 끝에 있어서 대각선 구석은 x가 큰 쪽 안쪽이다
-const FEET = { x: 1.42, z: 2.45, yaw: -0.72 }, SPOT = { x: 0.5, back: 0.3 }, TILT = 0.26, NOD = 0.24;      // 기울인 고개, 숙인 고개 (얼굴이 뒤로 누워 있어서 이만큼 숙여야 이쪽을 보는 것처럼 보인다)
+const FEET = { x: 1.48, z: 2.35, yaw: -0.72 }, SPOT = { x: 0.5, back: 0.3 }, TILT = 0.26, NOD = 0.24;      // 기울인 고개, 숙인 고개 (얼굴이 뒤로 누워 있어서 이만큼 숙여야 이쪽을 보는 것처럼 보인다)
 const SHADE = [[3.3, 0.12], [3.2, 0.16], [3.1, 0.26], [3.0, 0.45], [2.9, 1]], EDGE = 3.05;      // 어둠: 문 쪽에서 안으로 갈수록 짙은 막 [z, 진하기]
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -19,14 +19,14 @@ export class Lurker {
     this.parent = parent; parent.updateWorldMatrix(true, false);
     const block = (x, z, hx, hz) => { const v = parent.localToWorld(new THREE.Vector3(x, 0, z)); return { x: v.x, z: v.z, hx: -1, hz, rot: parent.rotation.y, low: true, on: hx }; };
     this.edge = EDGE;                            // 어둠 속으로는 들어가지 못한다
-    this.blocks = [block(0, this.edge, W / 2, 0.05), block(1.2, 2.75, 0.55, 0.55)];      // 어둠의 가장자리, 괴물의 몸 (player.colliders에 넣는다)
+    this.blocks = [block(0, this.edge, W / 2, 0.05), block(1.25, 2.66, 0.55, 0.55)];      // 어둠의 가장자리, 괴물의 몸 (player.colliders에 넣는다)
     this.half = [W / 2, D]; this.spot = parent.localToWorld(new THREE.Vector3(SPOT.x, 0, front + SPOT.back));      // 건전지를 갈 때 플레이어가 서는 자리
     this.pose = { feet: FEET, waist: [0.8, -0.05, 0.02], chest: [0.8, 0.02, -0.04], neck: [-0.75, 0.05, 0.1], elbow: { L: [0.55, -0.6, -0.6], R: [-0.45, 0.8, -0.4] } };
     const root = this.root = new THREE.Group();
     root.userData.dynamic = true; parent.add(root);
     this.body = body; this.joint = joint; this.head = joint.head; this.scene = body.parent;
     this.hold = {      // 짚을 자리. at: 손목, palm: 손바닥이 향하는 쪽, fingers: 손가락이 향하는 쪽, curl: 마디마다 굽히는 각도 (검지 → 새끼, 엄지)
-      L: { at: new THREE.Vector3(W / 2 - 0.045, 1.48, 2.93), palm: X.clone(), fingers: new THREE.Vector3(0, 0.88, 0.46), curl: [[-0.1, -0.05, 0.2], [0.02, 0.0, 0.22], [-0.05, 0.08, 0.25], [0.0, 0.05, 0.2], [0.1, 0, 0.1]] },
+      L: { at: new THREE.Vector3(W / 2 - 0.045, 1.48, 2.84), palm: X.clone(), fingers: new THREE.Vector3(0, 0.88, 0.46), curl: [[-0.1, -0.05, 0.2], [0.02, 0.0, 0.22], [-0.05, 0.08, 0.25], [0.0, 0.05, 0.2], [0.1, 0, 0.1]] },
       R: { at: new THREE.Vector3(0.27, desk.y + 0.055, desk.z - 0.13), palm: new THREE.Vector3(0, -1, 0.05), fingers: new THREE.Vector3(-0.12, -0.12, 1), curl: [[0.35, 0.75, 0.3], [0.3, 0.95, 0.35], [0.42, 0.8, 0.4], [0.3, 0.9, 0.3], [-0.1, 0.3, 0.3]] },
     };
 
@@ -59,13 +59,12 @@ export class Lurker {
     const from = body.worldToLocal(arm.getWorldPosition(new THREE.Vector3())), to = local(at.clone().sub(body.position)).sub(from), d = Math.min(to.length(), (a + b) * 0.998); to.normalize();
     const pole = new THREE.Vector3(...this.pose.elbow[S]); pole.addScaledVector(to, -pole.dot(to)).normalize();   // 팔꿈치가 나가는 쪽
     const c = (a * a + d * d - b * b) / (2 * a * d), up = to.clone().multiplyScalar(c * a).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - c * c)) * a), low = to.clone().multiplyScalar(d).sub(up);
-    const n0 = new THREE.Vector3().crossVectors(u0, f0), n1 = new THREE.Vector3().crossVectors(up, low), turn = (j, q) => { j.quaternion.copy(this.above(j).invert().multiply(q)); j.updateWorldMatrix(false, false); };
-    turn(arm, carry(u0, n0, up, n1));
-    const down = new THREE.Vector3(0, -1, 0), inward = new THREE.Vector3(-s, 0, 0), qh = carry(down, inward, local(fingers), local(palm));
-    // 손목이 비틀린 만큼은 아래팔이 나눠 돌린다
-    let qf = carry(f0, n0, low, n1); const ax = low.clone().normalize(), rel = qh.clone().multiply(qf.clone().invert()), tw = 2 * Math.atan2(rel.x * ax.x + rel.y * ax.y + rel.z * ax.z, rel.w), half = Math.atan2(Math.sin(tw), Math.cos(tw)) * 0.6;
-    qf = new THREE.Quaternion().setFromAxisAngle(ax, half).multiply(qf);
-    turn(fore, qf); turn(hand, qh);
+    const turn = (j, q) => { j.quaternion.copy(this.above(j).invert().multiply(q)); j.updateWorldMatrix(false, false); };
+    const swing = (q, v, w) => new THREE.Quaternion().setFromUnitVectors(v.clone().normalize().applyQuaternion(q), w).multiply(q), spin = (ax, a, q) => new THREE.Quaternion().setFromAxisAngle(ax, a).multiply(q);
+    const u = up.clone().normalize(), l = low.clone().normalize(), qh = carry(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-s, 0, 0), local(fingers), local(palm)), qa = swing(this.above(arm), u0, u), qf = swing(qa, f0, l);
+    // 손바닥을 맞추느라 비트는 각도를 어깨, 팔꿈치, 손목이 셋으로 나눈다. 한 관절에 몰리면 살이 꼬여 뒤집힌다
+    const rel = qh.clone().multiply(qf.clone().invert()), tw = 2 * Math.atan2(rel.x * l.x + rel.y * l.y + rel.z * l.z, rel.w), t = Math.atan2(Math.sin(tw), Math.cos(tw)) / 3;
+    turn(arm, spin(u, t, qa)); turn(fore, spin(l, 2 * t, qf)); turn(hand, qh);
     curl.forEach((c3, i) => c3.forEach((k, j) => J[`f${i}${j + 1}${S}`].quaternion.setFromAxisAngle(i === 4 ? X : Z, i === 4 ? -k : -s * k)));
   }
   // 관절 위쪽까지의 회전 (몸의 방향에서)
@@ -84,7 +83,7 @@ export class Lurker {
 
   // eye: 플레이어의 눈 (월드). 고개를 기울인 채 얼굴만 천천히 따라온다. 목이 뻣뻣해서 많이 돌리지는 못한다
   update(dt, eye, snap = false) {
-    if (!this.root.visible || this.standing) return;
+    if (this.standing || !(this.root.visible || snap)) return;
     const { head, body } = this, t = body.worldToLocal(this._t.copy(eye)).sub(body.worldToLocal(head.getWorldPosition(new THREE.Vector3()))), clamp = (v, a) => Math.max(-a, Math.min(a, v));
     const yaw = clamp(Math.atan2(t.x, t.z), 0.9), pitch = clamp(NOD - Math.atan2(t.y - 0.04, Math.hypot(t.x, t.z)), 0.75);
     this._q.setFromEuler(new THREE.Euler(pitch, yaw, TILT, 'YXZ')).premultiply(this.above(head).invert());
