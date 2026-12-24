@@ -735,6 +735,7 @@ function updateHidden(dt) {
   player.keys.clear();
   player.yaw = clamp(player.yaw, hide.yaw - 0.16, hide.yaw + 0.16);
   player.pitch = clamp(player.pitch, hide.pitch - 0.12, hide.pitch + 0.12);
+  hide.it.hideout.follow(intruder.active ? intruder.torch.position : null, dt);
   // 앞문이 열리면 숨죽이고 들여다보듯 서서히 당겨 본다
   const near = intruder.active && intruder.mode === 'visit' && intruder.v > 5 && intruder.v < SHUT + 2.2;
   setFov(camera.fov + ((near ? HIDE_ZOOM : HIDE_FOV) - camera.fov) * (1 - Math.exp(-dt * 0.7)));

@@ -10,9 +10,12 @@ import { TvStatic } from './tvstatic.js';
 export const TV = { w: 1.9, h: 1.1, d: 0.06, x: -3.2, y: 2.0 };
 export const CHARGER = { x0: -3.3, x1: -2.3, h: 1.0, depth: 0.45 };   // 충전함 (교실마다 같은 자리)
 
-// 숨어서 내다보는 틈의 위쪽을 덮는 어둠 (교무실의 괴물을 가리던 막과 같은 것: lurker.js). TV 오른쪽 끝에 세운 검은 막이라
-// 멀리 앞문에 있든 코앞에 있든 허리 위로는 안 보인다. soft~full(높이, m) 사이에서 옅은 데서 새까만 데로 이어진다
-const DARK = { x: -2.07, soft: 0.49, full: 0.62, top: 2.6 };
+// ── 숨어서 볼 때의 어둠 (교무실의 괴물을 가리던 막과 같은 것: lurker.js) ── 모두 위로 갈수록 옅은 데서 새까만 데로 이어진다
+// 틈 너머: TV 오른쪽 끝에 세운 검은 막. 그 사람의 손전등 높이까지만 보이고 그 위 몸통과 얼굴은 어둠에 묻힌다.
+// 손전등이 보이는 높이를 따라 low~high(m) 사이에서 오르내린다. soft: 옅은 데서 새까만 데까지
+const DARK = { x: -2.07, low: 0.66, high: 0.84, soft: 0.075, top: 2.6 };
+// 틈 안쪽: 충전함과 TV가 맞닿는 위쪽일수록 두 면이 어두워진다 (높이 from~to, 가장 짙은 데가 deep)
+const NOOK = { from: 0.42, to: 0.86, deep: 0.96 };
 
 const TILT = 0.38;              // 다 떨어진 뒤 기댄 각도 (바닥에서 세운 상태 기준)
 const SKEW = 0.07;              // 오른쪽 끝이 앞으로 나온 각도
@@ -68,18 +71,32 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
     const [a, b] = [-1, 1].map((s) => new THREE.Vector3(s * TV.w * 0.47, TV.h / 2, TV.d / 2).applyMatrix4(g.matrix).setY(0));
     burst.start(a, b);
   };
-  const shades = new Uint8Array(4 * 64), tall = DARK.top - DARK.soft;
+  // 아래에서 위로 짙어지는 검은 판: 너비 w, 높이 tall, 아래쪽 soft만큼에서 다 짙어진다
+  const shades = new Uint8Array(4 * 64);
   for (let i = 0; i < 64; i++) shades[i * 4 + 3] = 255 * ease(i / 60);
   const fade = new THREE.DataTexture(shades, 1, 64);
   fade.minFilter = fade.magFilter = THREE.LinearFilter; fade.needsUpdate = true;
-  const veil = new THREE.PlaneGeometry(2, tall), up = veil.attributes.uv;
-  for (let i = 0; i < 4; i++) up.setY(i, up.getY(i) * tall / (DARK.full - DARK.soft));
-  const dark = new THREE.Mesh(veil, new THREE.MeshBasicMaterial({ map: fade, transparent: true, depthWrite: false, fog: false }));
-  dark.position.set(DARK.x, DARK.soft + tall / 2, fz + 1.02); dark.rotation.y = -Math.PI / 2;
-  dark.renderOrder = 8;                 // 빛줄기와 눈부심까지 덮는다
-  dark.userData.dynamic = true; dark.visible = false;
-  scene.add(dark);
+  const darkness = (parent, w, tall, soft, opacity, order) => {
+    const geo = new THREE.PlaneGeometry(w, tall), up = geo.attributes.uv;
+    for (let i = 0; i < 4; i++) up.setY(i, up.getY(i) * tall / soft);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: fade, transparent: true, depthWrite: false, fog: false, opacity }));
+    m.renderOrder = order; m.userData.dynamic = true; m.visible = false;
+    parent.add(m);
+    return m;
+  };
+  const tall = DARK.top - DARK.low, dark = darkness(scene, 2, tall, DARK.soft, 1, 8);      // 빛줄기까지 덮는다
+  dark.position.set(DARK.x, 0, fz + 1.02); dark.rotation.y = -Math.PI / 2;
   const rest = restPose(fz);
+  // 충전함 앞면, 옆면(숨은 자리 쪽), 거꾸로 선 TV의 화면
+  const nook = CHARGER.h - NOOK.from, wide = CHARGER.x1 - CHARGER.x0, lean = 1 / Math.cos(TILT);
+  const front = darkness(scene, wide, nook, NOOK.to - NOOK.from, NOOK.deep, 2);
+  front.position.set(CHARGER.x0 + wide / 2, NOOK.from + nook / 2, fz + CHARGER.depth + 0.003);
+  const side = darkness(scene, CHARGER.depth, nook, NOOK.to - NOOK.from, NOOK.deep, 2);
+  side.position.set(CHARGER.x0 - 0.003, NOOK.from + nook / 2, fz + CHARGER.depth / 2); side.rotation.y = -Math.PI / 2;
+  const glassy = darkness(g, TV.w, nook * lean, (NOOK.to - NOOK.from) * lean, NOOK.deep, 2);
+  glassy.position.set(0, -TV.h / 2 + nook * lean / 2, TV.d / 2 + 0.007); glassy.rotation.z = Math.PI;
+  const darks = [dark, front, side, glassy];
+  let line = DARK.low;                  // 막이 시작되는 높이
   const euler = new THREE.Euler(0, 0, 0, 'YXZ'), edge = new THREE.Vector3();
   // 자세 = 아래 모서리 가운데(pivot)의 자리 + 넘어간 각도(tip) + 좌우 기울기(roll) + 비틀림(skew)
   const pivotAt = (center, tip, roll, skew) => edge.set(0, -TV.h / 2, 0).applyEuler(euler.set(tip, -skew, roll)).add(center);
@@ -134,7 +151,14 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
     collider: { x: rest.x, z: rest.z, hx: TV.w / 2, hz: 0.24, rot: -SKEW },
     onCreak: () => {}, onFizz: () => {}, onSlam: () => {}, onHit: () => {}, onCrash: () => {},
     get mode() { return mode; },
-    shade(on) { dark.visible = on; },     // 숨어 있는 동안만
+    // 숨어 있는 동안만 어둡다. torch: 그 사람의 손전등 자리 (교실 지역 좌표, 없으면 null)
+    shade(on) { for (const m of darks) m.visible = on; line = DARK.low; dark.position.y = line + tall / 2; },
+    follow(torch, dt) {
+      const { eye } = this.interactable;
+      const to = torch ? eye.y + (torch.y - eye.y) * (DARK.x - eye.x) / Math.max(0.3, torch.x - eye.x) + 0.012 : DARK.low;
+      line += (Math.min(DARK.high, Math.max(DARK.low, to)) - line) * (1 - Math.exp(-dt * 3));
+      dark.position.y = line + tall / 2;
+    },
     loosen() { if (mode === 'hung') { mode = 'loose'; t = 0; this.onCreak(); } },
     fall() {
       if (mode !== 'hung' && mode !== 'loose') return;

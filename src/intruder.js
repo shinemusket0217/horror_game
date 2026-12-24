@@ -51,7 +51,7 @@ const SWITCH = new THREE.Vector3(4.15, 1.24, -4.475);   // 왼손 끝으로 누�
 const LINTEL = { x: 4.55, y: 2.1 };       // 왼손으로 잡는 문틀 위 (가로대 밑면)
 const BOW = 1.0;                          // 문틀을 지날 때 고개를 숙이는 각도
 // 숨은 자리 앞까지 다녀오는 걸음 (초): 비추던 곳으로 다가가 → 그 앞에 서서 가만히 있다가 → 돌아서서 → 스위치로 간다
-// 교탁과 앞줄 책상 사이로 돌아간다. 숨은 자리에서는 틈새 위쪽이 어두워서(hideout.js의 DARK) 다리만 보인다
+// 교탁과 앞줄 책상 사이로 돌아간다. 숨은 자리에서는 틈새 위쪽이 어두워서(hideout.js의 DARK) 코앞에 서면 다리만 보인다
 const CLOSE = { go: [29.8, 39.8], turn: 43.4, back: [45.4, 55], x: -1.45, z: -3.78, away: 0.95 };
 const line = (...p) => new THREE.CatmullRomCurve3(p.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
 const GO = line([3.0, -3.76], [2.2, -2.95], [1.2, -2.68], [0.1, -2.7], [-0.55, -3.3], [CLOSE.x, CLOSE.z]);
