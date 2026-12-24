@@ -4,6 +4,7 @@ import { wallUV } from './corridor.js';
 import { hallWork } from './hallwork.js';
 import { railWindow } from './railwindow.js';
 import { P as POST, HEAD, RAIL, glassKit } from './glasskit.js';
+import { FESTIVAL } from './festival.js';
 
 // 4층 북쪽 복도 (홈베이스에서 미술실1까지). 실제 복도 사진을 보고 만들었다. 맵의 "northHall"에 적힌 순서대로 양쪽 벽을 세운다.
 //   wall 낡은 벽 | paint 위는 파랑, 가운데 흰 줄, 아래는 회색 벽 | post 스테인리스 기둥 | open 문 없는 문간
@@ -111,8 +112,8 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     const shut = block(dl, dr, -WT, 0, true), home = shut.hx;
     let k = 0, to = 0, sec = 1; const start = leaf.position.x;
     const door = {
-      kind: 'swing', slide: true, position: new THREE.Vector3((dl + dr) / 2, 1.1, Z), box: new THREE.Box3(new THREE.Vector3(dl, 0, -0.12), new THREE.Vector3(dr, HEAD, 0.02)),
-      get label() { return to ? '문 닫기' : '문 열기'; }, get opened() { return to === 1; },
+      kind: 'swing', slide: true, position: new THREE.Vector3((dl + dr) / 2, 1.1, Z), box: new THREE.Box3(new THREE.Vector3(dl, 0, -0.12), new THREE.Vector3(b + 0.3, HEAD, 0.05)), lock: 'code', locked: 'code',      // 비밀번호로 연다 (festival.js)
+      get label() { return this.locked ? '비밀번호 누르기' : to ? '문 닫기' : '문 열기'; }, get opened() { return to === 1; },
       toggle(s) { if (k !== to) return false; to = 1 - to; sec = s; shut.hx = -1; return true; },
       set(open) { k = to = open ? 1 : 0; leaf.position.x = start + far * k; shut.hx = open ? -1 : home; },
       rattle() {},
@@ -126,6 +127,8 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
       if (k === to && !to) shut.hx = home;
     });
     toWorld(g, door, o.room);
+    put('dark', slab(b + 0.1, b + 0.2, 1.08, 1.31, K.SKIN, 0.034)); put('homeFront', cell(new THREE.PlaneGeometry(0.094, 0.224).translate(b + 0.15, 1.195, 0.035), 'keypad'));      // 도어락
+    put('steel', slab(b + 0.095, b + 0.205, 1.312, 1.32, K.SKIN, 0.04)); put('exit', slab(b + 0.146, b + 0.154, 1.284, 1.288, 0.034, 0.0365));
   };
 
   // ── 벽 세우기 ──
@@ -175,6 +178,12 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
   {                                                                                 // 게시판, 유도등, 대걸레
     const a = z(36.75), b = z(39.45), y0 = 1.12, y1 = 2.24;
     put('locker', slab(a, b, y0, y1, 0.006, 0.05).translate(0, 0, 0)); put('lockerFront', cell(new THREE.PlaneGeometry(b - a, y1 - y0).translate((a + b) / 2, (y0 + y1) / 2, 0.052), 'board'));
+    {                                                                               // 축제 포스터: 날짜가 1학년부 비밀번호
+      const q = a + (b - a) * 0.568, y = 1.7, w = 0.476, h = 0.669, map = T.festivalPosterTexture(FESTIVAL);
+      M.poster = K.std({ map, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      put('poster', new THREE.PlaneGeometry(w, h), matrix(q, y, 0.056, 0, 0, 0.02));
+      toWorld(K.frameAt()(q), { kind: 'read', label: '포스터 보기', image: map.image, position: new THREE.Vector3(q, y, 0.06), box: new THREE.Box3(new THREE.Vector3(q - w / 2, y - h / 2, 0), new THREE.Vector3(q + w / 2, y + h / 2, 0.07)), inside: (x, d) => Math.abs(x - q) < 1.6 && d > 0 && d < 1.9 }, '게시판');
+    }
     const u = z(36.42); put('sheet', paint(slab(u - 0.12, u + 0.12, 0.62, 0.8, 0, 0.05), 'white')); put('exit', slab(u - 0.1, u + 0.1, 0.64, 0.78, 0.05, 0.053));
     put('white', slab(u - 0.06, u + 0.02, 0.7, 0.72, 0.053, 0.055)); put('white', new THREE.ConeGeometry(0.03, 0.045, 3).rotateZ(-Math.PI / 2).scale(1, 1, 0.05).translate(u + 0.035, 0.71, 0.054));
     for (const [q, t] of [[z(35.5), 0.03], [z(35.72), -0.05]]) mop(matrix(q, 1.655, 0.16, -0.17, 0, t));

@@ -4,11 +4,13 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, closetSound, ovenSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, closetSound, ovenSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
+import { CloseUp, keypadView, pictureView } from './closeup.js';
+import { FESTIVAL } from './festival.js';
 import { WakeUpIntro, Objective, Quickbar, RoomCutscene } from './story.js';
 import { TV } from './hideout.js';
 import { Intruder, DWELL, SHUT, LURE, LURE_LATE } from './intruder.js';
@@ -476,10 +478,12 @@ document.addEventListener('pointerlockchange', () => {
   overlay.classList.toggle('hidden', locked);
   if (locked) intro.start();      // 처음 클릭하면 시작 컷신이 흐른다 (마우스를 풀면 멈춘다)
 });
+const closeup = new CloseUp(document.getElementById('closeup'), player);      // 포스터, 도어락을 크게 띄워 본다
 // 좌클릭: 손전등을 들고 있으면 켜고 끈다
 document.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || document.pointerLockElement !== renderer.domElement || intro.active || roomCut.active) return;
   if (dead || grab || regret) return;
+  if (closeup.on) { closeup.click(); return; }
   if (quickbar.held === 'flashlight') {
     flashOn = !flashOn;
     clickSound();
@@ -978,6 +982,7 @@ function resetStory(stage) {
   intruder.stop();
   flashOn = lightOn = false;
   lendMoon(false);
+  closeup.close();
   hide.on = hide.busy = false; hide.it.enabled = false;
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
@@ -1050,6 +1055,15 @@ const SCENES = {
     room.shutter.set(!room.shutter.open);
     moon.shadow.needsUpdate = true;
     player.pos.set(55.4, 0, 51.6); player.yaw = -Math.PI / 2; player.pitch = -0.05;
+  },
+  grade() {                                               // 1학년부 앞. 누를 때마다 게시판과 도어락을 오간다
+    const at = SCENES.grade.at = SCENES.grade.at === 'swing' ? 'read' : 'swing';
+    SCENES.gone();
+    const it = interactables.find((i) => i.kind === at && i.room === (at === 'read' ? '게시판' : '1학년부'));
+    if (!it) return;
+    const u = at === 'read' ? it.box.min.x * 0.5 + it.box.max.x * 0.5 : it.box.max.x - 0.4;      // 포스터 가운데 / 문과 도어락 사이
+    const p = it.frame.localToWorld(new THREE.Vector3(u, 0, at === 'read' ? 1.1 : 0.9)), q = it.frame.localToWorld(new THREE.Vector3(u, 0, 0));
+    player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - q.x, p.z - q.z); player.pitch = at === 'read' ? 0.2 : -0.12;
   },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
@@ -1131,7 +1145,7 @@ function updateAim() {
   for (const it of interactables) if (it.kind === 'lightSwitch' && it.lit && it.on !== lamps.anyOn) it.set(lamps.anyOn);
   const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
     : aimed.kind === 'swing' && aimed.locked && quickbar.has(aimed.locked) ? '<b>E</b> 열쇠로 열기'
-    : ['door', 'swing', 'hide', 'open', 'stuck'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
+    : ['door', 'swing', 'hide', 'open', 'stuck', 'read'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
     : aimed.kind === 'fuseBox' ? (aimed.powered ? '' : quickbar.held === 'fuse' ? '<b>E</b> 퓨즈 끼우기' : '<b>E</b> 살펴보기')
     : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
   if (!text) aimed = null;
@@ -1156,6 +1170,12 @@ function interact() {
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
+    return;
+  }
+  if (aimed.kind === 'read') { closeup.open(pictureView(aimed.image, lightOn || workLight)); if (!lightOn && !workLight) toast('(어두워서 잘 보이지 않는다)', 1800); return; }
+  if (aimed.kind === 'swing' && aimed.locked === 'code') {        // 1학년부 도어락
+    const it = aimed, spot = doorSpot(it);
+    closeup.open(keypadView(FESTIVAL.code, { sound: (k) => keypadSound(k, spot), done: () => { closeup.close(); it.locked = false; toast('잠금이 풀렸다', 1800); } }));
     return;
   }
   if (aimed.kind === 'swing' && aimed.locked) {        // 잠긴 유리문: 맞는 열쇠가 있으면 E로 풀고, 한 번 더 누르면 열린다
@@ -1230,6 +1250,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') panel.classList.toggle('hidden');
     return;
   }
+  if (closeup.on && e.code !== 'KeyH') { closeup.key(e.code); return; }
   const slot = /^(Digit|Numpad)([1-9])$/.exec(e.code);
   if (slot && regret) return;
   if (slot) {                         // 퀵바: 그 칸 물건을 꺼내거나 넣는다
@@ -1362,7 +1383,8 @@ function frame(timestamp) {
   updateVisibility();
   document.body.classList.toggle('hiding', hide.on);
   document.body.classList.toggle('grabbed', !!grab || dead);
-  if (dead || grab) { aimed = null; promptEl.classList.remove('show'); }
+  if (closeup.on && (dead || grab || hide.on || pose || roomCut.active)) closeup.close();
+  if (dead || grab || closeup.on) { aimed = null; promptEl.classList.remove('show'); }
   else if (hide.on) {
     aimed = null;
     promptEl.innerHTML = '<b>E</b> 나오기';
@@ -1411,4 +1433,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { closeup, FESTIVAL, SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

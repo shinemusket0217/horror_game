@@ -262,3 +262,27 @@ body.cinema #objective, body.cinema #quickbar, body.cinema #prompt { opacity: 0 
 body.hiding #prompt { top: auto; bottom: 8%; }
 body.hiding #quickbar { opacity: 0; }
 body.grabbed #objective, body.grabbed #quickbar, body.grabbed #toast { visibility: hidden; }
+
+/* ── 가까이 보기: 게시판 포스터, 도어락 숫자판 (closeup.js) ── */
+#closeup { position: fixed; inset: 0; z-index: 7; display: none; align-items: center; justify-content: center; background: radial-gradient(circle, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.94)); }
+#closeup.show { display: flex; }
+body.reading #objective, body.reading #quickbar { visibility: hidden; }
+#closeup .tip { position: absolute; bottom: 3vh; left: 50%; transform: translateX(-50%); color: #bbb; font-size: 14px; white-space: nowrap; }
+#closeup .tip b { padding: 0 5px; margin-right: 4px; border: 1px solid #999; border-radius: 3px; color: #fff; }
+#closeup .cursor { position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255, 255, 255, 0.85); border-radius: 50%; pointer-events: none; box-shadow: 0 0 4px #000; }
+#closeup .cursor[hidden] { display: none; }
+#closeup .picture { height: 84vh; max-width: 92vw; object-fit: contain; filter: brightness(0.86); box-shadow: 0 0 60px rgba(0, 0, 0, 0.9); }
+#closeup .picture.dark { filter: brightness(0.13) saturate(0.4) blur(1px); }
+.keypad { width: min(44vh, 80vw); padding: 3vh 3vh 2vh; border-radius: 2.4vh; background: linear-gradient(145deg, #1d1e20, #08090a 60%); border: 1px solid #3a3b3e; box-shadow: 0 0 60px #000, inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.keypad .dots { display: flex; justify-content: center; gap: 2.4vh; height: 5vh; align-items: center; margin-bottom: 1.6vh; }
+.keypad .dots i { width: 1.7vh; height: 1.7vh; border-radius: 50%; background: #1b2024; border: 1px solid #333a40; }
+.keypad .dots i.on { background: #cfe6ff; box-shadow: 0 0 10px #8fc4ff; }
+.keypad .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1vh; }
+.keypad .keys span { height: 9.6vh; display: flex; align-items: center; justify-content: center; font: 300 4.4vh sans-serif; color: #9fc6ee; text-shadow: 0 0 10px rgba(110, 170, 255, 0.7); border-radius: 1.4vh; border: 1px solid transparent; }
+.keypad .keys span:nth-child(5), .keypad .keys span:nth-child(9) { opacity: 0.62; }
+.keypad .keys span.over { border-color: rgba(150, 195, 240, 0.4); background: rgba(120, 170, 230, 0.08); }
+.keypad .keys span.down { color: #fff; background: rgba(120, 180, 255, 0.28); }
+.keypad .brand { height: 0.5vh; width: 30%; margin: 1.6vh auto 0; background: #2b2d30; border-radius: 1vh; }
+.keypad.wrong .dots i { background: #ff4a3c; box-shadow: 0 0 12px #ff3020; animation: blink 0.22s steps(2) 4; }
+.keypad.ok .dots i { background: #59ff86; box-shadow: 0 0 12px #2cff66; }
+@keyframes blink { 50% { opacity: 0.15; } }

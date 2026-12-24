@@ -454,6 +454,21 @@ export function unlockSound(pos, quick = false) {
   burst(a, t + 2.15, out, { dur: 0.04, type: 'bandpass', freq: 1100, q: 3, gain: 0.5, attack: 0.001 });
   clunk(a, t + 2.35, out);
 }
+// 도어락 전자음: 숫자 누름 / 틀림(크게 세 번) / 맞음(올라가는 세 음, 빗장이 빠진다)
+export function keypadSound(kind, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.01, out = place(a, pos, { ref: kind === 'wrong' ? 6 : 3, life: 1.6 });
+  const beep = (at, freq, dur, gain) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + 0.004); g.gain.setValueAtTime(gain, at + dur - 0.012); g.gain.linearRampToValueAtTime(0, at + dur);
+    o.connect(g).connect(out); o.start(at); o.stop(at + dur + 0.02);
+  };
+  if (kind === 'key') beep(t, 2350, 0.065, 0.2);
+  if (kind === 'wrong') for (let i = 0; i < 3; i++) beep(t + i * 0.17, 1900, 0.11, 0.42);
+  if (kind === 'ok') { [1319, 1760, 2637].forEach((f, i) => beep(t + i * 0.11, f, 0.1, 0.26)); clunk(a, t + 0.5, out); }
+}
 // 미닫이문 (녹음). 그 사람이 여닫을 때는 녹음 빠르기를 움직임(dur초)에 맞춘다
 // 플레이어가 여닫을 때는 거꾸로: 녹음은 원래 빠르기 그대로 두고, 문이 녹음에 맞춰 이 시간(초) 동안 움직인다
 export const DOOR_OPEN = 0.85, DOOR_SHUT = 1.14;       // 다 구를 때까지 / 문틀에 부딪힐 때까지

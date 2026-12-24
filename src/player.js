@@ -8,6 +8,7 @@ const CROUCH = 1.0;     // 앉아서 걷기 (m/s)
 const CROUCH_DROP = 0.42; // 앉으면 눈높이가 이만큼(비율) 낮아진다
 const ACCEL = 10;
 const SENS = 0.0022;
+const NONE = new Set();
 const LOW_TOP = 0.75;     // 낮은 가구(책상)의 높이: 이보다 높은 시선은 넘어간다
 
 export class Player {
@@ -29,10 +30,11 @@ export class Player {
     this.groundY = 0;     // 바닥 높이 (학교 맵의 층 높이)
     this.crouch = false;  // C키: 앉아서 이동 (머리 흔들림·발소리 없음, 달리기 안 됨)
     this.crouchK = 0;     // 앉은 정도 0..1 (부드럽게 바뀜)
+    this.frozen = false;  // 물건을 가까이 보는 동안 (closeup.js): 시선과 걸음을 멈춘다
     this.noclip = false;  // 벽 통과 (맵 둘러보기용)   // 발이 바닥에 닿을 때마다 불린다 ({ running })
 
     document.addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
+      if (!this.locked || this.frozen) return;
       this.yaw -= e.movementX * SENS;
       this.pitch -= e.movementY * SENS;
       this.pitch = THREE.MathUtils.clamp(this.pitch, -1.45, 1.45);
@@ -50,7 +52,7 @@ export class Player {
   keyUp(code) { this.keys.delete(code); }
 
   update(dt) {
-    const k = this.keys;
+    const k = this.frozen ? NONE : this.keys;
     let fx = 0, fz = 0;
     if (k.has('KeyW')) fz -= 1;
     if (k.has('KeyS')) fz += 1;

@@ -232,7 +232,7 @@ export const HOME_SHEET = { w: 1536, h: 1616, cells: {
   lift0: [0, 474, 260, 520], lift1: [264, 474, 260, 520], mirror: [528, 474, 300, 520], rack: [832, 474, 240, 260], grille: [832, 738, 240, 240], call: [1076, 474, 100, 330], alarm: [1076, 808, 100, 110],
   switch: [1180, 474, 60, 72], panel: [1244, 474, 130, 180], dots: [1380, 474, 150, 150], drain: [1380, 628, 70, 70], green: [1180, 824, 110, 150], lime: [1294, 824, 110, 150], dark: [1408, 824, 110, 150],
   stick0: [0, 1294, 240, 316], stick1: [244, 1294, 240, 316],
-  wboard: [0, 998, 760, 288], slat: [764, 998, 400, 128], floorsign: [764, 1130, 760, 60], hazard: [764, 1194, 600, 60],
+  wboard: [0, 998, 760, 288], slat: [764, 998, 400, 128], floorsign: [764, 1130, 760, 60], keypad: [488, 1294, 100, 230], hazard: [764, 1194, 600, 60],
 } };
 export function homeSheetTexture() {
   const { w: W, h: H, cells } = HOME_SHEET, [c, ctx] = canvas(W, H), rand = rng(6400);
@@ -289,6 +289,10 @@ export function homeSheetTexture() {
   });
   at('floorsign', '#a3a19a', (w, h) => { ctx.strokeStyle = 'rgba(38,46,92,0.5)'; ctx.lineWidth = 3; ctx.strokeRect(3, 3, w - 6, h - 6); text('문이 열리면 승강기 안의 바닥을 확인한 후 탑승하시기 바랍니다.', w / 2, h / 2 + 2, 25, '#262e5e', w - 30); }, 1.6);
   at('hazard', '#a8871c', (w, h) => { ctx.fillStyle = '#171614'; for (let x = -h; x < w; x += 62) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 30, 0); ctx.lineTo(x + 30 + h, h); ctx.lineTo(x + h, h); ctx.fill(); } }, 1.4);
+  at('keypad', '#0b0c0d', (w, h) => {                                                 // 1학년부 도어락 숫자판
+    const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, 'rgba(120,126,132,0.4)'); g.addColorStop(0.4, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    [...'123456789*0#'].forEach((s, i) => text(s, 22 + (i % 3) * 28, 72 + Math.floor(i / 3) * 32, 21, i === 4 || i === 8 ? '#5a7590' : '#9cc4ee')); ctx.fillStyle = '#26292c'; ctx.fillRect(14, 206, w - 28, 8); ctx.strokeStyle = '#4a4c4e'; ctx.lineWidth = 3; ctx.strokeRect(1, 1, w - 2, h - 2);
+  }, 0.4);
   for (const k of ['stick0', 'stick1']) at(k, '#cbc8bd', (w, h) => {                     // 엘리베이터 문의 주의 스티커: 손대지 마세요 / 기대면 추락 위험
     const right = k === 'stick1', L = 15, R = w - 15, line = (pts, t, col = '#1d1a1c') => { ctx.strokeStyle = col; ctx.lineWidth = t; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); };
     const dot = (x, y, r, col = '#1d1a1c') => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
@@ -313,6 +317,44 @@ export function homeSheetTexture() {
     peelOff(ctx, w, h, k);
     ctx.strokeStyle = 'rgba(40,34,24,0.5)'; ctx.lineWidth = 3; ctx.strokeRect(0, 0, w, h);
   }, 0.7);
+  return tex(c, { repeat: false });
+}
+
+// 게시판의 축제 포스터: 학생들이 물감과 색연필로 직접 그린 것. 날짜가 1학년부 비밀번호다 (festival.js)
+export function festivalPosterTexture({ month, day }) {
+  const W = 640, H = 900, [c, ctx] = canvas(W, H), rand = rng(1717), j = (n) => (rand() - 0.5) * n;
+  ctx.fillStyle = '#c9bd9c'; ctx.fillRect(0, 0, W, H);
+  const crayon = (pts, col, t = 7, passes = 3) => {                                   // 삐뚤빼뚤 겹쳐 그은 선
+    ctx.strokeStyle = col; ctx.lineCap = ctx.lineJoin = 'round';
+    for (let p = 0; p < passes; p++) { ctx.globalAlpha = 0.55; ctx.lineWidth = t * (0.6 + rand() * 0.5); ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + j(t * 0.6), y + j(t * 0.6)) : ctx.moveTo(x + j(3), y + j(3)))); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  };
+  const scribble = (x, y, w, h, col, a = 0.4) => { ctx.strokeStyle = col; ctx.lineWidth = 9; ctx.globalAlpha = a; for (let i = 0; i < w + h; i += 9) { const p = Math.min(i, w), q = Math.max(0, i - w), r = Math.max(0, i - h), s = Math.min(i, h); ctx.beginPath(); ctx.moveTo(x + p + j(8), y + q + j(8)); ctx.lineTo(x + r + j(8), y + s + j(8)); ctx.stroke(); } ctx.globalAlpha = 1; };
+  const brush = (s, x, y, size, col, turn = 0, edge = '#e2dac2') => { ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.font = `900 ${size}px ${KO_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = size * 0.16; ctx.strokeText(s, 0, 0); } ctx.fillStyle = col; for (let i = 0; i < 3; i++) { ctx.globalAlpha = 0.6; ctx.fillText(s, j(2.4), j(2.4)); } ctx.globalAlpha = 1; ctx.restore(); };
+  scribble(20, 20, W - 40, 300, '#3f5f8a', 0.3); scribble(20, 560, W - 40, 180, '#8a5a34', 0.24);
+  // 줄에 매단 깃발
+  const wire = (x) => 58 + 40 * Math.sin((x / W) * Math.PI); crayon(Array.from({ length: 17 }, (_, i) => [i * 40, wire(i * 40)]), '#3a332a', 4);
+  for (let i = 0; i < 9; i++) { const x = 40 + i * 70, y = wire(x), col = ['#a33b30', '#b58a26', '#3d6b46', '#38598a'][i % 4]; ctx.fillStyle = col; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.moveTo(x - 22, y + j(4)); ctx.lineTo(x + 22, y + j(4)); ctx.lineTo(x + j(8), y + 46 + j(6)); ctx.fill(); ctx.globalAlpha = 1; }
+  [...'가을축제'].forEach((s, i) => brush(s, 118 + i * 135, 212 + [6, -12, 9, -5][i], 132, ['#a8372b', '#b7791f', '#3a6a44', '#33548c'][i], [-0.09, 0.05, -0.04, 0.08][i]));
+  // 날짜: 큰 종이 띠
+  ctx.save(); ctx.translate(W / 2, 372); ctx.rotate(-0.025); ctx.fillStyle = '#ddd3b8'; ctx.fillRect(-270, -62, 540, 124); ctx.restore();
+  crayon([[52, 318], [586, 304], [590, 426], [56, 440], [52, 318]], '#7c2a22', 8);
+  brush(`${month}월 ${day}일`, 268, 374, 92, '#7c2018', -0.025, null); brush('(금)', 512, 372, 52, '#3a332a', -0.02, null);
+  brush('오후 1시부터!  강당에서', W / 2, 482, 36, '#33291c', 0.01, null);
+  // 노래하고 춤추는 아이들
+  const kid = (x, y, k, col, arms, legs) => {
+    crayon([[x, y - 60 * k], [x + j(4), y]], col, 26 * k, 4); for (const s of [-1, 1]) { crayon([[x, y - 52 * k], [x + s * 26 * k, y - (40 + arms * 14 * s) * k], [x + s * 44 * k, y - (62 + arms * 26 * s) * k]], col, 9 * k); crayon([[x, y], [x + s * (14 + legs * 7) * k, y + 34 * k], [x + s * (12 + legs * 16) * k, y + 66 * k]], '#38332c', 9 * k); }
+    ctx.fillStyle = '#c4a27c'; ctx.beginPath(); ctx.arc(x, y - 86 * k, 24 * k, 0, 7); ctx.fill(); crayon(Array.from({ length: 13 }, (_, i) => [x + Math.cos(i / 6 * 3.14) * 24 * k, y - 86 * k + Math.sin(i / 6 * 3.14) * 24 * k]), '#38332c', 4, 2);
+    crayon([[x - 22 * k, y - 94 * k], [x - 8 * k, y - 108 * k], [x + 10 * k, y - 108 * k], [x + 23 * k, y - 92 * k]], '#2a221a', 12 * k); ctx.fillStyle = '#2a221a'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + s * 8 * k, y - 86 * k, 2.8 * k, 0, 7); ctx.fill(); } crayon([[x - 8 * k, y - 76 * k], [x, y - 71 * k], [x + 8 * k, y - 76 * k]], '#7c2018', 3.4 * k, 2);
+  };
+  kid(140, 668, 1, '#a8372b', 1.1, 0.6); kid(268, 676, 1.08, '#33548c', -1, 1); kid(398, 668, 1, '#b7791f', 0.6, 0.4); kid(518, 674, 1.05, '#3a6a44', -0.8, 0.9);
+  for (const [x, y] of [[70, 566], [204, 556], [334, 552], [460, 558], [588, 570]]) { crayon([[x, y], [x, y - 36], [x + 18, y - 28]], '#3a332a', 5, 2); ctx.fillStyle = '#3a332a'; ctx.beginPath(); ctx.ellipse(x - 7, y + 2, 9, 6, -0.4, 0, 7); ctx.fill(); }
+  brush('공연 · 전시 · 먹거리', W / 2, 792, 44, '#7a4a18', -0.012, null); brush('학생회', 540, 850, 34, '#33291c', 0.03, null);
+  // 오래된 티
+  ctx.fillStyle = 'rgba(70,56,30,0.16)'; ctx.fillRect(0, 0, W, H); stains(ctx, W, H, rand, 14, '74,56,28', 190, 0.24); speckle(ctx, W, H, rand, 3600, '40,30,16', 0.16, 2);
+  for (const y of [300, 601]) { ctx.fillStyle = 'rgba(40,30,16,0.2)'; ctx.fillRect(0, y, W, 2.5); ctx.fillStyle = 'rgba(235,226,200,0.3)'; ctx.fillRect(0, y + 2.5, W, 2); }      // 접었던 자국
+  peelOff(ctx, W, H, 'festival');
+  for (const [x, y, r] of [[60, 16, -0.5], [W - 60, 16, 0.5]]) { ctx.save(); ctx.translate(x, y); ctx.rotate(r); ctx.fillStyle = 'rgba(196,184,136,0.72)'; ctx.fillRect(-46, -15, 92, 30); ctx.restore(); }      // 테이프
   return tex(c, { repeat: false });
 }
 
