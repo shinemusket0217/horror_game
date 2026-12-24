@@ -1531,26 +1531,6 @@ export function toolBoardTexture() {
   speckle(ctx, W, H, rand, 7000, '20,16,8', 0.2, 2.4);
   return tex(c, { repeat: false });
 }
-// 괴물의 얼굴 (figure.js의 faceGeometry에 입힌다). 가로 = 각도, 세로 = 높이. 핏기 없는 회백색에 눈은 새까만 얼룩, 코와 입은 그늘뿐
-export function faceTexture(FACE) {
-  const W = 1024, H = 640, [c, ctx] = canvas(W, H), rand = rng(1313), X = (a) => (a / (Math.PI * 2) + 0.5) * W, Y = (y) => (1 - (y - FACE.y0) / (FACE.y1 - FACE.y0)) * H, AX = W / (Math.PI * 2), YY = H / (FACE.y1 - FACE.y0);
-  // 가운데(core)까지는 꽉 차고 바깥으로 갈수록 스러지는 얼룩
-  const blot = (x, y, rx, ry, col, k, core = 0) => { ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx); for (let i = 0; i <= 8; i++) { const t = i / 8, f = t <= core ? 1 : 1 - (t - core) / (1 - core); g.addColorStop(t, `rgba(${col},${k * f * f * (3 - 2 * f)})`); } ctx.fillStyle = g; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore(); };
-  ctx.fillStyle = '#8b8c89'; ctx.fillRect(0, 0, W, H);
-  blot(W / 2, Y(0.19), AX * 1.3, YY * 0.2, '158,158,154', 0.7);
-  for (let i = 0; i < 60; i++) blot(rand() * W, rand() * H, 40 + rand() * 90, 30 + rand() * 70, rand() < 0.6 ? '92,94,94' : '172,172,168', 0.08 + rand() * 0.12);
-  const { eye: E } = FACE;
-  for (const s of [-1, 1]) {
-    blot(X(s * E.a * 0.92), Y(E.y - 0.003), AX * E.ra * 2.0, YY * E.ry * 2.1, '40,41,42', 0.75, 0.15);
-    blot(X(s * E.a), Y(E.y), AX * E.ra * 1.22, YY * E.ry * 1.28, '0,0,0', 1, 0.62);
-    blot(X(s * 0.12), Y(FACE.nose - 0.009), AX * 0.13, YY * 0.0085, '8,8,9', 0.85, 0.2);                 // 콧구멍 자리의 그늘
-    blot(X(s * 0.17), Y(FACE.nose + 0.014), AX * 0.12, YY * 0.03, '70,71,72', 0.4);
-  }
-  blot(X(0), Y(FACE.mouth), AX * 0.5, YY * 0.017, '48,48,50', 0.6); blot(X(0), Y(FACE.mouth), AX * 0.44, YY * 0.0062, '4,4,5', 0.95, 0.35);      // 다문 입
-  blot(X(0), Y(FACE.mouth - 0.026), AX * 0.3, YY * 0.009, '80,80,82', 0.5);
-  speckle(ctx, W, H, rand, 5000, '60,62,62', 0.12, 2.2);
-  return tex(c, { repeat: false });
-}
 // 건전지 상자의 앞면과 뚜껑
 export function batteryBoxTexture() {
   const [c, ctx] = canvas(384, 192), rand = rng(88);

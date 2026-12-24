@@ -182,7 +182,7 @@ export function stabilizeShadowShaders(scene) {
     if (!o.isMesh || !o.castShadow || o.customDepthMaterial || Array.isArray(o.material)) return;
     const m = o.material;
     const side = m.shadowSide ?? SHADOW_SIDE[m.side];
-    const key = `${!!o.isInstancedMesh}|${!!m.map}|${!!m.alphaMap}|${side}`;
+    const key = `${!!o.isInstancedMesh}|${!!o.isSkinnedMesh}|${!!m.map}|${!!m.alphaMap}|${side}`;
     if (!mats.has(key)) mats.set(key, new THREE.MeshDepthMaterial());
     o.customDepthMaterial = mats.get(key);
   });

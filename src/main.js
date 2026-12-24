@@ -18,6 +18,7 @@ import { CeilingHand } from './ceilinghand.js';
 import { FallTile } from './falltile.js';
 import { Blackout } from './blackout.js';
 import { Lurker } from './lurker.js';
+import { makeStranger } from './stranger.js';
 import { GrabHand, Arm, ARM_LENGTH, WRIST } from './figure.js';
 
 // ── 렌더러 ──
@@ -47,6 +48,9 @@ try {
   document.querySelector('#overlay .hint').textContent = e.message;
   throw e;
 }
+// 괴물의 몸 (교무실이 있는 층만). 셰이더를 미리 컴파일할 때 같이 그려지게 먼저 장면에 넣어 둔다 (lurker.js가 가져간다)
+const stranger = (room.interactables || []).some((it) => it.kind === 'battery') ? await makeStranger().catch((e) => { console.warn('괴물을 불러오지 못했다', e); return null; }) : null;
+if (stranger) { stranger.body.userData.dynamic = true; scene.add(stranger.body); }
 document.querySelector('#overlay h1').textContent = room.title;
 // 시작 위치: ?team=left 처럼 고를 수 있다. 기본은 오른쪽 팀(1-11 = 이야기가 시작되는 교실)
 let spawnIndex = Math.max(0, room.spawns.findIndex((s) => s.team === (params.get('team') || 'right')));
@@ -355,6 +359,7 @@ for (const o of culled) o.frustumCulled = true;
 for (const m of Object.values(held)) m.visible = false;
 intruder.setVisible(false);
 grabRig.visible = false;
+if (stranger) stranger.body.visible = false;
 // 달빛 그림자 맵은 위에서 (모든 교실이 보이는 상태로) 그린 것을 계속 쓴다
 
 // ── 설정값 적용 ──
@@ -897,7 +902,7 @@ const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing' &
 let shutOffice = false;      // 교무실 문을 닫아야 한다
 const cellBox = (room.interactables || []).find((it) => it.kind === 'battery');
 // ── 교무실 구석의 괴물 (lurker.js) ── 손전등이 꺼져 있는 동안 안쪽은 새까맣고, 새 건전지로 불을 켜면 거기 서 있다
-const lurker = cellBox ? new Lurker(cellBox.frame, cellBox.space) : null;
+const lurker = cellBox && stranger ? new Lurker(cellBox.frame, cellBox.space, stranger) : null;
 if (lurker) player.colliders.push(...lurker.blocks);
 const REVEAL = { turn: 0.5, hold: 2.9, zoom: 31 };      // 고개가 돌아가는 시간, 붙들려 있는 시간(초), 당겨지는 시야각
 let reveal = null, revealDark = 0, lastZ = 0;
@@ -1185,6 +1190,11 @@ const SCENES = {
     SCENES.battery();
     blackout.state = 'done'; blackout.power = 1; blackout.goalIn = 0; flashOn = true;
     objective.el.className = '';
+  },
+  model() {                                               // 괴물의 선 모습: 불 켠 채 복도에서 둘러본다
+    SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
+    player.pos.set(55.4, 0, 13.2); player.yaw = Math.PI; player.pitch = 0.08;
+    lurker?.stand(new THREE.Vector3(55.4, room.groundY, 16.4), Math.PI);
   },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
