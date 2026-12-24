@@ -587,8 +587,8 @@ export function revealSound() {
   for (const [f, g, w] of [[587, 0.05, 6.1], [623, 0.05, 7.3], [661, 0.045, 5.2], [932, 0.03, 8.4], [988, 0.028, 6.7]]) tone('sawtooth', f, f * 0.97, g, 0.05, 2.4, w);
 }
 // 교무실의 괴물이 몸을 일으킬 때 (때와 자리는 rise.js의 CUES). 사람 같은 숨소리나 옷 스치는 소리는 없다
-//   hand_off: 짚은 손가락이 하나씩 떨어지고 손톱이 끌린다 / spine: 마른 힘줄이 당겨지고 등뼈가 마디마디 꺾인다
-const RISE_GAIN = { hand_off1: 0.4, hand_off2: 0.4, spine1: 0.6, spine2: 0.6, spine3: 0.75 };
+//   hand_lift: 들러붙은 손바닥이 떨어지고 손가락이 겉을 쓸며 내려간다 / body_up: 무거운 몸이 낮게 울며 끌려 올라간다
+const RISE_GAIN = { hand_lift1: 0.38, hand_lift2: 0.38, body_up1: 0.5, body_up2: 0.52 };
 export function riseSound(name, pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;

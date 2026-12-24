@@ -10,8 +10,8 @@ const STEP = { len: 0.4, time: 1.0, rest: 0.14, lift: 0.07, wide: 0.1, turn: 0.5
 // 다 일어선 뒤의 걸음 (초속 len / time = 2.4 m. 플레이어는 걸으면 1.9, 달리면 3.45). 발을 빨리 놀리기보다 보폭을 크게 늘린다. steps 걸음에 걸쳐 조금씩 빨라진다
 //   after: 다 일어서기 이만큼 전부터, reach: 디디는 발이 몸보다 앞서는 정도, heel: 뒷발 뒤꿈치가 들리는 각도, low: 큰 보폭에 몸이 출렁이지 않게 낮추는 높이
 const FAST = { len: 1.2, time: 0.5, rest: 0, lift: 0.1, wide: 0.07, turn: 0.85, after: -0.3, steps: 4, lean: 0.13, swing: 0.4, reach: 0.42, heel: 0.8, low: 0.07 }, SOLE = 0.16, REACH = 0.6;      // SOLE: 발목에서 발볼까지, REACH: 몸이 디딘 발(뒤꿈치를 든)에서 멀어질 수 있는 거리
-// 일어서는 소리 [때, 소리, 나는 자리]: 허리가 당겨지고, 손이 하나씩 떨어지고, 등뼈가 아래에서 위로 꺾이고, 마지막에 목이 꺾인다
-const CUES = [[RISE.still, 'spine1', 'waist'], [RISE.off.R, 'hand_off1', 'handR'], [RISE.off.L, 'hand_off2', 'handL'], [3.5, 'spine2', 'chest'], [4.9, 'spine3', 'neck']];
+// 일어서는 소리 [때, 소리, 나는 자리]: 허리가 당겨지고, 손이 하나씩 떨어지고, 등과 목까지 끌려 올라간다
+const CUES = [[RISE.still, 'body_up1', 'waist'], [RISE.off.R, 'hand_lift1', 'handR'], [RISE.off.L, 'hand_lift2', 'handL'], [3.3, 'body_up2', 'chest']];
 const TALL = { waist: [0.16, 0, 0.02], chest: [0.3, 0.02, -0.03], neck: [-0.3, 0, 0.04], y: -0.05 };      // 다 일어선 자세 (조금 구부정하다)
 const HANG = { arm: -0.22, out: -0.03, fore: -0.42, hand: 0.1, curl: [[0.2, 0.4, 0.25], [0.25, 0.45, 0.3], [0.3, 0.5, 0.3], [0.32, 0.55, 0.35], [0.1, 0.25, 0.2]] };      // 늘어뜨린 팔
 
