@@ -138,6 +138,8 @@ flash.position.copy(held.flashlight.localToWorld(new THREE.Vector3(0, 0, 0.13)))
 const LENS = flash.position.clone();
 held.fuse.position.set(0.2, -0.15, -0.42);
 held.fuse.rotation.set(0.25, -1.25, 0.15);
+held.battery.position.set(0.17, -0.13, -0.36);
+held.battery.rotation.set(0.35, 0.3, -0.5);
 for (const k of [held.councilKey, held.artKey]) {
   k.position.set(0.13, -0.105, -0.29);
   k.rotation.set(-1.05, 0.25, 2.75, 'YXZ');      // 납작한 면을 이쪽으로
@@ -489,8 +491,14 @@ document.addEventListener('mousedown', (e) => {
   if (closeup.on) { closeup.click(); return; }
   if (quickbar.held === 'flashlight') {
     clickSound();
-    if (blackout.dead) { if (blackout.dark) toast('(켜지지 않는다)', 1200); return; }
+    if (blackout.fitted) { blackout.tryOn(); flashOn = true; return; }
+    if (blackout.flat) { cellHint(); return; }
+    if (blackout.dead || blackout.state === 'weak') { if (blackout.dark) toast('(켜지지 않는다)', 1200); return; }
     flashOn = !flashOn;
+  } else if (quickbar.held === 'battery') {           // 챙겨 둔 건전지를 손전등에 끼운다
+    if (!blackout.flat) { toast('(손전등에 들어가는 건전지다. 아직은 필요 없다)', 2000); return; }
+    quickbar.remove('battery');
+    changeCells(camera.position);
   }
 });
 
@@ -500,16 +508,34 @@ const quickbar = new Quickbar(document.getElementById('quickbar'), {
 });
 const objective = new Objective(document.getElementById('objective'));
 // 손전등이 꺼지고, 교무실에서 건전지를 갈 때까지 (blackout.js)
+let gotCell = false;       // 교무실 상자에서 건전지를 하나 챙겼는가
+function cellHint() { toast(`${quickbar.items.indexOf('battery') + 1}번으로 건전지를 꺼내고, 좌클릭으로 갈아 끼운다`, 3600); }
+function changeCells(pos) {
+  if (quickbar.held !== 'flashlight') quickbar.select(quickbar.items.indexOf('flashlight'));
+  shownItem = null; handLift = 0;                      // 손을 내리고 간다
+  for (const m of Object.values(held)) m.visible = false;
+  player.frozen = true;
+  blackout.change(pos);
+}
 const crackedWall = (room.interactables || []).find((i) => i.cue === 'blackout');
 const blackout = new Blackout({
   drips: room.drips || [], wall: crackedWall?.position,
   on: {
-    died() { flashOn = lightOn = false; toast('(손전등이 꺼졌다. 건전지가 다 된 것 같다)', 2600); },
-    goal() { escapeIn = 0; objective.set('교무실에서 건전지 찾기'); },
-    changed() {                                           // 다음: 여기서 불을 켜는 순간 괴물이 나타난다 (아직 없다)
+    spare: () => quickbar.has('battery'),
+    died(state, dud) {
+      flashOn = lightOn = false;
+      toast(dud ? '(켜지지 않는다. 이 건전지도 다 된 것 같다)' : state === 'flat' ? '(손전등이 꺼졌다. 챙겨 둔 건전지가 있다)' : '(손전등이 꺼졌다. 건전지가 다 된 것 같다)', 2700);
+    },
+    goal(state, dud) {
+      escapeIn = 0;
+      objective.set(state === 'flat' ? '손전등 건전지 갈기' : dud ? '교무실에서 다른 건전지 찾기' : '교무실에서 건전지 찾기');
+      if (state === 'flat') cellHint();
+    },
+    changed(state) {                                      // done 다음: 여기서 불을 켜는 순간 괴물이 나타난다 (아직 없다)
       player.frozen = false; flashOn = false;
       toast('건전지를 갈았다 — 좌클릭으로 켠다', 3000);
-      objective.complete(); escapeIn = ESCAPE_AFTER;
+      objective.complete();
+      if (state === 'done') escapeIn = ESCAPE_AFTER;
     },
   },
 });
@@ -867,6 +893,7 @@ function startGrab() {
 const PEEK = { x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍 근처의 좌표 (패널에 뜨는 좌표), angle: 화면 가운데에서 이 각도(라디안) 안에 들어오면
 const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, h.z - PEEK.z) < 1);
 const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing' && it.room === '2교무실');
+let shutOffice = false;      // 교무실 문을 닫아야 한다
 const officeKey = (room.interactables || []).find((it) => it.item === 'councilKey');
 const ceilingHand = peekHole && officeDoor && officeKey
   ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), officeDoor.position.x > peekHole.x ? 0 : Math.PI, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
@@ -1005,14 +1032,14 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  resetPeek(); fallTile?.reset(); blackout.reset(); player.frozen = false;
+  resetPeek(); fallTile?.reset(); blackout.reset(); player.frozen = false; gotCell = shutOffice = false;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0; seenFor = 0; cameOut = false;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
   // 물건, 퓨즈, 불
   roomSearched = !first;
   searched.front = searched.back = !first;
-  quickbar.putAway(); quickbar.remove('fuse'); quickbar.remove('flashlight'); quickbar.remove('councilKey'); quickbar.remove('artKey');
+  quickbar.putAway(); quickbar.remove('fuse'); quickbar.remove('flashlight'); quickbar.remove('councilKey'); quickbar.remove('artKey'); quickbar.remove('battery');
   shownItem = null; handLift = 0;
   for (const m of Object.values(held)) m.visible = false;
   for (const it of interactables) {
@@ -1020,6 +1047,7 @@ function resetStory(stage) {
     if (it.kind === 'swing') { it.set(false); it.locked = it.lock; }
     if (it.kind === 'open' || it.kind === 'push') it.set();
     if (it.kind === 'fuseBox' && it.lit) it.powered = !first;
+    if (it.kind === 'battery') it.object.visible = true;
   }
   if (!first) quickbar.add('flashlight');
   if (lamps.anyOn === first) lamps.toggleSequence();
@@ -1050,7 +1078,7 @@ const SCENES = {
     const { x, z } = officeDoor.position;
     player.pos.set(x, 0, z + 0.75);
     player.yaw = Math.PI; player.pitch = 0;
-    officeKey.taken = true; officeKey.object.visible = false; quickbar.add('councilKey');      // 열쇠를 챙긴 다음이다
+    officeKey.taken = true; officeKey.object.visible = false; quickbar.add('councilKey'); takeCell();      // 열쇠와 건전지를 챙긴 다음이다
   },
   keys() {                                                // 교무실 열쇠가 든 서랍(장) 앞. 누를 때마다 바뀐다
     SCENES.gone();
@@ -1099,6 +1127,7 @@ const SCENES = {
     const out = it.frame.localToWorld(it.box.getCenter(new THREE.Vector3()));
     player.pos.set(out.x + (inner ? 0 : 0.3), 0, out.z + (inner ? -1.0 : 2.0)); player.yaw = inner ? Math.PI : -2.1; player.pitch = -0.05;
     if (inner) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else it.locked = false;
+    takeCell();
   },
   flashDies() {                                           // 준비실의 금 간 벽 앞에서 손전등이 깜빡이다 꺼진다
     SCENES.gone(); holdLight();
@@ -1109,14 +1138,14 @@ const SCENES = {
   },
   darkWalk() {                                            // 손전등이 꺼진 채 미술실 앞 복도에 선다. 교무실까지 걸어가며 소리를 듣는다
     SCENES.gone(); holdLight();
-    blackout.start(); blackout.kill(); openWay();
+    quickbar.remove('battery'); blackout.start(); blackout.dud = true; blackout.kill(); openWay();
     player.pos.set(55.4, 0, 13.2); player.yaw = Math.PI; player.pitch = -0.02;
   },
   battery() {                                             // 교무실 건전지 상자 앞 (손전등이 꺼진 채)
     SCENES.gone(); holdLight();
     const it = interactables.find((i) => i.kind === 'battery');
     if (!it) return;
-    blackout.start(); blackout.kill(); openWay();
+    quickbar.remove('battery'); blackout.start(); blackout.dud = true; blackout.kill(); openWay();
     const c = it.box.getCenter(new THREE.Vector3()), at = it.frame.localToWorld(c.clone()), p = it.frame.localToWorld(c.add(new THREE.Vector3(0, 0, 0.85)));
     player.pos.set(p.x, 0, p.z); player.yaw = Math.atan2(p.x - at.x, p.z - at.z); player.pitch = Math.atan2(at.y - room.groundY - player.eye, 0.85);
   },
@@ -1139,7 +1168,8 @@ const SCENES = {
 };
 function sceneIn() { resetStory('hide'); intruder.start(frontDoor.frame); beginHiding(); }
 function sceneHide() { sceneIn(); setHidden(true); updateHidden(0); }
-function holdLight() { if (officeKey) { officeKey.taken = true; officeKey.object.visible = false; } if (quickbar.held !== 'flashlight') quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
+function takeCell() { gotCell = true; for (const it of interactables) if (it.kind === 'battery') it.object.visible = false; return quickbar.add('battery'); }
+function holdLight() { takeCell(); if (officeKey) { officeKey.taken = true; officeKey.object.visible = false; } if (quickbar.held !== 'flashlight') quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
 function openWay() { for (const it of interactables) if (it.kind === 'swing' && (it.room === '미술실1' || it.room === '미술준비실')) { it.locked = false; it.set(true); } }      // 준비실에서 복도까지
 function sceneLight() { quickbar.select(quickbar.items.indexOf('flashlight')); flashOn = true; }
 // 층 고르기: 고른 층으로 다시 연다
@@ -1203,7 +1233,7 @@ function updateAim() {
   const text = !aimed ? '' : aimed.kind === 'pickup' ? `<b>E</b> ${aimed.label} 줍기`
     : aimed.kind === 'swing' && aimed.locked && quickbar.has(aimed.locked) ? '<b>E</b> 열쇠로 열기'
     : ['door', 'swing', 'hide', 'open', 'stuck', 'read', 'push'].includes(aimed.kind) ? `<b>E</b> ${aimed.label}`
-    : aimed.kind === 'battery' ? `<b>E</b> ${blackout.dark ? '건전지 갈기' : aimed.label}`
+    : aimed.kind === 'battery' ? `<b>E</b> ${blackout.dark ? '다른 건전지로 갈기' : gotCell ? '건전지 상자 살펴보기' : '건전지 챙기기'}`
     : aimed.kind === 'fuseBox' ? (aimed.powered ? '' : quickbar.held === 'fuse' ? '<b>E</b> 퓨즈 끼우기' : '<b>E</b> 살펴보기')
     : `<b>E</b> ${aimed.on ? '불 끄기' : '불 켜기'}`;
   if (!text) aimed = null;
@@ -1223,8 +1253,8 @@ function interact() {
     it.object.visible = false;
     const slot = quickbar.add(it.item);
     pickupSound();
-    if (it === officeKey && officeDoor?.opened && officeDoor.toggle(1.1)) doorSwingSound(1.1, false, doorSpot(officeDoor));      // 집자마자 교무실 문이 저절로 닫힌다 (잠기지는 않는다)
-    if (it === officeKey && searching) { searching = false; objective.complete(); escapeIn = ESCAPE_AFTER; }
+    if (it === officeKey) shutOffice = true;      // 집자마자 교무실 문이 저절로 닫힌다 (잠기지는 않는다)
+    if (it === officeKey && searching && gotCell) { searching = false; objective.complete(); escapeIn = ESCAPE_AFTER; }      // 건전지까지 챙겨야 수색이 끝난다
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
@@ -1249,6 +1279,7 @@ function interact() {
     if (aimed.refuse) toast(aimed.refuse, 1800); else if (aimed.toggle(player.pos)) dragSound(1.5, doorSpot(aimed));
     return;
   }
+  if (aimed === officeDoor && !aimed.opened && officeKey?.taken && !gotCell) { toast('(조금 더 수색해보자)', 2000); return; }      // 건전지를 두고 나가려 한다. 소리는 내지 않는다
   if (aimed.kind === 'swing' && aimed.blocked) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); toast(aimed.blocked, 1800); return; }
   if (aimed.kind === 'swing' && aimed.slide) { if (aimed.toggle(aimed.opened ? DOOR_SHUT : DOOR_OPEN)) doorSound(aimed.opened, doorSpot(aimed)); return; }     // 미술실의 나무 미닫이문
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실, 학생자치실, 1학년부의 유리문
@@ -1261,10 +1292,12 @@ function interact() {
   }
   if (aimed.kind === 'stuck') { toast(aimed.message, 2400); if (aimed.cue === 'blackout') blackout.notice(); return; }     // 방화문, 셔터 (소리는 나중에), 금 간 벽
   if (aimed.kind === 'battery') {                     // 교무실의 건전지 상자
-    if (!blackout.dark) { toast('(새 건전지다. 지금은 필요 없다)', 2200); return; }
-    if (quickbar.held !== 'flashlight') quickbar.select(quickbar.items.indexOf('flashlight'));
-    player.frozen = true;
-    blackout.change(aimed.position);
+    if (blackout.dark) { changeCells(aimed.position); return; }
+    if (gotCell) { toast(blackout.flat ? '(챙겨 둔 건전지부터 갈아 보자)' : '(하나면 충분하다)', 2000); return; }
+    const slot = takeCell();
+    pickupSound();
+    toast(`건전지를 얻었다 — ${slot + 1}번 칸`, 3000);
+    if (searching && officeKey?.taken) { searching = false; objective.complete(); escapeIn = ESCAPE_AFTER; }
     return;
   }
   if (aimed.kind === 'door' && aimed.unlocked) {      // 그 사람이 나간 뒤: 마음대로 여닫는다
@@ -1468,6 +1501,7 @@ function frame(timestamp) {
   }
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); escapeIn = ESCAPE_AFTER; }   // 복도로 나왔다
   else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; escapeIn = 0; objective.set('교무실 수색하기'); }      // 교무실에 처음 들어섰다
+  if (shutOffice) { if (!officeDoor?.opened) shutOffice = false; else if (officeDoor.toggle(1.1)) { shutOffice = false; doorSwingSound(1.1, false, doorSpot(officeDoor)); } }      // 움직이던 중이면 멈춘 뒤에
   if (escapeIn > 0 && player.locked && !dead && !grab && (escapeIn -= dt) <= 0) { escapeIn = 0; objective.set('4층을 빠져나갈 방법을 찾아보기'); }
   lendMoon(!dead && (!!grab || (intruder.active && lightOn)));
   const heldDecay = hide.on || grab ? 2 : HELD;

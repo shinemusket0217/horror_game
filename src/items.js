@@ -103,10 +103,23 @@ export function keyModel() {
   return grp;
 }
 
+// 굵은 건전지 하나. +y = 양극
+export function batteryModel() {
+  const grp = new THREE.Group(), cyl = (r, h, y) => new THREE.CylinderGeometry(r, r, h, 20).translate(0, y, 0);
+  grp.add(
+    piece(g('bbody', () => cyl(0.0163, 0.04, -0.008)), mat('bblack', { color: 0x1c1c1c, roughness: 0.45, metalness: 0.2 }), 0, 0, 0, 1),
+    piece(g('bband', () => cyl(0.0164, 0.014, 0.019)), mat('bgold', { color: 0xb8892c, roughness: 0.45, metalness: 0.3 }), 0, 0, 0, 1),
+    piece(g('bcap', () => cyl(0.0155, 0.003, 0.0275)), mat('keyring', { color: 0xc6c6c4, metalness: 0.45, roughness: 0.2 }), 0, 0, 0, 1),
+    piece(g('btip', () => cyl(0.005, 0.004, 0.031)), mat('keyring', { color: 0xc6c6c4, metalness: 0.45, roughness: 0.2 }), 0, 0, 0, 1),
+  );
+  return grp;
+}
+
 export const ITEMS = {
   flashlight: { label: '손전등', model: flashlightModel, icon: 'flashlight' },
   fuse: { label: '퓨즈', model: fuseModel, icon: 'fuse' },
   councilKey: { label: '학생자치실 열쇠', short: '자치실 열쇠', model: keyModel, icon: 'key' },
+  battery: { label: '건전지', model: batteryModel, icon: 'battery' },
   artKey: { label: '미술준비실 열쇠', short: '준비실 열쇠', model: keyModel, icon: 'key' },
 };
 

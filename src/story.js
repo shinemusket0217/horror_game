@@ -197,6 +197,8 @@ const ICONS = {
 };
 
 ICONS.artKey = ICONS.councilKey;
+ICONS.battery = `<svg viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="6" y="16" width="32" height="16" rx="2.5"/><path d="M38 21 H42 V27 H38 M12 24 H18 M27 24 H33 M30 21 V27"/></g></svg>`;
 
 export class Quickbar {
   constructor(el, { slots = 5, labels = {} } = {}) {
