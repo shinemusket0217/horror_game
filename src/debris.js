@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// 부서진 콘크리트 조각의 모양 (cavein.js, ruin.js가 같이 쓴다). r: 난수 함수
+// 부서진 콘크리트 조각의 모양 (cavein.js, pillarfall.js, ruin.js가 같이 쓴다). r: 난수 함수
 const { min, max, sin, cos, PI, abs } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // 면이 향하는 쪽으로 납작하게 입힌 질감 좌표 (조각마다 다른 자리에서)

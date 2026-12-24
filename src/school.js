@@ -47,6 +47,8 @@ import { corridorMaterials, wallUV, planCeiling, tileAt, buildCorridor, buildBoa
 //   was            방에 true면 고치기 전의 방: 세우지 않고 금의 난수만 쓴다. 벽·기둥 등에는 옮기기 전의 자리 { x, z, w, d } (천장 타일과 금의 자리를 고를 때 쓴다)
 //   closed         막은 구멍 (wallHoles). 벽은 채우고 금의 자리만 그대로 둔다
 //   noWindows      이 사각형 안의 바깥벽에는 저절로 생기는 어두운 창을 내지 않는다
+//   caveIn         달아날 때 무너지는 복도 천장 { x, z, w, d, room: 뒷문이 부서질 교실 } (cavein.js)
+//   pillarFall     그 뒤에 부러지는 기둥 둘레의 천장 { x, z, w, d, wide: 잔해가 메우는 [서쪽 끝, 동쪽 끝] }. 안에 든 기둥이 부러진다 (pillarfall.js)
 //   ceilingDamage  천장 타일이 꼭 빠져 있을 자리 { x, z, type: miss | gap | hang | wires } (나머지는 알아서 흩는다. wires = 떨어져 깨진 타일과 늘어진 전선 두 가닥)
 //   벽             오래된 페인트 + 걸레받이 (corridor.js). 복도를 향한 바깥벽에는 어두운 창.
 //
@@ -409,6 +411,7 @@ export function buildFloor(scene, map, floorNo) {
   };
   // ── 회색 상자 방 안 채우기 ──
   let caveIn = null;           // 무너질 복도 천장 (cavein.js)
+  let pillarFall = null;       // 부러질 기둥과 그 둘레의 천장 (pillarfall.js)
   let fallTile = null;         // 다가가면 떨어지는 천장 타일의 자리 (falltile.js)
   const ceilingHoles = [];     // 타일이 아예 빠진 구멍의 가운데 (ceilinghand.js가 쓴다)
   const extras = [];     // 교실이 아닌 채운 방: 가까울 때만 그린다 (main.js)
@@ -650,12 +653,18 @@ export function buildFloor(scene, map, floorNo) {
     const plan = planCeiling({ area: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], valid, rand: rnd, wish: (F.ceilingDamage || []).filter((o) => o.type !== 'wires').map((o) => [o.x, o.z, o.type, o.wide]) });
     for (const o of plan.spots) if (o.type === 'miss' && FALL_SPOT.x > o.x0 && FALL_SPOT.x < o.x1 && FALL_SPOT.z > o.z0 && FALL_SPOT.z < o.z1) { o.falling = true; fallTile = { at: new THREE.Vector3((o.x0 + o.x1) / 2, Y + CH, (o.z0 + o.z1) / 2), height: CH, ceiling: M.ceiling }; }
     for (const o of plan.spots) if (o.type === 'miss' && !o.falling) ceilingHoles.push({ x: (o.x0 + o.x1) / 2, y: Y + CH, z: (o.z0 + o.z1) / 2, w: o.x1 - o.x0, d: o.z1 - o.z0 });
-    if (F.caveIn) {                                    // 무너질 천장 (cavein.js): 타일 칸에 맞춰 뚫어 둔다. 무너지기 전에는 똑같이 생긴 판이 메우고 있다
-      const c = F.caveIn, snap = (v) => Math.round(v / 0.6) * 0.6, area = { x0: snap(c.x), x1: snap(c.x + c.w), z0: snap(c.z), z1: snap(c.z + c.d) }, k = prefabs.find((p) => p.room.name === c.room).footprint;
-      caveIn = { area, side: [F.restFront.z, k.z0], Y, H: CH, ceiling: M.ceiling, colliders, room: c.room, exit: (F.wallHoles || []).find((w) => w.broken && w.between[1] === c.room)?.between[0] };
-      const e = 0.0013, x0 = area.x0 - e, x1 = area.x1 + e, z0 = area.z0 - e, z1 = area.z1 + e;      // 다른 타일 구멍과 모서리가 한 줄에 놓이면 넓이 없는 삼각형이 생겨 하얀 점이 찍힌다: 1 mm쯤 어긋나게
+    // 무너질 천장: 타일 칸에 맞춰 뚫어 둔다. 무너지기 전에는 똑같이 생긴 판이 메우고 있다 (fall.js)
+    // e: 다른 타일 구멍과 모서리가 한 줄에 놓이면 넓이 없는 삼각형이 생겨 하얀 점이 찍힌다: 1 mm쯤 어긋나게. 바로 옆에 다른 구멍이 있으면 안쪽(-)으로
+    const openCeiling = (c, e) => {
+      const snap = (v) => Math.round(v / 0.6) * 0.6, area = { x0: snap(c.x), x1: snap(c.x + c.w), z0: snap(c.z), z1: snap(c.z + c.d) }, x0 = area.x0 - e, x1 = area.x1 + e, z0 = area.z0 - e, z1 = area.z1 + e;
       shapeC.holes.push(new THREE.Path([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector2(x, z))));
+      return area;
+    };
+    if (F.caveIn) {
+      const c = F.caveIn, area = openCeiling(c, 0.0013), k = prefabs.find((p) => p.room.name === c.room).footprint;
+      caveIn = { area, side: [F.restFront.z, k.z0], Y, H: CH, ceiling: M.ceiling, colliders, room: c.room, exit: (F.wallHoles || []).find((w) => w.broken && w.between[1] === c.room)?.between[0] };
     }
+    if (F.pillarFall) pillarFall = { area: openCeiling(F.pillarFall, -0.0013), wide: F.pillarFall.wide.map((v) => v * scale), Y, H: CH, ceiling: M.ceiling, colliders };
     const wired = (F.ceilingDamage || []).filter((o) => o.type === 'wires').map((o) => tileAt(o.x, o.z));      // 뒤에 따로 넣어서 다른 자리는 그대로
     for (const o of [...plan.spots, ...wired]) shapeC.holes.push(new THREE.Path([[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]].map(([x, z]) => new THREE.Vector2(x, z))));
     const panels = prefabs.map((p) => ({ ry: p.rot + Math.PI / 2, at: (u) => new THREE.Vector3(FOOTPRINT.x1 + 0.013, 0, u).applyMatrix4(p.group.matrixWorld) }));
@@ -729,7 +738,10 @@ export function buildFloor(scene, map, floorNo) {
   // ── 벽 조각, 기둥, 막는 것들 ──
   const rectBox = (o, mat, h = CH, collide = true) => box(o.x, o.x + o.w, 0, h, o.z, o.z + o.d, mat, { collide });
   for (const w of F.walls || []) { rectBox(w, M.wall); skirting(w.x, w.x + w.w, w.z, w.z + w.d); }
-  for (const p of F.pillars || []) { rectBox(p, M.pillar); skirting(p.x, p.x + p.w, p.z, p.z + p.d); }
+  for (const p of F.pillars || []) {
+    const mesh = rectBox(p, M.pillar), a = pillarFall?.area; skirting(p.x, p.x + p.w, p.z, p.z + p.d);
+    if (a && p.x > a.x0 && p.x + p.w < a.x1 && p.z > a.z0 && p.z + p.d < a.z1) { mesh.userData.dynamic = true; pillarFall.pillar = { mesh, x0: p.x, x1: p.x + p.w, z0: p.z, z1: p.z + p.d }; }      // 부러질 기둥은 따로 둔다
+  }
   // 철제 방화문: 두꺼운 틀 안쪽으로 물러나 닫힌 문짝들. 넓으면 두 짝씩, 좁으면 외짝. 양쪽 면이 같다
   const fireDoor = (b) => {
     const H = opt.doorHeight, alongX = b.w >= b.d, len = alongX ? b.w : b.d, dep = alongX ? b.d : b.w;
@@ -954,6 +966,7 @@ export function buildFloor(scene, map, floorNo) {
     ceilingHoles,
     fallTile,
     caveIn,
+    pillarFall,
     zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit, link: p.link })),
     dustBounds(sp) {
       const r = sp.room;

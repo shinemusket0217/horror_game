@@ -336,6 +336,21 @@ export function doorBreakSound(pos) {
   sample(a, a.currentTime + 0.005, place(a, pos, { ref: 4, max: 1.3, life: 2.5, boom: 0.25 }), 'door_break', { gain: 0.65 });
 }
 
+// 기둥이 부러진다 (녹음 셋): 콘크리트가 '딱' 갈라지고 → 우르릉거리며 천장이 쏟아지고 → 넘어진 기둥이 바닥을 친다
+export function pillarCrackSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005;
+  sample(a, t, place(a, pos, { ref: 6, max: 1.3, life: 3, boom: 0.3 }), 'pillar_crack', { gain: 0.46 });
+  sample(a, t + 0.3, place(a, pos, { ref: 7, max: 1.3, life: 4 }), 'cave_rumble', { gain: 0.7 });
+  setTimeout(() => tileCrackSound(pos), 260); setTimeout(() => tileCrackSound(pos), 470);
+}
+export function pillarFallSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 5, max: 1.3, life: 4, boom: 0.5 }), 'pillar_fall', { gain: 0.4 });
+}
+
 // 천장 구멍으로 손이 끌려 들어간다: 마른 살이 타일을 '스윽' 스치고, 위에서 '톡, 드득' 하고 멀어진다
 export function slipSound(pos) {
   const a = ac();

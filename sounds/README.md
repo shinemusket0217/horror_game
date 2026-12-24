@@ -23,3 +23,5 @@
 | `cave_rumble.mp3` | 복도가 무너지기 시작할 때의 우르릉 (둘을 겹쳐 자르고 크기를 맞춘 것) | building collapse / demolition (greyfeather) https://freesound.org/s/712918/ , Building Collapse (craigsmith) https://freesound.org/s/845932/ |
 | `cave_crash.mp3` | 위층 바닥이 쏟아져 내릴 때 (셋을 겹쳐 크기를 맞춘 것) | Big falling debris (crash), Fall debris (crash) (xkeril) https://freesound.org/s/703247/ , https://freesound.org/s/703248/ , Building Collapse (craigsmith) 위와 같음 |
 | `door_break.mp3` | 1-7 뒷문이 부서질 때 | Wooden Door breaks (Saladsounds) https://freesound.org/s/723974/ |
+| `pillar_crack.mp3` | 1-6 앞 기둥에 금이 갈 때 (둘을 겹치고 음높이를 낮춘 것) | VSH-38-pop-concrete wall-med (newagesoup) https://freesound.org/s/369138/ , Cracking Earthquake (uagadugu) https://freesound.org/s/222521/ |
+| `pillar_fall.mp3` | 부러진 기둥이 바닥을 칠 때 (둘을 겹치고 음높이를 낮춘 것) | Rock destroy (Bertsz) https://freesound.org/s/524312/ , VSH-38-pop-concrete wall-med 위와 같음 |
