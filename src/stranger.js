@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 
-// 괴물의 몸: tools/sculpt.mjs가 구워 둔 models/stranger.bin을 읽어 관절이 있는 한 장의 살로 만든다.
+// 괴물의 몸: tools/sculpt.mjs가 구워 둔 models/ 의 파일을 읽어 관절이 있는 한 장의 살로 만든다.
 // 서 있는 자세로 온다. 좌표(m): 원점 = 두 발 사이의 바닥, +y 위, +z 앞, +x 그 사람의 왼쪽. 관절 이름은 sculpt.mjs의 bone()
-const FILE = new URL('../models/stranger2.bin', import.meta.url);      // 다시 구우면 이름의 번호를 올린다 (캐시)
+const FILE = new URL('../models/stranger4.bin', import.meta.url);      // 다시 구우면 이름의 번호를 올린다 (캐시)
 
 let loading = null;
 const load = () => (loading ||= (async () => {
-  const r = await fetch(FILE); if (!r.ok) throw new Error(`stranger.bin ${r.status}`);
+  const r = await fetch(FILE); if (!r.ok) throw new Error(`stranger ${r.status}`);
   const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(buf).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), { count: c, lo, size } = info; let o = 4 + n;
   const take = (T, k) => { const a = new T(buf, o, k); o += a.byteLength; return a; };
@@ -37,12 +37,12 @@ function skinTexture() {
   return t;
 }
 
-// 뼈에 들러붙은 창백한 가죽. 점마다 구워 둔 살빛(rgb)과 번들거림(a)에, 서 있을 때의 자리로 세 방향에서 입힌 결을 더한다
+// 뼈에 들러붙은 마른 가죽. 점마다 구워 둔 살빛(rgb)과 번들거림(a: 0 = 빛을 되비치지 않는 구멍 속, 1 = 젖은 눈알)에, 서 있을 때의 자리로 세 방향에서 입힌 결을 더한다
 let skin = null;
 export function strangerSkin() {
   if (skin) return skin;
   const detail = { value: skinTexture() };
-  skin = new THREE.MeshStandardMaterial({ color: 0xc6c6c6, vertexColors: true, roughness: 0.62 });
+  skin = new THREE.MeshStandardMaterial({ color: 0x9e9e9e, vertexColors: true, roughness: 0.62 });
   skin.customProgramCacheKey = () => 'stranger';
   skin.onBeforeCompile = (s) => {
     s.uniforms.uDetail = detail;
@@ -52,17 +52,15 @@ export function strangerSkin() {
       vec3 skinDetail() { vec3 w = pow(abs(normalize(vRestN)), vec3(4.0)); w /= w.x + w.y + w.z; vec3 p = vRest * 3.4;
         return texture2D(uDetail, p.zy).rgb * w.x + texture2D(uDetail, p.xz + 0.37).rgb * w.y + texture2D(uDetail, p.xy + 0.71).rgb * w.z; }`)
       .replace('#include <color_fragment>', `vec3 dt = skinDetail(); vec3 base = pow(vColor.rgb, vec3(2.2));
-      base *= 0.5 + 1.0 * dt.b; base *= 1.0 - 0.22 * smoothstep(0.5, 0.25, dt.r);
-      base = mix(base, base * vec3(0.5, 0.56, 0.72), dt.g * 0.7); 
-      { vec3 q = vRest * 100.0 - vec3(0.6, 214.0, 0.0); float t = q.x / 3.6, d = q.y + 0.3 * t * t, on = smoothstep(1.1, 0.15, abs(t)) * step(27.0, q.z);      // 입: 어디까지가 입인지 알 수 없게 번진 그늘
-        base *= 1.0 - on * (0.62 * exp(-d * d / 0.32) + 0.3 * exp(-d * d / 2.4)); }
-      { float e = pow(vColor.g, 2.2); base *= mix(1.0, smoothstep(0.004, 0.07, e), smoothstep(2.12, 2.16, vRest.y) * step(0.2, vRest.z)); }      // 눈구멍 속은 코앞에서 비춰도 그냥 까맣다
+      float dry = 1.0 - smoothstep(0.5, 0.75, vColor.a);      // 이와 눈알에는 살결을 입히지 않는다
+      base *= mix(1.0, (0.6 + 0.8 * dt.b) * (1.0 - 0.22 * smoothstep(0.5, 0.25, dt.r)), dry);
+      base = mix(base, base * vec3(0.62, 0.46, 0.56), dt.g * 0.6 * dry);
       diffuseColor.rgb *= base;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + 0.3 * (0.5 - vColor.a) + 0.35 * (0.5 - dt.r), 0.3, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(0.86 - 0.6 * vColor.a + 0.35 * (0.5 - dt.r), 0.42, 1.0), 0.95 - 0.85 * vColor.a, 1.0 - dry);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { float h = (dt.r * 0.0028 + dt.g * 0.0014) * (0.4 + 0.6 * smoothstep(0.02, 0.2, base.g)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+      { float h = (dt.r * 0.0026 + dt.g * 0.0010) * dry * smoothstep(0.02, 0.2, base.g); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
         vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - g); }`)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float wet = smoothstep(0.0, 0.05, base.g); material.specularColor *= wet; material.specularColorBlended *= wet; material.specularF90 *= wet; }');      // 눈구멍 속은 번들거리지도 않는다
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float wet = smoothstep(0.1, 0.32, vColor.a) * (1.0 - 0.6 * smoothstep(0.85, 1.0, vColor.a)) * max(smoothstep(0.93, 0.99, vColor.a), smoothstep(0.004, 0.02, base.g)); material.specularColor *= wet; material.specularColorBlended *= wet; material.specularF90 *= wet; }');      // 구멍 속은 번들거리지 않는다
   };
   return skin;
 }

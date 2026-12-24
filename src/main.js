@@ -174,7 +174,7 @@ function updateHand(dt, want) {
 
 const _lens = new THREE.Vector3(), _ahead = new THREE.Vector3();
 let handPull = 0, flashDim = 1, lensZ = LENS.z;      // 벽 앞에서 손을 거둔 거리, 빛을 줄인 비율, 렌즈 자리
-const stare = { on: false, at: new THREE.Vector3(), k: 0, was: 0 }, STARE = { wide: 0.6, at: [0.1, -0.1, 0.4], near: 0.8, dim: 0.27 };      // 빛을 넓히는 비율, 빛의 자리, 덜 세지는 거리(NEAR 대신), 밝기: 가까운 몸은 밝고 뒷벽은 가라앉는다      // 코앞의 얼굴 (updateLurker가 채운다), 손전등을 거기 겨눈 정도
+const stare = { on: false, at: new THREE.Vector3(), k: 0, was: 0 }, STARE = { wide: 0.6, at: [0.1, -0.1, 0.4], near: 0.8, dim: 0.2 };      // 빛을 넓히는 비율, 빛의 자리, 덜 세지는 거리(NEAR 대신), 밝기: 가까운 몸은 밝고 뒷벽은 가라앉는다      // 코앞의 얼굴 (updateLurker가 채운다), 손전등을 거기 겨눈 정도
 function updateFlashRig(dt) {
   flashRig.position.copy(camera.position);
   // 회전은 부드럽게 따라가기 → 빠르게 돌면 빛이 살짝 뒤처진다
