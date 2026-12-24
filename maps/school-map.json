@@ -1384,6 +1384,7 @@
    ],
    "collapsed": {"x": 32.94, "z": 48.27, "w": 4.43, "d": 3.35},
    "homeBase": true,
+   "caveIn": {"x": 60.105, "z": 48.39, "w": 3.056, "d": 3.056, "room": "1-7"},
    "fireAlarm": [54.92, 48.27],
    "windows": [{"x": 98.45, "z": 50.512, "side": "e", "width": 2.4, "type": "rails", "y0": 1.16, "y1": 2.6}],
    "northHall": {

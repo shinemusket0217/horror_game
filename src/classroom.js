@@ -399,7 +399,8 @@ export function buildClassroom(scene, { story = true } = {}) {
     }
     // 막힌 자리는 둘로 나눈다: 열면 비는 앞벽 쪽(gate)과 늘 막힌 쪽
     const OPEN = 0.82, gate = { x: pc, z: o0 + OPEN / 2, hx: 0.07, hz: OPEN / 2, rot: 0 };
-    colliders.push(gate, { x: pc, z: (o0 + OPEN + o1) / 2, hx: 0.07, hz: (o1 - o0 - OPEN) / 2, rot: 0 });
+    const still = { x: pc, z: (o0 + OPEN + o1) / 2, hx: 0.07, hz: (o1 - o0 - OPEN) / 2, rot: 0 };
+    colliders.push(gate, still);
     let shake = 1, open = 0, moving = null;                  // moving: 플레이어가 여닫는 중 { t, sec, to: 1 열기 / 0 닫기, done }
     const box = new THREE.Box3(new THREE.Vector3(pc - 0.08, 0, o0), new THREE.Vector3(pc + 0.08, doorH, o1));
     const slide = (k) => {
@@ -439,6 +440,13 @@ export function buildClassroom(scene, { story = true } = {}) {
       // 자물쇠가 풀린 문은 복도에서도 여닫는다. 열린 문간에 서 있을 때는 안 된다 (문에 끼지 않게)
       near: (x, z) => x > -HX && x < pc + 1.8 && z > -HZ && z < HZ && !(open && Math.abs(x - pc) < 0.265 && z < o0 + OPEN + 0.25 && z > o0 - 0.25),
       shut() { moving = null; this.enabled = true; this.unlocked = false; slide(0); },   // 처음 상태로 (죽고 다시 할 때)
+      leaves: leaves.map((l) => l.mesh),
+      // 문이 통째로 부서졌다 (cavein.js): 문짝을 치우고 문 자리를 비운다. false면 멀쩡한 문으로
+      wreck(on) {
+        this.enabled = !on;
+        for (const l of leaves) l.mesh.visible = !on;
+        for (const [c, hz] of [[gate, OPEN / 2], [still, (o1 - o0 - OPEN) / 2]]) { const w = c.world || c; w.hx = on ? -1 : 0.07; w.hz = on ? -1 : hz; }
+      },
       // 잠긴 문은 복도에서도 당겨 볼 수 있다. 1-11 앞문은 교실 안에서만 (main.js가 교실에서 나왔는지도 이것으로 안다. 풀린 뒤에는 near)
       inside: (x, z) => x > -HX && x < (story && which === 'front' ? HX : pc + 1.8) && z > -HZ && z < HZ,
     });

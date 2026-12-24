@@ -317,6 +317,25 @@ export function tileCrashSound(pos) {
   sample(a, a.currentTime + 0.005, place(a, pos, { ref: 3.4, max: 1.5, life: 2, boom: 0.35 }), 'tilebreak', { gain: 0.8 });
 }
 
+// 복도가 무너진다 (녹음 셋): 우르릉거리며 천장 타일이 뜯겨 나가고 → 위층 바닥이 쏟아지고 → 교실 문이 부서진다
+export function caveRumbleSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 7, max: 1.3, life: 4 }), 'cave_rumble', { gain: 0.85 });
+  tileCrackSound(pos);
+  setTimeout(() => tileCrackSound(pos), 210); setTimeout(() => tileCrackSound(pos), 430);
+}
+export function caveCrashSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 6, max: 1.3, life: 8, boom: 0.6 }), 'cave_crash', { gain: 0.7 });
+}
+export function doorBreakSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 4, max: 1.3, life: 2.5, boom: 0.25 }), 'door_break', { gain: 0.65 });
+}
+
 // 천장 구멍으로 손이 끌려 들어간다: 마른 살이 타일을 '스윽' 스치고, 위에서 '톡, 드득' 하고 멀어진다
 export function slipSound(pos) {
   const a = ac();

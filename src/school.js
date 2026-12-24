@@ -398,6 +398,7 @@ export function buildFloor(scene, map, floorNo) {
     return { lo: Math.max(a, from + T / 2), hi: Math.min(b, to - T / 2) };
   };
   // ── 회색 상자 방 안 채우기 ──
+  let caveIn = null;           // 무너질 복도 천장 (cavein.js)
   let fallTile = null;         // 다가가면 떨어지는 천장 타일의 자리 (falltile.js)
   const ceilingHoles = [];     // 타일이 아예 빠진 구멍의 가운데 (ceilinghand.js가 쓴다)
   const extras = [];     // 교실이 아닌 채운 방: 가까울 때만 그린다 (main.js)
@@ -635,6 +636,12 @@ export function buildFloor(scene, map, floorNo) {
     const plan = planCeiling({ area: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], valid, rand: rnd, wish: (F.ceilingDamage || []).filter((o) => o.type !== 'wires').map((o) => [o.x, o.z, o.type, o.wide]) });
     for (const o of plan.spots) if (o.type === 'miss' && FALL_SPOT.x > o.x0 && FALL_SPOT.x < o.x1 && FALL_SPOT.z > o.z0 && FALL_SPOT.z < o.z1) { o.falling = true; fallTile = { at: new THREE.Vector3((o.x0 + o.x1) / 2, Y + CH, (o.z0 + o.z1) / 2), height: CH, ceiling: M.ceiling }; }
     for (const o of plan.spots) if (o.type === 'miss' && !o.falling) ceilingHoles.push({ x: (o.x0 + o.x1) / 2, y: Y + CH, z: (o.z0 + o.z1) / 2, w: o.x1 - o.x0, d: o.z1 - o.z0 });
+    if (F.caveIn) {                                    // 무너질 천장 (cavein.js): 타일 칸에 맞춰 뚫어 둔다. 무너지기 전에는 똑같이 생긴 판이 메우고 있다
+      const c = F.caveIn, snap = (v) => Math.round(v / 0.6) * 0.6, area = { x0: snap(c.x), x1: snap(c.x + c.w), z0: snap(c.z), z1: snap(c.z + c.d) }, k = prefabs.find((p) => p.room.name === c.room).footprint;
+      caveIn = { area, side: [F.restFront.z, k.z0], Y, H: CH, ceiling: M.ceiling, colliders, room: c.room };
+      const e = 0.0013, x0 = area.x0 - e, x1 = area.x1 + e, z0 = area.z0 - e, z1 = area.z1 + e;      // 다른 타일 구멍과 모서리가 한 줄에 놓이면 넓이 없는 삼각형이 생겨 하얀 점이 찍힌다: 1 mm쯤 어긋나게
+      shapeC.holes.push(new THREE.Path([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector2(x, z))));
+    }
     const wired = (F.ceilingDamage || []).filter((o) => o.type === 'wires').map((o) => tileAt(o.x, o.z));      // 뒤에 따로 넣어서 다른 자리는 그대로
     for (const o of [...plan.spots, ...wired]) shapeC.holes.push(new THREE.Path([[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]].map(([x, z]) => new THREE.Vector2(x, z))));
     const panels = prefabs.map((p) => ({ ry: p.rot + Math.PI / 2, at: (u) => new THREE.Vector3(FOOTPRINT.x1 + 0.013, 0, u).applyMatrix4(p.group.matrixWorld) }));
@@ -932,6 +939,7 @@ export function buildFloor(scene, map, floorNo) {
     mirror,
     ceilingHoles,
     fallTile,
+    caveIn,
     zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit })),
     dustBounds(sp) {
       const r = sp.room;

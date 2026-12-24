@@ -1682,6 +1682,31 @@ export function sparkTexture() {
   return tex(c, { repeat: false });
 }
 
+// 깨진 콘크리트: 거친 회색 바탕에 자갈과 기포, 얼룩. 질감 한 장 = 1.6 m쯤 (cavein.js)
+export function concreteTexture(seed = 6310) {
+  const s = 512, [c, ctx] = canvas(s), r = rng(seed);
+  ctx.fillStyle = '#7d7972'; ctx.fillRect(0, 0, s, s);
+  stains(ctx, s, s, r, 30, '44,41,37', 130, 0.42); stains(ctx, s, s, r, 24, '178,173,162', 100, 0.36);
+  for (let i = 0; i < 300; i++) {                            // 자갈: 밝고 어두운 알갱이와 그 그늘
+    const x = r() * s, y = r() * s, q = 1 + r() ** 3 * 7, v = 92 + r() * 66 | 0, a = r() * 6.3;
+    ctx.fillStyle = 'rgba(40,37,33,0.35)'; ctx.beginPath(); ctx.ellipse(x + 1.2, y + 1.6, q, q * 0.75, a, 0, 6.3); ctx.fill();
+    ctx.fillStyle = `rgba(${v + 5},${v},${v - 6},0.5)`; ctx.beginPath(); ctx.ellipse(x, y, q, q * 0.75, a, 0, 6.3); ctx.fill();
+  }
+  speckle(ctx, s, s, r, 5200, '34,31,28', 0.5, 2); speckle(ctx, s, s, r, 5200, '214,208,196', 0.42, 2);
+  for (let i = 0; i < 90; i++) { ctx.fillStyle = 'rgba(28,26,23,0.6)'; ctx.beginPath(); ctx.arc(r() * s, r() * s, 0.8 + r() * 2.2, 0, 6.3); ctx.fill(); }
+  return tex(c);
+}
+// 뭉게뭉게 이는 먼지 한 덩이. 가운데가 짙고 가장자리는 덩어리져 흩어진다
+export function dustPuffTexture(seed = 6311) {
+  const s = 256, [c, ctx] = canvas(s), r = rng(seed);
+  for (let i = 0; i < 70; i++) {
+    const a = r() * 6.3, d = r() ** 0.6 * s * 0.34, q = s * (0.04 + r() * r() * 0.13), x = s / 2 + Math.cos(a) * d, y = s / 2 + Math.sin(a) * d, v = 205 + r() * 50 | 0, g = ctx.createRadialGradient(x, y, 0, x, y, q);
+    g.addColorStop(0, `rgba(${v},${v},${v},${(0.1 + r() * 0.16).toFixed(3)})`); g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+    ctx.fillStyle = g; ctx.fillRect(x - q, y - q, q * 2, q * 2);
+  }
+  return tex(c, { repeat: false });
+}
+
 // 금 간 조명 덮개: 흰 바탕 위에 금. 발광 지도로 쓰면 켜졌을 때 금이 어둡게 드러난다.
 export function crackedPanelTexture(seed = 131) {
   const s = 512;

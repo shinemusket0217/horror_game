@@ -175,6 +175,7 @@ npx serve .
 | `src/corridor.js` | 복도 꾸미기 (낡은 벽·바닥·천장, 금, 빠진 천장 타일, 판자로 막은 창). 맵의 층에 적는 `windows`, `noWindows`, `ceilingDamage`를 읽음 |
 | `maps/school-map.json`의 `ceilingDamage` | 천장 타일이 꼭 빠져 있을 자리. `"type": "wires"`는 타일이 이미 떨어져 깨져 있고 전선 두 가닥이 나온 자리 (`corridor.js`) |
 | `src/falltile.js` | 복도(x 81.3, z 59.1)에서, 손전등이 꺼진 뒤 다가가면 떨어져 깨지는 천장 타일, 늘어지는 전선과 스파크 (자리는 `FALL_SPOT`, 거리는 `REACH`) |
+| `src/cavein.js` | 1-7 앞 복도가 무너지는 장면: 괴물을 본 뒤(`lurker.seen`) 서쪽으로 달려오면 눈앞에서 천장이 내려앉아 길을 막고, 같이 떨어진 보가 1-7 뒷문을 부숴 연다 (때는 `CAVE`, 시작하는 거리는 `STAND`·`LEAD`). 자리는 맵의 `caveIn` { x, z, w, d, room: 문이 부서질 교실 } (타일 칸에 맞춰진다). 문을 부수고 되돌리는 것은 `classroom.js` 문의 `wreck(on)` |
 | `src/ceilinghand.js` | 교무실 앞 복도 천장 구멍에 늘어져 있다가 끌려 들어가는 손. 교무실에서 학생자치실 열쇠를 챙겨 나와서 (손전등을 켜고 수평이나 그 위로) 그쪽을 보면 한 번 나온다 (`main.js`의 `PEEK`) |
 | `src/lamps.js` | 천장 등: 차례로 켜기, 깜빡임, 깨진 등, 스파크 |
 | `src/figure.js` | 교무실 앞 천장에서 늘어진 손과 팔 (단면을 이어 만든 살이 관절에서 굽는다) |

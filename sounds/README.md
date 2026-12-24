@@ -20,3 +20,6 @@
 | `tvcreak.mp3` | 벽에 걸린 TV가 삐걱거릴 때 | 받은 파일 swing_loop1 (출처 표기 필요 없음) |
 | `tvslam.mp3` | 떨어지던 TV가 흰 충전함에 부딪힐 때 | metal_slam2, OpenSourceWeb, mirrorcult가 편집 (Space Station 14를 거쳐) https://github.com/Open-SourceWeb/OpenSourceWeb (CC BY-SA 3.0) |
 | `tilebreak.mp3` | 복도 천장 타일이 떨어져 깨질 때 | glass_break1, CM-SS13 (Space Station 14를 거쳐) https://github.com/cmss13-devs/cmss13 (CC BY-SA 3.0) |
+| `cave_rumble.mp3` | 복도가 무너지기 시작할 때의 우르릉 (둘을 겹쳐 자르고 크기를 맞춘 것) | building collapse / demolition (greyfeather) https://freesound.org/s/712918/ , Building Collapse (craigsmith) https://freesound.org/s/845932/ |
+| `cave_crash.mp3` | 위층 바닥이 쏟아져 내릴 때 (셋을 겹쳐 크기를 맞춘 것) | Big falling debris (crash), Fall debris (crash) (xkeril) https://freesound.org/s/703247/ , https://freesound.org/s/703248/ , Building Collapse (craigsmith) 위와 같음 |
+| `door_break.mp3` | 1-7 뒷문이 부서질 때 | Wooden Door breaks (Saladsounds) https://freesound.org/s/723974/ |

@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, caveCrashSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -19,6 +19,7 @@ import { FallTile } from './falltile.js';
 import { Blackout } from './blackout.js';
 import { Lurker } from './lurker.js';
 import { Rise } from './rise.js';
+import { CaveIn } from './cavein.js';
 import { Maul, MAUL } from './maul.js';
 import { makeStranger } from './stranger.js';
 
@@ -857,6 +858,20 @@ function updateTile(dt) {      // 손전등이 꺼진 뒤 교무실로 돌아가
   fallTile.update(dt, sparkEnv, Math.hypot(pos.x - fallTile.at.x, pos.z - fallTile.at.z));
 }
 
+// ── 1-7 앞 복도가 무너진다 ── 괴물을 보고 달아나는 길에, 눈앞에서 천장이 내려앉아 앞을 막고 1-7의 뒷문이 부서져 열린다 (한 번만)
+const cavein = room.caveIn ? new CaveIn(scene, { ...room.caveIn, door: (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'back' && it.room === room.caveIn.room) },
+  { onStart: caveRumbleSound, onCrash: caveCrashSound, onSmash: doorBreakSound }) : null;
+if (cavein) { for (const t of cavein.textures) renderer.initTexture(t); cavein.reset(); }      // 무너지는 순간 멈칫하지 않게 질감을 미리 올린다
+let caveReady = false;                     // 장면 보기: 괴물을 보지 않았어도 무너진다
+function updateCave(dt) {
+  if (!hide.on && (caveReady || lurker?.seen && !lurker.standing)) cavein.approach(player.pos, -player.vel.x);
+  cavein.update(dt, camera.position);
+  const k = cavein.shake; if (!k || dead || grab) return;      // 땅이 울린다
+  const s = (a, b) => (Math.sin(elapsed * a) + Math.sin(elapsed * b + 1.3)) / 2 * k;
+  camera.position.y += s(61, 43) * 0.022; camera.position.x += s(53, 37) * 0.012;
+  camera.rotation.x += s(47, 71) * 0.017; camera.rotation.y += s(39, 58) * 0.011; camera.rotation.z += s(33, 51) * 0.02;
+}
+
 // ── 괴물에게 잡혔을 때 ── 얼굴이 코앞까지 달려든다. from: 괴물이 있던 자리 (없으면 등 뒤에서)
 let maulIn = 0;                            // 장면 보기: 등 뒤에서 덮치기까지 남은 초
 function startMaul(from = null) {
@@ -926,7 +941,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  resetPeek(); fallTile?.reset(); blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; rise?.stop(); lurker?.reset(); stare.on = false;
+  resetPeek(); fallTile?.reset(); cavein?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; rise?.stop(); lurker?.reset(); stare.on = false;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut();
@@ -1064,6 +1079,12 @@ const SCENES = {
     SCENES.battery();
     blackout.state = 'done'; blackout.power = 1; blackout.goalIn = 0; flashOn = true;
     objective.el.className = '';
+  },
+  collapse() {                                            // 달아나는 길: 불 켠 채 1-9 앞에서 서쪽을 본다. 앞으로 달리면 1-7 앞이 무너진다
+    SCENES.gone(); holdLight(); objective.el.className = '';
+    if (!cavein) return;
+    player.pos.set(cavein.area.x1 + 12.5, 0, (cavein.side[0] + cavein.side[1]) / 2); player.yaw = Math.PI / 2; player.pitch = -0.03;
+    caveReady = true;
   },
   model() {                                               // 괴물의 선 모습: 불 켠 채 복도에서 둘러본다
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
@@ -1375,6 +1396,7 @@ function frame(timestamp) {
   }
   if (hide.it) updateHeart(dt);
   if (fallTile && player.locked) updateTile(dt);
+  if (cavein && player.locked) updateCave(dt);
   if (maulIn > 0 && player.locked && !dead && !grab && (maulIn -= dt) <= 0) startMaul();
   if (lurker && player.locked && !dead && !grab) updateLurker(dt);
   if (ceilingHand && player.locked && !dead && !grab) updatePeek(dt);
@@ -1447,4 +1469,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { cavein, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
