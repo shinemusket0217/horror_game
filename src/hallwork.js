@@ -29,7 +29,7 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
     exit: std({ color: 0x1c5a3a, emissive: 0x18a060, emissiveIntensity: 0.55, roughness: 0.4 }),        // 유도등: 비상 전원이라 아직 켜져 있다
   };
   [1, 3, 4].forEach((s, i) => { M[`split${i}`] = std({ map: T.crackTexture(s), transparent: true, depthWrite: false, roughness: 0.9, ...front }); });
-  const NO_CAST = new Set(['glass', 'frost', 'print', 'lockerFront', 'homeFront', 'night', 'stone', 'crack', 'black', 'tile', 'skirting', 'exit', 'split0', 'split1', 'split2']);
+  const NO_CAST = new Set(['glass', 'frost', 'print', 'lockerFront', 'homeFront', 'night', 'stone', 'crack', 'black', 'tile', 'restFront', 'skirting', 'exit', 'split0', 'split1', 'split2']);
 
   let side = new THREE.Matrix4();
   const bins = zones.map(() => ({}));
@@ -216,7 +216,7 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
     }
   };
   return {
-    M, std, updates, roots, SKIN, at: (m) => { side = m; }, get side() { return side; },
+    M, std, updates, roots, SKIN, CH, at: (m) => { side = m; }, get side() { return side; },
     put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, leafDoor, steelDoor, plate, locker, beige, two, extinguisher, face, flush, ...kit,
   };
 }

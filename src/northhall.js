@@ -5,10 +5,12 @@ import { hallWork } from './hallwork.js';
 import { railWindow } from './railwindow.js';
 import { P as POST, DOOR, HEAD, RAIL, glassKit, glassDoor } from './glasskit.js';
 import { FESTIVAL } from './festival.js';
+import { restKit } from './restroom.js';
 import { POSTER } from './textures.js';
 
 // 4층 북쪽 복도 (홈베이스에서 미술실1까지). 실제 복도 사진을 보고 만들었다. 맵의 "northHall"에 적힌 순서대로 양쪽 벽을 세운다.
 //   wall 낡은 벽 | paint 위는 파랑, 가운데 흰 줄, 아래는 회색 벽 | post 스테인리스 기둥 | open 문 없는 문간
+//   rest 교직원 화장실의 앞 (restroom.js): 안으로 들어간 유리문 둘과 그 사이의 철문
 //   door 나무 미닫이문 한 쌍(잠김) | leaf 나무 여닫이문 한 짝(미술 교과실. lock의 열쇠로 연다) | win 나무 틀 유리창 한 칸 | steel 관리 시설의 흰 철문(잠김) | glass 1학년부의 철제 틀 유리문(열린다)
 //   in: 벽이 이만큼(m) 들어가 있다, back: 기둥이 뒤로 이만큼 두껍다, sign: 이름표 (1 = 방 이름), cover: 유리를 안에서 가렸다
 // 골목 둘: 양치 시설로 들어가는 좁은 골목(안쪽에서 북쪽으로 꺾인다)과, 검은 타일의 사물함 골목(막다른 길). 둘 다 턱이 없다
@@ -83,6 +85,7 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
     },
     leaf: (a, b, o) => K.leafDoor(a, b, o),
     steel: (a, b, o) => K.steelDoor(a, b, o.room),
+    rest: (a, b) => restKit(K).staff(a, b),
     glass: (a, b, o) => glassFront(a, b, o),
   };
 
@@ -118,7 +121,8 @@ export function buildNorthHall(scene, { hall, scale: S, windows, Y, CH, T: OUT, 
       if (o.sign) plate(dir < 0 ? (o.t === 'glass' ? b - 0.03 : a - 0.1) : b + 0.1, o.sign === 1 ? o.room : o.sign);
     }
     for (let i = 0; i < list.length; i++) {                                          // 천장과 만나는 모서리의 몰딩 (이어진 조각끼리 한 줄로)
-      let j = i; while (j + 1 < list.length && Math.abs(list[j + 1].z - list[j].z - list[j].d) < 0.01 && !list[j + 1].in && !list[j].in) j++;
+      if (list[i].t === 'rest') continue;
+      let j = i; while (list[j + 1]?.t !== 'rest' && j + 1 < list.length && Math.abs(list[j + 1].z - list[j].z - list[j].d) < 0.01 && !list[j + 1].in && !list[j].in) j++;
       const [a, b] = [dir * list[i].z, dir * (list[j].z + list[j].d)].sort((p, q) => p - q), d = -(list[i].in || 0);
       put('skirting', slab(a, b, CH - 0.034, CH, d, d + 0.047)); i = j;
     }

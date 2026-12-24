@@ -1071,6 +1071,14 @@ const SCENES = {
     if (locked) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else artDoor.locked = false;
     takeCell();
   },
+  rest() {                                                // 교직원 화장실 앞과 1-7 맞은편 화장실 앞을 오간다
+    const staff = SCENES.rest.staff = !SCENES.rest.staff;
+    SCENES.gone(); holdLight(); objective.el.className = '';
+    const it = interactables.find((i) => i.kind === 'door' && i.room === (staff ? '교직원 화장실' : '화장실(여)'));
+    if (!it) return;
+    player.pos.set(it.position.x + (staff ? 2.9 : 1.2), 0, it.position.z + (staff ? 0.4 : 2.4)); player.pitch = -0.04;
+    player.yaw = Math.atan2(player.pos.x - it.position.x + (staff ? 0 : 1.6), player.pos.z - it.position.z);
+  },
   flashDies() {                                           // 미술 교과실의 금 간 벽 앞에서 손전등이 깜빡이다 꺼진다
     SCENES.gone(); holdLight();
     const w = blackout.wall;

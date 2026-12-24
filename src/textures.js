@@ -115,11 +115,11 @@ function raggedPath(ctx, x, y, rx, ry, rand, rough = 0.35) {
 
 // 복도 벽. 질감 한 장 = 가로 8 m × 세로 2.7 m (바닥부터 천장까지). 좌우로만 이어진다.
 // 천장에서 흘러내린 물 자국, 바닥 쪽 때, 크기와 자리가 제각각인 벗겨진 자리.
-// painted: 위는 파랑, 가운데 흰 줄, 아래는 회색으로 칠한 벽 (북쪽 복도의 1학년부·창가 쪽)
+// painted: 위는 파랑, 가운데 흰 줄, 아래는 회색으로 칠한 벽 (북쪽 복도의 1학년부·창가 쪽). 'blue': 온통 파랑 (화장실)
 export function corridorWallTexture(seed = 1717, painted = false) {
   const w = 2048, h = 1024, W = 8, H = 2.7, [c, ctx] = canvas(w, h), rand = rng(seed);
   ctx.fillStyle = '#c1c2ba'; ctx.fillRect(0, 0, w, h);
-  if (painted) for (const [y0, y1, col] of [[1.82, H, '#667d91'], [0, 1.7, '#a3a3a5']]) { ctx.fillStyle = col; ctx.fillRect(0, (H - y1) / H * h, w, (y1 - y0) / H * h); }
+  if (painted) for (const [y0, y1, col] of painted === 'blue' ? [[0, H, '#6a8299']] : [[1.82, H, '#667d91'], [0, 1.7, '#a3a3a5']]) { ctx.fillStyle = col; ctx.fillRect(0, (H - y1) / H * h, w, (y1 - y0) / H * h); }
   ctx.fillStyle = 'rgba(190,170,110,0.13)'; ctx.fillRect(0, 0, w, h);
   stains(ctx, w, h, rand, 60, '118,108,82', 230, 0.13);
   stains(ctx, w, h, rand, 26, '250,247,234', 170, 0.1);
@@ -1988,5 +1988,73 @@ export function endSheetTexture() {
     ctx.stroke(); text(name, 102, 137, 14, ink); ctx.fillStyle = ink; ctx.fillRect(84, 147, 36, 2.5);
     grime(w, h, 1.6);
   });
+  return tex(c, { repeat: false });
+}
+
+// 화장실 앞에 쓰는 그림들 (restroom.js): 유리문의 유리(붙은 종이까지), 표지판, 안내문, 점자 블록, 청소실 타일. 칸 이름은 REST_SHEET.cells
+export const REST_SHEET = { w: 1536, h: 1280, cells: {
+  ...Object.fromEntries(['dark1', 'dark2', 'frost1', 'frost2', 'frost0'].map((k, i) => [k, [i * 304, 0, 300, 700]])),
+  topdark: [0, 704, 300, 90], topfrost: [304, 704, 300, 90], steel: [608, 704, 300, 90], notice: [912, 704, 130, 90], tact: [1046, 704, 90, 90], band: [1140, 704, 90, 90], picto: [1234, 704, 60, 90], pale: [1298, 704, 60, 90], ceramic: [1362, 704, 80, 90], mud: [1446, 704, 90, 90],
+  plateW: [0, 798, 400, 150], plateM: [404, 798, 400, 150], signW: [808, 798, 400, 150], yellow: [1212, 798, 160, 150], rubber: [1376, 798, 160, 150], signM: [954, 952, 400, 150],
+  marble: [0, 952, 620, 326], floor: [624, 952, 326, 326],
+} };
+export function restSheetTexture() {
+  const { w: W, h: H, cells } = REST_SHEET, [c, ctx] = canvas(W, H), rand = rng(8213);
+  const at = (name, base, draw, dirt = 1) => {
+    const [x, y, w, h] = cells[name]; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); ctx.fillStyle = base; ctx.fillRect(0, 0, w, h); draw?.(w, h);
+    if (dirt) {
+      stains(ctx, w, h, rand, 8, '64,50,30', Math.max(w, h) * 0.4, 0.2 * dirt); speckle(ctx, w, h, rand, w * h / 110, '0,0,0', 0.14 * dirt, 1.4);
+      for (let i = 0; i < w * h / 7000; i++) { ctx.strokeStyle = rand() < 0.55 ? 'rgba(20,18,16,0.24)' : 'rgba(225,222,210,0.2)'; ctx.lineWidth = 0.6 + rand(); const a = rand() * w, b = rand() * h; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(a + (rand() - 0.5) * 60, b + (rand() - 0.5) * 18); ctx.stroke(); }
+    }
+    ctx.restore();
+  };
+  const text = (s, x, y, size, col, max) => { ctx.fillStyle = col; ctx.font = `bold ${size}px ${KO_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y, max); };
+  const person = (x, y, h, col, skirt) => {                                              // 화장실 그림 표시. (x, y) = 머리 꼭대기
+    const u = h / 10; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y + u, u, 0, 7); ctx.fill(); ctx.beginPath();
+    for (const [a, b] of skirt ? [[-1.1, 2.3], [1.1, 2.3], [2.5, 6.8], [1, 6.8], [1, 10], [-1, 10], [-1, 6.8], [-2.5, 6.8]] : [[-1.8, 2.3], [1.8, 2.3], [1.8, 6.2], [1.1, 6.2], [1.1, 10], [-1.1, 10], [-1.1, 6.2], [-1.8, 6.2]]) ctx.lineTo(x + a * u, y + b * u);
+    ctx.fill();
+  };
+  const ban = (x, y, r, col = '#a03028') => {                                            // 금연 표시
+    ctx.fillStyle = '#26221f'; ctx.fillRect(x - r * 0.62, y - r * 0.1, r * 1.1, r * 0.24);
+    ctx.strokeStyle = col; ctx.lineWidth = r * 0.2; ctx.beginPath(); ctx.arc(x, y, r * 0.88, 0, 7); ctx.moveTo(x - r * 0.62, y - r * 0.62); ctx.lineTo(x + r * 0.62, y + r * 0.62); ctx.stroke();
+  };
+  const paper = (x, y, w, h, tilt, col, draw) => {                                       // 유리에 붙인 종이
+    ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(2, 3, w, h); ctx.fillStyle = col; ctx.fillRect(0, 0, w, h); draw(w, h);
+    ctx.fillStyle = 'rgba(96,78,44,0.16)'; ctx.fillRect(0, h * 0.55, w, h * 0.45); ctx.restore();
+  };
+  const drool = (w, h, n, rgb, a) => { for (let i = 0; i < n; i++) { const x = rand() * w, l = h * (0.2 + rand() * 0.75), t = 2 + rand() * 12, g = ctx.createLinearGradient(0, 0, 0, l); g.addColorStop(0, `rgba(${rgb},${a * (0.4 + rand() * 0.6)})`); g.addColorStop(1, `rgba(${rgb},0)`); ctx.fillStyle = g; ctx.fillRect(x, 0, t, l); } };
+  const smear = (w, h, y, n, rgb) => { for (let i = 0; i < n; i++) { const x = w * (0.1 + rand() * 0.8), q = y + (rand() - 0.5) * h * 0.3; ctx.strokeStyle = `rgba(${rgb},${0.05 + rand() * 0.08})`; ctx.lineWidth = 8 + rand() * 16; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, q); ctx.quadraticCurveTo(x + (rand() - 0.5) * 90, q + 30 + rand() * 50, x + (rand() - 0.5) * 70, q + 70 + rand() * 90); ctx.stroke(); } };
+  const film = (rgb) => (w, h) => { drool(w, h, 16, rgb, 0.11); smear(w, h, h * 0.5, 9, rgb); const g = ctx.createLinearGradient(0, h * 0.7, 0, h); g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},0.2)`); ctx.fillStyle = g; ctx.fillRect(0, h * 0.7, w, h * 0.3); };
+  const night = film('150,142,120'), milk = film('74,62,40');
+  const small = (w, h, y, lines, col = 'rgba(40,38,36,0.75)') => { ctx.fillStyle = col; for (let i = 0; i < lines; i++) ctx.fillRect(w * 0.08, y + i * 9, w * (0.6 + rand() * 0.24), 3); };
+  const nosmoke = (x, y, tilt) => paper(x, y, 124, 86, tilt, '#c9c5b8', (w, h) => { text('금연구역', w / 2, 30, 29, '#94302a', w - 10); small(w, h, 56, 2); });
+  const smoking = (x, y) => { ban(x, y, 19, '#8c3a34'); text('NO SMOKING', x + 62, y - 12, 13, 'rgba(150,60,52,0.9)', 80); text('본 건물은', x + 62, y + 3, 11, 'rgba(150,150,150,0.8)'); text('금연 건물입니다', x + 62, y + 16, 11, 'rgba(150,150,150,0.8)'); };
+  at('dark1', '#232a30', (w, h) => { night(w, h); paper(108, 196, 116, 82, 0.03, '#cbc7ba', (a, b) => { text('여교사', a / 2, 28, 28, '#94302a'); text('화장실', a / 2, 58, 25, '#26262a'); }); smoking(120, 312); });
+  at('dark2', '#20262c', (w, h) => {
+    night(w, h); nosmoke(112, 160, -0.015);
+    paper(110, 252, 122, 84, 0.02, '#c9c5b8', (a, b) => { ban(a / 2, 29, 22); ctx.fillStyle = '#8f2d27'; ctx.fillRect(0, b - 28, a, 28); text('흡연금지구역', a / 2, b - 14, 16, '#ddd6c8'); }); smoking(118, 366);
+  });
+  at('frost1', '#a9b0a8', (w, h) => {
+    milk(w, h); nosmoke(62, 236, 0.02); ban(104, 350, 17); small(118, 0, 340, 3); 
+    paper(96, 380, 104, 116, -0.02, '#b39a34', (a, b) => { ctx.fillStyle = '#c9c3ae'; ctx.fillRect(8, 40, a - 16, b - 50); text('바른 사용', a / 2, 22, 19, '#26221a'); small(a, b, 52, 6); });
+  });
+  at('frost2', '#a4aca6', (w, h) => { milk(w, h); smoking(110, 210); paper(150, 330, 74, 52, 0.02, '#a98f3a', (a, b) => small(a, b, 12, 4)); });
+  at('frost0', '#a8afa8', milk);
+  at('topdark', '#262d33', (w, h) => drool(w, h, 5, '150,142,120', 0.12)); at('topfrost', '#9ea69f', (w, h) => drool(w, h, 7, '74,62,40', 0.2));
+  at('steel', '#928f89', (w, h) => { for (let y = 0; y < h; y++) { ctx.fillStyle = rand() < 0.5 ? `rgba(255,255,255,${rand() * 0.09})` : `rgba(0,0,0,${rand() * 0.11})`; ctx.fillRect(0, y, w, 1); } }, 0.6);
+  at('notice', '#cdc9bd', (w, h) => { text('물은 내려도', w / 2, 32, 19, '#2a2a2c'); text('물', w / 2 - 44, 32, 19, '#2f5688'); text('양심은 내리지 맙시다', w / 2, 58, 14, '#2a2a2c', w - 8); }, 0.8);
+  at('tact', '#a8883a', (w, h) => { for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) { const a = (x + 0.5) * w / 6, b = (y + 0.5) * h / 6; ctx.fillStyle = 'rgba(50,36,8,0.55)'; ctx.beginPath(); ctx.arc(a + 1, b + 1.4, 4.6, 0, 7); ctx.fill(); ctx.fillStyle = '#c9a850'; ctx.beginPath(); ctx.arc(a, b, 4, 0, 7); ctx.fill(); } }, 1.3);
+  at('band', '#8ea3b3'); at('picto', '#5f7284', null, 0.6); at('pale', '#c4c6c2', null, 0.6); at('ceramic', '#c2c2bc', (w, h) => drool(w, h, 5, '104,84,46', 0.3), 0.5); at('mud', '#4a4136'); at('rubber', '#23211f', null, 0.4);
+  at('yellow', '#b8921c', (w, h) => { ctx.strokeStyle = 'rgba(40,30,8,0.45)'; ctx.lineWidth = 3; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(w * 0.2, h * (0.3 + i * 0.13)); ctx.lineTo(w * 0.8, h * (0.26 + i * 0.13)); ctx.stroke(); } }, 1.6);
+  for (const [k, name, sub, col, skirt] of [['plateW', '교직원화장실', 'RESTROOM(W)', '#97324a', true], ['plateM', '교직원화장실', 'RESTROOM(M)', '#3c5f8c', false], ['signW', '화장실', 'RESTROOM(W)', '#97324a', true], ['signM', '화장실', 'RESTROOM(M)', '#3c5f8c', false]]) at(k, '#b9b7ad', (w, h) => {
+    ctx.fillStyle = '#3f5a33'; ctx.fillRect(0, 0, w * 0.42, 22); ctx.fillStyle = '#8f5a34'; ctx.fillRect(w * 0.42, 0, w * 0.58, 22); ctx.fillStyle = '#4c7f93'; ctx.fillRect(0, h - 7, w, 7);
+    person(58, 36, 92, col, skirt); text(name, 236, 74, name.length > 4 ? 47 : 58, '#1f1f22', 288); text(sub, 236, 116, 18, '#3a3a3c');
+  });
+  at('marble', '#9b8f86', (w, h) => {                                                    // 청소실 벽: 가로로 긴 대리석 무늬 타일과 검은 띠 (폭 1.6 m, 높이 2.7 m)
+    for (let y = 0; y < 9; y++) for (let x = -1; x < 3; x++) { const v = rand() * 12 - 6; ctx.fillStyle = `rgb(${156 + v},${145 + v},${137 + v})`; ctx.fillRect(x * w / 2.67 + 1.5, y * h / 9 + 1.5, w / 2.67 - 3, h / 9 - 3); }
+    for (let i = 0; i < 26; i++) { ctx.strokeStyle = `rgba(214,206,198,${0.1 + rand() * 0.2})`; ctx.lineWidth = 0.8 + rand() * 1.4; const x = rand() * w, y = rand() * h; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 40, y + (rand() - 0.5) * 30, x + 60 + rand() * 60, y + (rand() - 0.5) * 34); ctx.stroke(); }
+    ctx.fillStyle = '#2a292c'; ctx.fillRect(0, h * 0.4, w, 5); drool(w, h, 12, '70,54,30', 0.24); const g = ctx.createLinearGradient(0, h * 0.7, 0, h); g.addColorStop(0, 'rgba(34,26,14,0)'); g.addColorStop(1, 'rgba(34,26,14,0.55)'); ctx.fillStyle = g; ctx.fillRect(0, h * 0.7, w, h * 0.3);
+  });
+  at('floor', '#2c2723', (w, h) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = rand() * 14 - 7; ctx.fillStyle = `rgb(${92 + v},${82 + v},${71 + v})`; ctx.fillRect(x * w / 4 + 2, y * h / 4 + 2, w / 4 - 4, h / 4 - 4); } stains(ctx, w, h, rand, 10, '20,16,10', 120, 0.5); }, 1.5);
   return tex(c, { repeat: false });
 }
