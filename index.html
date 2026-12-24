@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="build" content="d67cc9e" />
+  <meta name="build" content="88ac155" />
   <title>공포 분위기 테스트 — 교실</title>
   <link rel="stylesheet" href="src/style.css?v=ae37b21a" />
   <script type="importmap">
@@ -11,7 +11,7 @@
       "imports": {
         "three": "./vendor/three/three.module.js?v=5c545450",
         "./src/artprep.js": "./src/artprep.js?v=d454360d",
-        "./src/audio.js": "./src/audio.js?v=b2e837f1",
+        "./src/audio.js": "./src/audio.js?v=e8044ba4",
         "./src/blackout.js": "./src/blackout.js?v=e7088054",
         "./src/ceilinghand.js": "./src/ceilinghand.js?v=a690e391",
         "./src/classroom.js": "./src/classroom.js?v=29cb561b",
@@ -29,13 +29,13 @@
         "./src/glasskit.js": "./src/glasskit.js?v=87b9956e",
         "./src/hallkit.js": "./src/hallkit.js?v=1a9e8671",
         "./src/hallwork.js": "./src/hallwork.js?v=883502a1",
-        "./src/hideout.js": "./src/hideout.js?v=fd335f7e",
+        "./src/hideout.js": "./src/hideout.js?v=48c5382f",
         "./src/homebase.js": "./src/homebase.js?v=85d8e050",
-        "./src/intruder.js": "./src/intruder.js?v=21537649",
+        "./src/intruder.js": "./src/intruder.js?v=cac956a4",
         "./src/items.js": "./src/items.js?v=53a80ac5",
         "./src/lamps.js": "./src/lamps.js?v=90a9fcaa",
         "./src/lurker.js": "./src/lurker.js?v=875d9270",
-        "./src/main.js": "./src/main.js?v=0be9d23d",
+        "./src/main.js": "./src/main.js?v=94158173",
         "./src/maul.js": "./src/maul.js?v=e9a4c174",
         "./src/mirror.js": "./src/mirror.js?v=3f428e74",
         "./src/northhall.js": "./src/northhall.js?v=85611b91",
@@ -48,7 +48,7 @@
         "./src/post.js": "./src/post.js?v=435eeba8",
         "./src/railwindow.js": "./src/railwindow.js?v=c6da76ca",
         "./src/rise.js": "./src/rise.js?v=239e0d0e",
-        "./src/samples.js": "./src/samples.js?v=c7a5d93c",
+        "./src/samples.js": "./src/samples.js?v=4d0ae890",
         "./src/school.js": "./src/school.js?v=f3ed0f75",
         "./src/settings.js": "./src/settings.js?v=a057c1a5",
         "./src/story.js": "./src/story.js?v=0a328c3e",
@@ -106,6 +106,9 @@
         <button data-scene="intro">시작: 의자에서 깨어나기</button>
         <button data-scene="tv">TV가 떨어지고 발소리가 난다</button>
         <button data-scene="visit">숨어서 보기: 들어왔다 나간다</button>
+        <button data-scene="rush">안 숨고 버티면: 스스로 TV 뒤로 숨는다</button>
+        <button data-scene="tvFront">숨은 자리 바로 앞까지 다가와 선다</button>
+        <button data-scene="hush">나간 뒤 문 쪽 벽을 비추면: 발소리가 끊겼다가 다시 멀어진다</button>
         <button data-scene="gone">괴물이 나간 뒤: 교실에서 나가기</button>
       </div>
       <h3>둘러보기</h3>
@@ -123,22 +126,12 @@
         <button data-scene="reveal">교무실: 불을 켜자 코앞에 괴물의 얼굴이 있다</button>
         <button data-scene="model">괴물의 선 모습 둘러보기 (G키로 밝게)</button>
       </div>
-      <h3>죽는 장면</h3>
-      <div class="buttons">
-        <button data-scene="late">못 숨었을 때: 보자마자 달려온다</button>
-        <button data-scene="cameOut">숨었다 나왔을 때: 비추다 달려온다</button>
-        <button data-scene="light">손전등을 켰을 때: 천천히 온다</button>
-        <button data-scene="lured">나간 뒤 문 쪽을 비췄을 때: 되돌아 뛰어온다</button>
-        <button data-scene="opened">나간 뒤 바로 문을 열었을 때 (E로 열기)</button>
-      </div>
       <h3>점프 스퀘어만</h3>
       <div class="buttons">
         <button data-scene="maul">괴물에게 잡혔을 때: 등 뒤에서 낚아채 얼굴을 들이민다</button>
         <button data-scene="ceiling">열쇠 찾고 교무실에서 나와 오른쪽 보기: 천장의 손</button>
         <button data-scene="keys">교무실 열쇠가 든 곳 앞 (누를 때마다 바뀜)</button>
         <button data-scene="tile">손전등이 꺼진 복도: 천장 타일 떨어지기 (앞으로 걸어가기)</button>
-        <button data-scene="grab">달려와서 덮치기</button>
-        <button data-scene="grabHidden">불이 꺼지고 틈새로 덮치기</button>
       </div>
       <p class="note">누르면 바로 시작합니다. 화면이 멈춰 있으면 화면을 한 번 클릭하세요. Esc를 누르면 다시 고를 수 있습니다.</p>
     </details>
@@ -168,7 +161,7 @@
 
   <div id="eyes"><div class="lid top"></div><div class="lid bottom"></div></div>
   <div id="fade"></div>
-  <div id="death"><p class="title">사망</p><p class="again">클릭 또는 Enter — 다시 숨기</p></div>
+  <div id="death"><p class="title">사망</p><p class="again">클릭 또는 Enter — 다시 보기</p></div>
   <div id="skip">Enter 건너뛰기</div>
   <div id="objective"><span class="label">목표</span><span class="text"></span></div>
   <div id="quickbar"></div>
@@ -176,6 +169,6 @@
   <div id="closeup"><div class="body"></div><div class="tip"></div><div class="cursor"></div></div>
   <div id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=0be9d23d"></script>
+  <script type="module" src="./src/main.js?v=94158173"></script>
 </body>
 </html>

@@ -4,7 +4,6 @@
 
 | 파일 | 내용 | 출처 |
 | --- | --- | --- |
-| `throat.mp3` | 잡혀서 죽을 때 (원본 그대로) | Rotten Zombie Death (scorpion67890) https://freesound.org/s/151710/ |
 | `scream.mp3` | 괴물이 얼굴을 들이밀 때의 비명 (앞의 빈 곳을 자르고 크기를 맞춘 것) | Zombie Demon Scream (Wakerone) https://freesound.org/s/435651/ |
 | `scrape.mp3` | 비명에 섞이는 쇠 긁는 소리 (둘을 겹쳐 크기를 맞춘 것) | Screeching Metal (Robo9418) https://freesound.org/s/840330/ , Metal Scrape (magnuswaker) https://freesound.org/s/530075/ |
 | `lub.mp3` `dub.mp3` | 심장 '쿵-쿵'의 첫 박과 둘째 박 | SHORT HEART BEATS CLEAN (metrostock99) https://freesound.org/s/141624/ |

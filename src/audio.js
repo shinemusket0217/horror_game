@@ -387,17 +387,7 @@ export function tvCrashSound(pos) {
   sample(a, a.currentTime + 0.005, place(a, pos, { ref: 4, life: 2.4 }), 'tvfall', { gain: 0.65 });
 }
 
-// ── 잡혀서 죽을 때 ── 목이 끓는 녹음을 그대로 튼다. 앞에 0.1초쯤 비어 있어서, 손이 뻗기 시작할 때 틀면 얼굴에 닿는 순간 터진다
 let deathOut = null;
-export function grabSound() {
-  const a = ac();
-  if (!a) return;
-  stopDeathSound();
-  deathOut = a.createGain();
-  deathOut.gain.value = 0.9;
-  deathOut.connect(speaker(a));
-  sample(a, a.currentTime, deathOut, 'throat');
-}
 // ── 괴물이 얼굴을 들이밀 때 ── 비명 녹음에, 한 옥타브 가까이 낮춘 같은 비명과 바닥을 치는 낮은 '쿵'을 겹친다
 export function maulSound() {
   const a = ac();

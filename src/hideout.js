@@ -10,6 +10,10 @@ import { TvStatic } from './tvstatic.js';
 export const TV = { w: 1.9, h: 1.1, d: 0.06, x: -3.2, y: 2.0 };
 export const CHARGER = { x0: -3.3, x1: -2.3, h: 1.0, depth: 0.45 };   // 충전함 (교실마다 같은 자리)
 
+// 숨어서 내다보는 틈의 위쪽을 덮는 어둠 (교무실의 괴물을 가리던 막과 같은 것: lurker.js). TV 오른쪽 끝에 세운 검은 막이라
+// 멀리 앞문에 있든 코앞에 있든 허리 위로는 안 보인다. soft~full(높이, m) 사이에서 옅은 데서 새까만 데로 이어진다
+const DARK = { x: -2.07, soft: 0.49, full: 0.62, top: 2.6 };
+
 const TILT = 0.38;              // 다 떨어진 뒤 기댄 각도 (바닥에서 세운 상태 기준)
 const SKEW = 0.07;              // 오른쪽 끝이 앞으로 나온 각도
 const LEFT = -4.0;              // 떨어진 TV의 왼쪽 끝
@@ -64,6 +68,17 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
     const [a, b] = [-1, 1].map((s) => new THREE.Vector3(s * TV.w * 0.47, TV.h / 2, TV.d / 2).applyMatrix4(g.matrix).setY(0));
     burst.start(a, b);
   };
+  const shades = new Uint8Array(4 * 64), tall = DARK.top - DARK.soft;
+  for (let i = 0; i < 64; i++) shades[i * 4 + 3] = 255 * ease(i / 60);
+  const fade = new THREE.DataTexture(shades, 1, 64);
+  fade.minFilter = fade.magFilter = THREE.LinearFilter; fade.needsUpdate = true;
+  const veil = new THREE.PlaneGeometry(2, tall), up = veil.attributes.uv;
+  for (let i = 0; i < 4; i++) up.setY(i, up.getY(i) * tall / (DARK.full - DARK.soft));
+  const dark = new THREE.Mesh(veil, new THREE.MeshBasicMaterial({ map: fade, transparent: true, depthWrite: false, fog: false }));
+  dark.position.set(DARK.x, DARK.soft + tall / 2, fz + 1.02); dark.rotation.y = -Math.PI / 2;
+  dark.renderOrder = 8;                 // 빛줄기와 눈부심까지 덮는다
+  dark.userData.dynamic = true; dark.visible = false;
+  scene.add(dark);
   const rest = restPose(fz);
   const euler = new THREE.Euler(0, 0, 0, 'YXZ'), edge = new THREE.Vector3();
   // 자세 = 아래 모서리 가운데(pivot)의 자리 + 넘어간 각도(tip) + 좌우 기울기(roll) + 비틀림(skew)
@@ -119,6 +134,7 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
     collider: { x: rest.x, z: rest.z, hx: TV.w / 2, hz: 0.24, rot: -SKEW },
     onCreak: () => {}, onFizz: () => {}, onSlam: () => {}, onHit: () => {}, onCrash: () => {},
     get mode() { return mode; },
+    shade(on) { dark.visible = on; },     // 숨어 있는 동안만
     loosen() { if (mode === 'hung') { mode = 'loose'; t = 0; this.onCreak(); } },
     fall() {
       if (mode !== 'hung' && mode !== 'loose') return;
@@ -180,9 +196,8 @@ export function buildHideout(scene, { fz, screen, crack, bracket, glass }) {
     box: new THREE.Box3(new THREE.Vector3(-4.5, 0, fz), new THREE.Vector3(CHARGER.x1, 1.15, fz + 1.0)),
     frame: scene,
     eye: new THREE.Vector3(-3.46, 0.5, fz + 0.5),          // 웅크린 눈 자리: 충전함과 TV 사이 틈 바로 뒤 (TV에 더 붙으면 화면이 TV를 뚫는다)
-    look: new THREE.Vector3(4.55, 1.35, -3.4),             // 바라보는 앞문
+    look: new THREE.Vector3(4.55, 0.6, -3.4),              // 바라보는 앞문 아래쪽
     exit: new THREE.Vector3(-3.1, 0, fz + 1.35),           // 나와서 서는 자리
-    front: { x: -1.75, z: -3.7 },                          // 들켰을 때 사람이 와서 서는 자리 (틈새로 보이는 곳)
     inside: (x, z) => Math.abs(x) < 4.5 && Math.abs(z) < 4.5,
   };
   return hideout;
