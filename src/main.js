@@ -796,7 +796,7 @@ const inOffice = (v) => cellBox.frame.worldToLocal(new THREE.Vector3(v.x, 0, v.z
 // 불이 켜지면 몸을 일으켜 걸어 나온다 (rise.js). 시선도 걸음도 붙들지 않는다
 const rise = lurker ? new Rise(lurker, {
   route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); body.hx = was; return path && path.map(inOffice); },
-  step: (p) => distantStep(offOffice(p).setY(room.groundY + 0.1)),      // 1-11에 걸어 들어올 때와 같은 발소리
+  step: (p, pace) => distantStep(offOffice(p).setY(room.groundY + 0.1), pace > 0.6),      // 1-11에 걸어 들어올 때와 같은 발소리
 }) : null;
 const DOORWAY = officeDoor && lurker ? inOffice(officeDoor.position).add(new THREE.Vector3(0.1, 0, -0.75)) : null;      // 플레이어가 나가면 문 앞까지 온다
 const POST = { x: 0.2, z: 4.2, aisle: 3.4 };
@@ -833,6 +833,7 @@ function updateLurker(dt) {
   if (lurker.seen && !lurker.standing) {      // 책상 사이 통로까지는 따라 들어가지 않고 문 쪽에서 기다린다 (길을 막아 버리면 나올 수가 없다)
     const me = inOffice(player.pos), post = !lurker.inside(player.pos) ? DOORWAY : me.z < POST.aisle ? POST : null;
     if (post) rise.update(dt, post, 0.1, me); else rise.update(dt, me);
+    lurker.quick = mix(1.6, 5, rise.pose);      // 빨리 걸을 때는 고개도 얼른 따라온다
   }
   lurker.update(dt, camera.position);
   stare.on = lurker.seen; if (stare.on) stare.at.copy(lurker.face);

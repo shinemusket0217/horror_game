@@ -85,6 +85,6 @@ export class Lurker {
     const { head, body } = this, t = body.worldToLocal(this._t.copy(eye)).sub(body.worldToLocal(head.getWorldPosition(new THREE.Vector3()))), clamp = (v, a) => Math.max(-a, Math.min(a, v));
     const yaw = clamp(Math.atan2(t.x, t.z), 0.9), pitch = clamp(NOD - Math.atan2(t.y - 0.04, Math.hypot(t.x, t.z)), 0.75);
     this._q.setFromEuler(new THREE.Euler(pitch, yaw, TILT, 'YXZ')).premultiply(this.above(head).invert());
-    if (snap) head.quaternion.copy(this._q); else head.quaternion.slerp(this._q, 1 - Math.exp(-dt * 1.6));
+    if (snap) head.quaternion.copy(this._q); else head.quaternion.slerp(this._q, 1 - Math.exp(-dt * (this.quick || 1.6)));
   }
 }
