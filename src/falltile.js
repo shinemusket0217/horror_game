@@ -3,7 +3,7 @@ import { SparkShower } from './lamps.js';
 import { TEX as T, merge, tube } from './classroom.js';
 import { rng } from './textures.js';
 
-// 복도 천장의 타일 한 장. 떨어지기 전에는 천장과 똑같아서 비스듬히 비춰도 티가 나지 않는다. 다가가면 떨어져 바닥에서 깨지고, 그 구멍에서 전선이 툭 늘어져 흔들리며 스파크가 튄다.
+// 복도 천장의 타일 한 장. 손전등이 꺼진 뒤에만 떨어진다 (main.js의 updateTile). 떨어지기 전에는 천장과 똑같아서 비스듬히 비춰도 티가 나지 않는다. 다가가면 떨어져 바닥에서 깨지고, 그 구멍에서 전선이 툭 늘어져 흔들리며 스파크가 튄다.
 // 떨어진 뒤에는 조각과 전선이 그대로 남고, 가끔 약하게 스파크가 튄다. (구멍과 그 속은 school.js, corridor.js가 만든다)
 // 원점 = 구멍 가운데의 천장 면, +x = 1-11 쪽(보통 걸어오는 쪽)
 export const FALL_SPOT = { x: 81.3, z: 59.1 };    // 이 좌표를 덮는 빠진 타일 자리를 쓴다

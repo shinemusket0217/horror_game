@@ -914,9 +914,9 @@ function resetPeek() { seenHand = 0; peeked = false; ceilingHand?.off(); }
 
 // ── 복도 천장에서 떨어지는 타일 ── 바로 앞 타일쯤 다가가면 떨어지고, 전선이 늘어지며 스파크가 튄다 (한 번만)
 const fallTile = room.fallTile ? new FallTile(scene, room.fallTile.at, room.fallTile.height, room.fallTile.ceiling, { onCrack: tileCrackSound, onCrash: tileCrashSound }) : null;
-function updateTile(dt) {
+function updateTile(dt) {      // 손전등이 꺼진 뒤 교무실로 돌아가는 길에 떨어진다. 그 전에는 지나가도 그대로 있다
   const { pos, vel } = player;
-  if (!hide.on) fallTile.approach(pos, Math.hypot(vel.x, vel.y));
+  if (!hide.on && (blackout.dark || blackout.state === 'done')) fallTile.approach(pos, Math.hypot(vel.x, vel.y));
   fallTile.update(dt, sparkEnv, Math.hypot(pos.x - fallTile.at.x, pos.z - fallTile.at.z));
 }
 
@@ -1088,11 +1088,12 @@ const SCENES = {
     player.yaw = Math.atan2(stand.x - look.x, stand.z - look.z);
     player.pitch = Math.atan2(look.y - stand.y, Math.hypot(stand.x - look.x, stand.z - look.z));
   },
-  tile() {                                                // 복도 서쪽 끝 가까이: 앞으로 걸어가면 떨어진다
-    SCENES.gone();
+  tile() {                                                // 손전등이 꺼진 채 교무실로 가는 길: 앞으로 걸어가면 떨어진다
+    SCENES.gone(); holdLight();
     if (!fallTile) return;
-    player.pos.set(fallTile.at.x + 3.6, 0, fallTile.at.z + 0.1);
-    player.yaw = Math.PI / 2; player.pitch = 0.05;
+    quickbar.remove('battery'); blackout.start(); blackout.dud = true; blackout.kill(); openWay();
+    player.pos.set(fallTile.at.x - 3.6, 0, fallTile.at.z + 0.1);
+    player.yaw = -Math.PI / 2; player.pitch = 0.05;
   },
   shutter() {                                             // 중앙 계단 앞. 누를 때마다 방화 셔터를 올리고 내린다
     if (!SCENES.shutter.on) SCENES.gone();
