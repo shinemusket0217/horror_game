@@ -411,6 +411,7 @@ export function buildFloor(scene, map, floorNo) {
   };
   // ── 회색 상자 방 안 채우기 ──
   let caveIn = null;           // 무너질 복도 천장 (cavein.js)
+  let wallFall = null;         // 홈베이스 서쪽 통로에서 사물함과 같이 넘어질 벽 (wallfall.js)
   let pillarFall = null;       // 부러질 기둥과 그 둘레의 천장 (pillarfall.js)
   let fallTile = null;         // 다가가면 떨어지는 천장 타일의 자리 (falltile.js)
   const ceilingHoles = [];     // 타일이 아예 빠진 구멍의 가운데 (ceilinghand.js가 쓴다)
@@ -706,7 +707,7 @@ export function buildFloor(scene, map, floorNo) {
     if (studio) extras.push(...buildArtRoom(scene, { room: studio, Y, CH, T, depth: studio.z + t2 - northZ, win: RAIL_WINDOW, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables }).extras);
     if (home) {
       const built = buildHomeBase(scene, { scale, Y, CH, T, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables, shards, barrier: F.barriers.find((b) => b.name === '비상문'), shutter });
-      extras.push(...built.extras); updaters.push(built.update); mirror = built.mirror;
+      extras.push(...built.extras); updaters.push(built.update); mirror = built.mirror; wallFall = { plan: built.wallFall, Y, H: CH, ceiling: M.ceiling, colliders };
     }
     if (rest) { const built = buildRestFront(scene, { plan: rest, Y, CH, wall: M.wall, wood: M.wood, skirting: M.skirting, colliders, interactables }); extras.push(...built.extras); updaters.push(built.update); }
     for (const w of boarded) {
@@ -966,7 +967,7 @@ export function buildFloor(scene, map, floorNo) {
     ceilingHoles,
     fallTile,
     caveIn,
-    pillarFall,
+    pillarFall, wallFall,
     zones: prefabs.map((p) => ({ ...p.zone, name: p.room.name, lit: p.lit, link: p.link })),
     dustBounds(sp) {
       const r = sp.room;

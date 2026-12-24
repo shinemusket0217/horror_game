@@ -34,10 +34,12 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
   let side = new THREE.Matrix4();
   const bins = zones.map(() => ({}));
   const roots = zones.map((name) => { const g = new THREE.Group(); g.position.y = Y; g.userData.cluster = name; scene.add(g); g.updateMatrixWorld(true); return g; });
-  const _c = new THREE.Vector3();
+  const _c = new THREE.Vector3(); let caught = null;
+  const grab = (fn) => { const out = caught = []; fn(); caught = null; return out; };      // fn이 만드는 것을 합치지 않고 [재질 이름, 지오메트리]로 돌려준다 (나중에 움직일 것)
   const put = (k, geo, at) => {
     if (at) geo.applyMatrix4(at);
     geo.applyMatrix4(side); geo.computeBoundingBox();
+    if (caught) { caught.push([k, geo]); return; }
     geo.boundingBox.getCenter(_c);
     const b = bins[zoneAt(_c.x, _c.z)];
     (b[k] ||= []).push(geo);
@@ -165,9 +167,10 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
   };
 
   // ── 사물함 ── a~b를 폭 w쯤의 칸으로 나눈다. tiers: 한 줄에 몇 층, kinds: 칸 색을 고르는 함수
+  const skin = (geo, name) => put(HOME_SHEET.cells[name] ? 'home' : 'locker', cell(geo, name));
   const locker = (a, b, d0, depth, h, w, tiers, kinds, skinned = 'side') => {
     const n = Math.round((b - a) / w), u = (b - a) / n, foot = 0.06, top = 0.025, H = (h - foot - top) / tiers, d1 = d0 + depth;
-    const body = (geo, name) => { const n = name === 'side' ? skinned : name; put(HOME_SHEET.cells[n] ? 'home' : 'locker', cell(geo, n)); };
+    const body = (geo, name) => skin(geo, name === 'side' ? skinned : name);
     body(slab(a, b, foot, h, d0, d1 - 0.02), 'side'); body(slab(a + 0.01, b - 0.01, 0, foot, d0, d1 - 0.05), 'side');
     body(slab(a - 0.008, b + 0.008, h - top, h, d0, d1 + 0.008), 'side');
     for (let i = 0; i < n; i++) for (let t = 0; t < tiers; t++) {
@@ -217,6 +220,6 @@ export function hallWork(scene, { Y, CH, rand, names = [''], zones, zoneAt, wall
   };
   return {
     M, std, updates, roots, SKIN, CH, at: (m) => { side = m; }, get side() { return side; },
-    put, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, leafDoor, steelDoor, plate, locker, beige, two, extinguisher, face, flush, ...kit,
+    put, grab, skin, slab, old, beam, pane, block, crack, cracks, base, cell, frameAt, toWorld, locked, mount, leafDoor, steelDoor, plate, locker, beige, two, extinguisher, face, flush, ...kit,
   };
 }

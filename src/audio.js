@@ -351,6 +351,19 @@ export function pillarFallSound(pos) {
   sample(a, a.currentTime + 0.005, place(a, pos, { ref: 5, max: 1.3, life: 4, boom: 0.5 }), 'pillar_fall', { gain: 0.4 });
 }
 
+// 홈베이스의 사물함이 벽과 같이 넘어진다: 벽에 금이 가며 사물함이 덜컹거리고, 맞은편을 치며 쏟아진다
+export function lockerCrackSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 5, max: 1.3, life: 3, boom: 0.2 });
+  sample(a, t, out, 'pillar_crack', { gain: 0.34, rate: 1.12 }); sample(a, t + 0.04, out, 'locker_rattle', { gain: 0.5 });
+}
+export function lockerFallSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 5, max: 1.3, life: 6, boom: 0.45 }), 'locker_fall', { gain: 0.9 });
+}
+
 // 천장 구멍으로 손이 끌려 들어간다: 마른 살이 타일을 '스윽' 스치고, 위에서 '톡, 드득' 하고 멀어진다
 export function slipSound(pos) {
   const a = ac();

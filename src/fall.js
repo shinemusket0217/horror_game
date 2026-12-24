@@ -3,7 +3,7 @@ import { merge, tube, part } from './classroom.js';
 import { concreteTexture, dustPuffTexture } from './textures.js';
 import { project } from './debris.js';
 
-// 천장이 무너지는 장면의 공용 장치 (cavein.js, pillarfall.js가 이어받는다)
+// 천장이 무너지는 장면의 공용 장치 (cavein.js, pillarfall.js, wallfall.js가 이어받는다)
 //   떨어지는 조각은 저마다 '처음 자리'와 '끝난 자리'가 정해져 있고, 그 사이를 중력대로 떨어져 한 번 튀고 멎는다. 같은 재질끼리 한 덩어리로 그리고, 움직이는 동안만 꼭짓점을 옮긴다
 // 좌표: 가로·세로는 월드, y는 바닥에서 높이
 const G = 9.8, CELL = 0.6;                                  // 천장 타일 한 칸

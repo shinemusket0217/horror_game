@@ -41,11 +41,21 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
   // ── 서쪽 통로의 벽: 골목, 세면실, 막힌 방 ──
   const wx = 43.878, wi = wx - 0.2, nz = 48.06, ww = plan.wash.x + OUT;                 // 통로 쪽 벽면, 안쪽 면, 홈베이스 북쪽 벽, 세면실 서쪽 벽
   solid(42.24, wx, nz + 0.08, 48.53); solid(wx, 44.4, nz, 48.53);                      // 골목 북쪽 벽과 모서리 기둥
-  solid(42.24, 42.44, 48.53, 51.7); solid(ww, wi, 51.7, 51.9, false);                  // 골목 서쪽 벽, 골목과 세면실 사이
-  solid(wi, wx, 50.06, 52.72); solid(wi, wx, 54.08, 56.45); solid(ww, wi, 54.35, 54.55, false); solid(ww, wx, 56.45, 56.65);
+  solid(42.24, 42.44, 48.53, 51.7);                                                    // 골목 서쪽 벽
+  // 달아나는 길에 사물함과 같이 통로로 넘어지는 벽 (wallfall.js): 사물함 뒤(z0 남쪽)와, 거기 이어진 골목·세면실 사이 벽의 끝(x0 동쪽). 이 부분은 따로 모아 둔다
+  const F = { wx, wi, z0: 50.8, z1: 52.72, x0: 41.8, za: 51.7, zb: 51.9, stay: { x: 42.74, z: 51.2 }, wall: [], gone: [] }, loose = (fn) => F.wall.push(...K.grab(fn));
+  old('wall', slab(ww, F.x0, 0, CH, F.za, F.zb)); old('wall', slab(wi, wx, 0, CH, 50.06, F.z0)); put('skirting', slab(wi - 0.012, wx + 0.012, 0, 0.1, 50.06 - 0.012, F.z1 + 0.012));
+  loose(() => { old('wall', slab(F.x0, wi, 0, CH, F.za, F.zb)); old('wall', slab(wi, wx, 0, CH, F.z0, F.z1)); });
+  block(ww, F.stay.x, F.za, F.zb); block(wi, wx, 50.06, F.stay.z); F.gone.push(block(F.stay.x, wi, F.za, F.zb), block(wi, wx, F.stay.z, F.z1));
+  solid(wi, wx, 54.08, 56.45); solid(ww, wi, 54.35, 54.55, false); solid(ww, wx, 56.45, 56.65);
   solid(wx, 44.43, 56.08, 56.65);                                                      // 남쪽 모서리 기둥
-  for (const z of [52.68, 54.04]) put('steel', slab(wi - 0.015, wx + 0.015, 0, CH, z, z + 0.08));      // 세면실 입구의 스테인리스
-  face(wx, 52.68, wx, 50.06, false); face(44.4, nz, 52.94, nz, false);                 // 파랑 / 흰 줄 / 회색으로 칠한 벽
+  put('steel', slab(wi - 0.015, wx + 0.015, 0, CH, 54.04, 54.12)); loose(() => put('steel', slab(wi - 0.015, wx + 0.015, 0, CH, 52.68, 52.76)));      // 세면실 입구의 스테인리스
+  for (const [k, geo] of K.grab(() => face(wx, 52.68, wx, 50.06, false))) {
+    if (k === 'paint') { at(east(wx)); const strip = (a, b) => old('paint', new THREE.PlaneGeometry(b - a, CH).translate((a + b) / 2, CH / 2, K.SKIN)); strip(-F.z0, -50.06); loose(() => strip(-52.68, -F.z0)); at(NONE); }
+    else if (k !== 'skirting' && geo.boundingBox.max.z > F.z0 + 0.1) F.wall.push([k, geo]);
+    else put(k, geo);
+  }
+  face(44.4, nz, 52.94, nz, false);                 // 파랑 / 흰 줄 / 회색으로 칠한 벽
   at(east(wx)); cracks(-56.05, -54.1, 0, 1.0, CH);
   at(NONE);
   blackFloor(wx, 45.2, 48.53, 56.65); blackFloor(51.9, 52.94, 48.5, 50.12);
@@ -54,15 +64,15 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
   floorCell('hazard', wx - 0.16, wx - 0.05, 48.98, 50.0, Math.PI / 2);
   at(south(48.53)); locker(42.46, 43.1, 0.006, DP, 1.72, 0.32, 2, two);
   at(east(42.44)); cracks(-51.6, -49.05, 0);
-  at(north(51.7)); crack(-43.0, 1.5, 0, 1.0);
+  at(north(51.7)); loose(() => crack(-43.0, 1.5, 0, 1.0));
   at(NONE);
   put('sheet', paint(part(0.2, 0.002, 0.145, 42.95, 0.006, 51.1, 0, 0.7), 'white'));
 
   // ── 세면실 ──
   const tiles = (a, b, y0 = 0, y1 = CH) => { const g = new THREE.PlaneGeometry(b - a, y1 - y0).translate((a + b) / 2, (y0 + y1) / 2, 0.006), p = g.attributes.position; for (let i = 0; i < 4; i++) g.attributes.uv.setXY(i, p.getX(i) / 2.4, p.getY(i) / 2.4); put('tile', g); };
-  at(south(51.9)); tiles(ww, wi); crack(40.3, 2.0, 0.008, 0.8);
+  at(south(51.9)); tiles(ww, F.x0); loose(() => tiles(F.x0, wi)); crack(40.3, 2.0, 0.008, 0.8);
   at(north(54.35)); tiles(-wi, -ww);
-  at(west(wi)); tiles(51.9, 52.68); tiles(54.12, 54.35);
+  at(west(wi)); loose(() => tiles(51.9, 52.68)); tiles(54.12, 54.35);
   at(east(ww));
   { const { z0, z1, y0, y1 } = plan.wash; tiles(-54.35, -z1); tiles(-z0, -51.9); tiles(-z1, -z0, 0, y0); tiles(-z1, -z0, y1, CH); railWindow(put, { L: -z1, R: -z0, y0, y1, depth: OUT, pairs: 1, upper: true, cracks: [[1, false, 0.6, 1.2]], boards: 77 }); }
   at(south(51.9));
@@ -86,7 +96,10 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
 
   // ── 통로와 북쪽 벽의 사물함 ──
   at(east(wx));
-  locker(-52.55, -51.27, 0.012, DP, 1.72, 0.32, 2, two); locker(-51.22, -50.36, 0.012, 0.4, 0.98, 0.43, 1, white, 'wside'); locker(-55.98, -55.06, 0.012, DP, LOW, 0.46, 1, beige);
+  F.locker = { x0: wx + 0.012, x1: wx + 0.012 + DP, z0: 51.27, z1: 52.55, h: 1.72, geos: K.grab(() => locker(-52.55, -51.27, 0.012, DP, 1.72, 0.32, 2, two)) }; F.gone.push(colliders.at(-1));
+  F.book = (name, w, h, d) => paint(part(w, h, d, 0, 0, 0), name);
+  F.leaf = (name, w, h) => K.grab(() => K.skin(part(0.016, h, w, 0, 0, 0), name));      // 넘어지면서 열리는 문짝
+  locker(-51.22, -50.36, 0.012, 0.4, 0.98, 0.43, 1, white, 'wside'); locker(-55.98, -55.06, 0.012, DP, LOW, 0.46, 1, beige);
   at(south(nz));
   locker(44.44, 48.0, 0.012, 0.42, LOW, 0.445, 1, white, 'wside'); locker(48.04, 52.9, 0.012, 0.42, LOW, 0.445, 1, beige);
   home(slab(46.1, 49.4, 1.1, 2.26, 0.006, 0.04), 'wside'); flat(new THREE.PlaneGeometry(3.3, 1.16).translate(47.75, 1.68, 0.042), 'wboard');
@@ -300,7 +313,7 @@ export function buildHomeBase(scene, { scale: S, Y, CH, T: OUT, wall, wood, skir
   const near = { x0: 38.7, x1: 61.3, z0: 48, z1: 60.9 };
   return {
     extras: [{ name: '홈베이스', cluster: 'home', ...near }, { name: '중앙 계단', cluster: 'stairs', x0: px, x1: ST.x1, z0: ST.z0, z1: ST.z1, show: () => shutter.open }],
-    mirror,
+    mirror, wallFall: { ...F, M },
     update: (dt) => { for (const u of K.updates) u(dt); },
   };
 }

@@ -33,6 +33,8 @@ export class Player {
     this.rooted = false;  // 걸음만 멈춘다 (둘러볼 수는 있다)
     this.leash = null;    // 시선을 붙들어 두는 방향 { yaw, pitch, x, y } (x, y: 벗어날 수 있는 각도)
     this.frozen = false;  // 물건을 가까이 보는 동안 (closeup.js): 시선과 걸음을 멈춘다
+    this.rise = null;     // 자리마다 더 딛고 올라서는 높이 (x, z) → m. 무너진 벽의 밑동을 넘을 때
+    this.lift = 0;
     this.noclip = false;  // 벽 통과 (맵 둘러보기용)   // 발이 바닥에 닿을 때마다 불린다 ({ running })
 
     document.addEventListener('mousemove', (e) => {
@@ -97,7 +99,8 @@ export class Player {
     const amp = this.crouch ? 0 : Math.min(v / RUN, 1) * (running ? 0.045 : 0.03);
     this.bob += (Math.sin(this.bobPhase * 2) * amp - this.bob) * Math.min(1, dt * 12);
 
-    this.camera.position.set(this.pos.x, this.groundY + this.eye * (1 - CROUCH_DROP * this.crouchK) + this.bob, this.pos.z);
+    this.lift += ((this.rise?.(this.pos.x, this.pos.z) || 0) - this.lift) * (1 - Math.exp(-dt * 14));
+    this.camera.position.set(this.pos.x, this.groundY + this.lift + this.eye * (1 - CROUCH_DROP * this.crouchK) + this.bob, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bobPhase) * amp * 0.15, 'YXZ');
     this.speed = v;
     this.running = running && v > WALK + 0.2;

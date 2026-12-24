@@ -25,3 +25,5 @@
 | `door_break.mp3` | 1-7 뒷문이 부서질 때 | Wooden Door breaks (Saladsounds) https://freesound.org/s/723974/ |
 | `pillar_crack.mp3` | 1-6 앞 기둥에 금이 갈 때 (둘을 겹치고 음높이를 낮춘 것) | VSH-38-pop-concrete wall-med (newagesoup) https://freesound.org/s/369138/ , Cracking Earthquake (uagadugu) https://freesound.org/s/222521/ |
 | `pillar_fall.mp3` | 부러진 기둥이 바닥을 칠 때 (둘을 겹치고 음높이를 낮춘 것) | Rock destroy (Bertsz) https://freesound.org/s/524312/ , VSH-38-pop-concrete wall-med 위와 같음 |
+| `locker_rattle.mp3` | 홈베이스의 사물함이 벽에 밀려 덜컹거릴 때 (둘을 겹친 것) | Locker (justeluis) https://freesound.org/s/185053/ , CrashingMetalObjects (Sclolex) https://freesound.org/s/178202/ |
+| `locker_fall.mp3` | 사물함과 벽이 통로로 넘어질 때 (넷을 겹치고 음높이를 낮춘 것) | snd_metal_smash (gristi) https://freesound.org/s/562198/ , CrashingMetalObjects 위와 같음, Big falling debris (crash) (xkeril) https://freesound.org/s/703247/ , Bricks/Stones/Rocks/Gravel Falling (iwanPlays) https://freesound.org/s/567249/ |
