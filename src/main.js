@@ -859,7 +859,8 @@ function updateTile(dt) {      // 손전등이 꺼진 뒤 교무실로 돌아가
 }
 
 // ── 1-7 앞 복도가 무너진다 ── 괴물을 보고 달아나는 길에, 눈앞에서 천장이 내려앉아 앞을 막고 1-7의 뒷문에 구멍이 뚫린다 (한 번만)
-const cavein = room.caveIn ? new CaveIn(scene, { ...room.caveIn, door: (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'back' && it.room === room.caveIn.room) },
+const cavein = room.caveIn ? new CaveIn(scene, { ...room.caveIn, door: (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'back' && it.room === room.caveIn.room),
+  exit: (room.interactables || []).find((it) => it.kind === 'door' && it.which === 'front' && it.room === room.caveIn.exit) },
   { onStart: caveRumbleSound, onCrash: caveCrashSound, onSmash: doorBreakSound }) : null;
 if (cavein) { for (const t of cavein.textures) renderer.initTexture(t); cavein.reset(); }      // 무너지는 순간 멈칫하지 않게 질감을 미리 올린다
 let caveReady = false;                     // 장면 보기: 괴물을 보지 않았어도 무너진다

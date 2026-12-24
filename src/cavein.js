@@ -16,9 +16,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), quat = (x, y, z) 
 const _v = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), ONE = V(1, 1, 1), UP = V(0, 1, 0), X = V(1, 0, 0), Z = V(0, 0, 1);
 
 export class CaveIn {
-  // area: 무너질 천장 { x0, x1, z0, z1 } (타일 칸에 맞춘 자리), side: 복도 양쪽 벽 [북, 남], Y: 바닥, H: 천장 높이, door: 부서질 문 (classroom.js의 interactable)
-  constructor(scene, { area, side, Y, H, ceiling, colliders, door }, { onStart, onCrash, onSmash } = {}) {
-    Object.assign(this, { area, side, H, door, onStart, onCrash, onSmash });
+  // area: 무너질 천장 { x0, x1, z0, z1 } (타일 칸에 맞춘 자리), side: 복도 양쪽 벽 [북, 남], Y: 바닥, H: 천장 높이, door: 부서질 문 (classroom.js의 interactable), exit: 달아나는 길 끝의 문. 무너지면 열려 있다 (그 전에는 잠겨 있어서 미리 들어가 볼 수 없다)
+  constructor(scene, { area, side, Y, H, ceiling, colliders, door, exit }, { onStart, onCrash, onSmash } = {}) {
+    Object.assign(this, { area, side, H, door, exit, onStart, onCrash, onSmash });
     const root = this.root = new THREE.Group(), r = this.r = rng(4177), std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.95, ...o });
     root.position.y = Y; root.userData.dynamic = true;
     const concrete = std({ map: concreteTexture() });
@@ -377,7 +377,7 @@ export class CaveIn {
     for (const p of this.puffs) p.m.visible = false;
     for (const b of this.blocks) b.hx = -1;
     this._shove();
-    this.door?.wreck?.(false);
+    this.door?.wreck?.(false); this.exit?.shut();
   }
   // from: 플레이어 자리, speed: 이쪽(서쪽)으로 오는 빠르기 (m/s)
   approach(from, speed) { if (this.t < 0 && from.x - this.area.x1 < STAND + max(0, speed) * LEAD) this.start(); }
@@ -385,6 +385,7 @@ export class CaveIn {
     if (this.t >= 0) return;
     this.t = 0; this.lid.visible = false; this.hollow.visible = this.falling.visible = true;
     this.blocks[0].hx = this.blocks[0].on;
+    if (this.exit) { this.exit.slide(1); this.exit.enabled = false; }
     this._move(true);
     this.onStart?.(_v.set((this.area.x0 + this.area.x1) / 2, this.root.position.y + this.H, (this.side[0] + this.side[1]) / 2));
   }

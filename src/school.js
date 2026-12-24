@@ -652,7 +652,7 @@ export function buildFloor(scene, map, floorNo) {
     for (const o of plan.spots) if (o.type === 'miss' && !o.falling) ceilingHoles.push({ x: (o.x0 + o.x1) / 2, y: Y + CH, z: (o.z0 + o.z1) / 2, w: o.x1 - o.x0, d: o.z1 - o.z0 });
     if (F.caveIn) {                                    // 무너질 천장 (cavein.js): 타일 칸에 맞춰 뚫어 둔다. 무너지기 전에는 똑같이 생긴 판이 메우고 있다
       const c = F.caveIn, snap = (v) => Math.round(v / 0.6) * 0.6, area = { x0: snap(c.x), x1: snap(c.x + c.w), z0: snap(c.z), z1: snap(c.z + c.d) }, k = prefabs.find((p) => p.room.name === c.room).footprint;
-      caveIn = { area, side: [F.restFront.z, k.z0], Y, H: CH, ceiling: M.ceiling, colliders, room: c.room };
+      caveIn = { area, side: [F.restFront.z, k.z0], Y, H: CH, ceiling: M.ceiling, colliders, room: c.room, exit: (F.wallHoles || []).find((w) => w.broken && w.between[1] === c.room)?.between[0] };
       const e = 0.0013, x0 = area.x0 - e, x1 = area.x1 + e, z0 = area.z0 - e, z1 = area.z1 + e;      // 다른 타일 구멍과 모서리가 한 줄에 놓이면 넓이 없는 삼각형이 생겨 하얀 점이 찍힌다: 1 mm쯤 어긋나게
       shapeC.holes.push(new THREE.Path([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector2(x, z))));
     }
