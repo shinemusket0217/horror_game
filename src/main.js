@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
+import { maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, hushSteps, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, doorSlamSound, grabSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -18,6 +18,7 @@ import { CeilingHand } from './ceilinghand.js';
 import { FallTile } from './falltile.js';
 import { Blackout } from './blackout.js';
 import { Lurker } from './lurker.js';
+import { Maul, MAUL } from './maul.js';
 import { makeStranger } from './stranger.js';
 import { GrabHand, Arm, ARM_LENGTH, WRIST } from './figure.js';
 
@@ -367,7 +368,7 @@ for (const o of culled) o.frustumCulled = true;
 for (const m of Object.values(held)) m.visible = false;
 intruder.setVisible(false);
 grabRig.visible = false;
-if (stranger) stranger.body.visible = false;
+if (stranger) stranger.body.visible = stranger.throat.visible = false;
 // 달빛 그림자 맵은 위에서 (모든 교실이 보이는 상태로) 그린 것을 계속 쓴다
 
 // ── 설정값 적용 ──
@@ -912,6 +913,7 @@ const cellBox = (room.interactables || []).find((it) => it.kind === 'battery');
 // ── 교무실의 괴물 (lurker.js) ── 손전등이 꺼져 있는 동안 안쪽은 새까맣고, 새 건전지로 불을 켜면 코앞에서 들여다보고 있다
 const lurker = cellBox && stranger ? new Lurker(cellBox.frame, cellBox.space, stranger) : null;
 if (lurker) player.colliders.push(...lurker.blocks);
+const maul = lurker ? new Maul(lurker) : null;      // 괴물에게 잡혔을 때 (maul.js)
 const REVEAL = { turn: 0.15, hold: 2.9, zoom: 8, aim: [0, 0.02] };      // 시선을 맞추는 시간, 붙들려 있는 시간(초), 당겨지는 시야각, 얼굴에서 비켜 보는 각도 (양팔이 다 들어오게)
 let reveal = null, revealDark = 0, lastZ = 0;
 const stepUp = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };      // 건전지를 가는 동안 상자 앞으로 다가선다
@@ -983,6 +985,7 @@ function updateTile(dt) {      // 손전등이 꺼진 뒤 교무실로 돌아가
 
 const _wrist = new THREE.Vector3(), _pole = new THREE.Vector3();
 function updateGrab(dt) {
+  if (grab.maul) { updateMaul(dt); return; }
   const g = grab, clamp01 = (t) => Math.min(1, Math.max(0, t));
   g.t += dt;
   const before = g.k;
@@ -1023,13 +1026,39 @@ function updateGrab(dt) {
   grabArm.reach(wrist.divideScalar(g.size), _pole.set(0.35, -0.95, 0).applyQuaternion(camera.quaternion));
 }
 
+// ── 괴물에게 잡혔을 때 ── 얼굴이 코앞까지 달려든다. from: 괴물이 있던 자리 (없으면 등 뒤에서)
+let maulIn = 0;                            // 장면 보기: 등 뒤에서 덮치기까지 남은 초
+function startMaul(from = null) {
+  if (!maul || grab || dead) return;
+  closeup.close(); player.keys.clear(); player.leash = null; player.rooted = player.frozen = false; reveal = null; stare.on = false; stare.k = 0; regret = null; maulIn = 0;
+  camera.near = 0.015; camera.updateProjectionMatrix();
+  grab = { maul: true, light: 0 }; maul.start(camera, from);
+  flashOn = false; quickbar.putAway(); held.flashlight.visible = false;
+  maulSound();
+}
+function updateMaul(dt) {
+  maul.t += dt;
+  if (maul.t >= MAUL.end) { biteSound(); die(); return; }
+  const { fov, light } = maul.pose(maul.t, camera);
+  setFov(fov); grab.light = light;
+}
+function endMaul() {      // 빌려 쓴 것들을 돌려놓는다
+  if (!maul?.on) return;
+  maul.stop(); camera.near = 0.05; camera.updateProjectionMatrix();
+  flash.target.position.copy(AHEAD); flash.angle = THREE.MathUtils.degToRad(settings.flashAngle); flash.position.copy(LENS);
+}
+
 // ── 죽음 ── 잡히면 화면이 끊기고, 목표 '숨기'가 뜬 때로 돌아가 다시 한다
 const deathEl = document.getElementById('death');
-let dead = false, deadFor = 0;
+const againEl = deathEl.querySelector('.again');
+let dead = false, deadFor = 0, onRetry = null;      // onRetry: 다시 할 때 숨는 대목이 아닌 다른 데로 갈 때
 function die() {
   dead = true; deadFor = 0;
   regret = null;
-  grab = null;
+  const mauled = !!grab?.maul;
+  againEl.textContent = mauled ? '클릭 또는 Enter — 다시 보기' : '클릭 또는 Enter — 다시 숨기';
+  onRetry = mauled ? SCENES.maul : null;      // 추격이 생기면 추격이 시작되는 때로 돌아간다
+  grab = null; endMaul();
   grabRig.visible = false;
   intruder.stop();
   flashOn = false;
@@ -1041,6 +1070,7 @@ function die() {
 }
 function retry() {
   if (!dead || deadFor < 1.2) return;
+  if (onRetry) { onRetry(); return; }
   dead = false;
   stopDeathSound();
   deathEl.classList.remove('show');
@@ -1081,7 +1111,7 @@ function resetStory(stage) {
   if (intro.active) { intro.start(); intro.finish(); }
   roomCut.active = false;
   skipEl.classList.remove('show');
-  grab = null; regret = null; grabRig.visible = false;
+  grab = null; endMaul(); maulIn = 0; regret = null; grabRig.visible = false;
   stopDeathSound();
   dead = false; deathEl.classList.remove('show');
   intruder.stop();
@@ -1219,6 +1249,11 @@ const SCENES = {
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
     player.pos.set(55.4, 0, 13.2); player.yaw = Math.PI; player.pitch = 0.08;
     lurker?.stand(new THREE.Vector3(55.4, room.groundY, 16.4), Math.PI);
+  },
+  maul() {                                                // 괴물에게 잡혔을 때: 미술실 앞 복도에 서 있으면 곧 등 뒤에서 덮친다
+    SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
+    player.pos.set(55.4, 0, 13.2); player.yaw = Math.PI; player.pitch = -0.02;
+    maulIn = 1.6;
   },
   late() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(9.5); },
   cameOut() { sceneHide(); setHidden(false); placeAt(-3.1, -3.15, 3, 1.5, -3.76); intruder.skipTo(25.1); },
@@ -1543,6 +1578,7 @@ function frame(timestamp) {
   }
   if (hide.it) updateHeart(dt);
   if (fallTile && player.locked) updateTile(dt);
+  if (maulIn > 0 && player.locked && !dead && !grab && (maulIn -= dt) <= 0) startMaul();
   if (lurker && player.locked && !dead && !grab) updateLurker(dt);
   if (ceilingHand && player.locked && !dead && !grab) updatePeek(dt);
   camera.updateMatrixWorld();
@@ -1567,6 +1603,7 @@ function frame(timestamp) {
     promptEl.classList.toggle('show', !hide.busy && !(intruder.active && intruder.mode === 'hunt'));   // 언제든 나올 수 있지만, 사람이 있을 때 나오면 들킨다
   } else if (pose || roomCut.active || hide.busy) { aimed = null; promptEl.classList.remove('show'); } else updateAim();
   updateFlashRig(dt);
+  if (grab?.maul) { flashRig.quaternion.copy(camera.quaternion); maul.aimLight(flash); }
   updateHand(dt, blackout.changing ? null : quickbar.held);
   if (player.locked && !dead && !grab && !closeup.on && !hide.on && !roomCut.active) {
     camera.getWorldDirection(_fwd);
@@ -1576,11 +1613,12 @@ function frame(timestamp) {
   else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; escapeIn = 0; objective.set('교무실 수색하기'); }      // 교무실에 처음 들어섰다
   if (shutOffice) { if (!officeDoor?.opened) shutOffice = false; else if (officeDoor.toggle(1.1)) { shutOffice = false; doorSwingSound(1.1, false, doorSpot(officeDoor)); } }      // 움직이던 중이면 멈춘 뒤에
   if (escapeIn > 0 && player.locked && !dead && !grab && (escapeIn -= dt) <= 0) { escapeIn = 0; objective.set('4층을 빠져나갈 방법을 찾아보기'); }
-  lendMoon(!dead && (!!grab || (intruder.active && lightOn)));
+  lendMoon(!dead && ((!!grab && !grab.maul) || (intruder.active && lightOn)));
   const heldDecay = hide.on || grab ? 2 : mix(HELD, 2 + (HELD - 2) * STARE.near / NEAR, stare.k);
   flash.decay = intruder.active ? 2 : heldDecay;
   if (moonLent) moon.decay = heldDecay;
   if (!intruder.active) flash.intensity = lightOn ? settings.flashIntensity * flashDim * blackout.power : 0;
+  if (grab?.maul) { flash.decay = 2; flash.intensity = grab.light; }
   // 먼지·불똥 크기: 거리 1m에서 1m가 몇 픽셀인지 (화면 높이와 시야각으로) — 화면이 작아도 같은 비율로 보이게
   const pxScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
   lamps.pxScale = pxScale;
@@ -1614,4 +1652,4 @@ const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
 // 개발/테스트용
-window.__test = { closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+window.__test = { closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get regret() { return regret; }, get grab() { return grab; }, startGrab, updateGrab, startMaul, maul, grabHand, get dead() { return dead; }, get cameOut() { return cameOut; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

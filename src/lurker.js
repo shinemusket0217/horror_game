@@ -15,7 +15,7 @@ const carry = (a0, b0, a1, b1) => frame(a1, b1).multiply(frame(a0, b0).invert())
 
 export class Lurker {
   // stranger: { body, joint } (stranger.js) · desk: 짚을 칸막이 { x: 끝, y: 윗면, z: 가운데 }
-  constructor(parent, { W, D, H, desk, front }, { body, joint }) {
+  constructor(parent, { W, D, H, desk, front }, { body, joint, throat }) {
     this.parent = parent; parent.updateWorldMatrix(true, false);
     const block = (x, z, hx, hz) => { const v = parent.localToWorld(new THREE.Vector3(x, 0, z)); return { x: v.x, z: v.z, hx: -1, hz, rot: parent.rotation.y, low: true, on: hx }; };
     this.edge = EDGE;                            // 어둠 속으로는 들어가지 못한다
@@ -24,7 +24,7 @@ export class Lurker {
     this.pose = { feet: FEET, waist: [0.8, -0.05, 0.02], chest: [0.8, 0.02, -0.04], neck: [-0.75, 0.05, 0.1], elbow: { L: [0.55, -0.6, -0.6], R: [-0.45, 0.8, -0.4] } };
     const root = this.root = new THREE.Group();
     root.userData.dynamic = true; parent.add(root);
-    this.body = body; this.joint = joint; this.head = joint.head; this.scene = body.parent;
+    this.body = body; this.joint = joint; this.head = joint.head; this.throat = throat; this.scene = body.parent;
     this.hold = {      // 짚을 자리. at: 손목, palm: 손바닥이 향하는 쪽, fingers: 손가락이 향하는 쪽, curl: 마디마다 굽히는 각도 (검지 → 새끼, 엄지)
       L: { at: new THREE.Vector3(W / 2 - 0.045, 1.48, 2.84), palm: X.clone(), fingers: new THREE.Vector3(0, 0.88, 0.46), curl: [[-0.1, -0.05, 0.2], [0.02, 0.0, 0.22], [-0.05, 0.08, 0.25], [0.0, 0.05, 0.2], [0.1, 0, 0.1]] },
       R: { at: new THREE.Vector3(0.27, desk.y + 0.055, desk.z - 0.13), palm: new THREE.Vector3(0, -1, 0.05), fingers: new THREE.Vector3(-0.12, -0.12, 1), curl: [[0.35, 0.75, 0.3], [0.3, 0.95, 0.35], [0.42, 0.8, 0.4], [0.3, 0.9, 0.3], [-0.1, 0.3, 0.3]] },
@@ -53,11 +53,11 @@ export class Lurker {
     root.updateWorldMatrix(true, true);
   }
   // 손목을 at에 두고 팔을 뻗는다 (root 좌표)
-  reach(S, { at, palm, fingers, curl }) {
+  reach(S, { at, palm, fingers, curl, elbow = this.pose.elbow[S] }) {
     const { joint: J, body } = this, s = S === 'L' ? 1 : -1, arm = J['arm' + S], fore = J['fore' + S], hand = J['hand' + S], u0 = fore.position.clone(), f0 = hand.position.clone(), a = u0.length(), b = f0.length();
     const inv = body.quaternion.clone().invert(), local = (v) => v.clone().applyQuaternion(inv);                 // root의 방향 → 몸의 방향
     const from = body.worldToLocal(arm.getWorldPosition(new THREE.Vector3())), to = local(at.clone().sub(body.position)).sub(from), d = Math.min(to.length(), (a + b) * 0.998); to.normalize();
-    const pole = new THREE.Vector3(...this.pose.elbow[S]); pole.addScaledVector(to, -pole.dot(to)).normalize();   // 팔꿈치가 나가는 쪽
+    const pole = new THREE.Vector3(...elbow); pole.addScaledVector(to, -pole.dot(to)).normalize();   // 팔꿈치가 나가는 쪽
     const c = (a * a + d * d - b * b) / (2 * a * d), up = to.clone().multiplyScalar(c * a).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - c * c)) * a), low = to.clone().multiplyScalar(d).sub(up);
     const turn = (j, q) => { j.quaternion.copy(this.above(j).invert().multiply(q)); j.updateWorldMatrix(false, false); };
     const swing = (q, v, w) => new THREE.Quaternion().setFromUnitVectors(v.clone().normalize().applyQuaternion(q), w).multiply(q), spin = (ax, a, q) => new THREE.Quaternion().setFromAxisAngle(ax, a).multiply(q);

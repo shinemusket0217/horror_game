@@ -5,6 +5,7 @@
 | 파일 | 내용 | 출처 |
 | --- | --- | --- |
 | `throat.mp3` | 잡혀서 죽을 때 (원본 그대로) | Rotten Zombie Death (scorpion67890) https://freesound.org/s/151710/ |
+| `scream.mp3` | 괴물이 얼굴을 들이밀 때의 비명 (앞의 빈 곳을 자르고 크기를 맞춘 것) | Zombie Demon Scream (Wakerone) https://freesound.org/s/435651/ |
 | `lub.mp3` `dub.mp3` | 심장 '쿵-쿵'의 첫 박과 둘째 박 | SHORT HEART BEATS CLEAN (metrostock99) https://freesound.org/s/141624/ |
 | `stomp1.mp3` `stomp2.mp3` `stomp3.mp3` | 그 사람이 뛰어올 때의 발소리 '쿵' | Big Monster Stomp (Yoyamen1212) https://freesound.org/s/812538/ |
 | `walk1.mp3` `walk2.mp3` `walk3.mp3` | 그 사람이 걸을 때의 발소리 (위의 '쿵'을 먹먹하게 깎은 것) | 위와 같은 녹음 |

@@ -398,14 +398,35 @@ export function grabSound() {
   deathOut.connect(speaker(a));
   sample(a, a.currentTime, deathOut, 'throat');
 }
+// ── 괴물이 얼굴을 들이밀 때 ── 비명 녹음에, 한 옥타브 가까이 낮춘 같은 비명과 바닥을 치는 낮은 '쿵'을 겹친다
+export function maulSound() {
+  const a = ac();
+  if (!a) return;
+  stopDeathSound();
+  const t = a.currentTime; deathOut = a.createGain(); deathOut.gain.value = 1; deathOut.connect(speaker(a));
+  sample(a, t, deathOut, 'scream', { gain: 0.85 }); sample(a, t, deathOut, 'scream', { gain: 0.5, rate: 0.6 });
+  const o = a.createOscillator(), g = a.createGain();
+  o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.6);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+  o.connect(g).connect(deathOut); o.start(t); o.stop(t + 1);
+}
+// 삼키는 순간: 비명이 뚝 끊기고 뼈가 으스러진다
+export function biteSound() {
+  const a = ac();
+  if (!a) return;
+  stopDeathSound(0.012);
+  const t = a.currentTime + 0.01; deathOut = a.createGain(); deathOut.gain.value = 0.9; deathOut.connect(speaker(a));
+  burst(a, t, deathOut, { dur: 0.16, type: 'lowpass', freq: 190, gain: 2.2 });
+  for (const [d, f, k] of [[0, 1500, 1], [0.028, 2300, 0.7], [0.05, 900, 1.1], [0.09, 3100, 0.5], [0.13, 1250, 0.8], [0.2, 1900, 0.4], [0.27, 760, 0.5]]) burst(a, t + d, deathOut, { dur: 0.035, type: 'bandpass', freq: f, q: 1.6, gain: 1.5 * k, attack: 0.001 });
+}
 const fadeOut = (out, time) => {
   out.gain.cancelScheduledValues(0);
   out.gain.setTargetAtTime(0, out.context.currentTime, time);
   setTimeout(() => out.disconnect(), time * 8000);
 };
 // 나던 소리를 얼른 줄여 끈다 (다시 시작할 때)
-export function stopDeathSound() {
-  if (deathOut) fadeOut(deathOut, 0.04);
+export function stopDeathSound(time = 0.04) {
+  if (deathOut) fadeOut(deathOut, time);
   deathOut = null;
 }
 

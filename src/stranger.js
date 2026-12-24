@@ -57,8 +57,9 @@ export function strangerSkin() {
       base = mix(base, base * vec3(0.62, 0.46, 0.56), dt.g * 0.6 * dry);
       diffuseColor.rgb *= base;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(0.86 - 0.6 * vColor.a + 0.35 * (0.5 - dt.r), 0.42, 1.0), mix(0.95, 0.1, smoothstep(0.7, 1.0, vColor.a)), 1.0 - dry);')
+      // 스치듯 보이는 면에서는 잔주름을 줄인다 (이쪽으로 뻗은 팔뚝이 용수철처럼 보였다)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { float h = (dt.r * 0.0026 + dt.g * 0.0010) * dry * smoothstep(0.02, 0.2, base.g); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+      { float h = (dt.r * 0.0026 + dt.g * 0.0010) * dry * smoothstep(0.02, 0.2, base.g) * smoothstep(0.1, 0.55, abs(dot(normal, normalize(vViewPosition)))); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
         vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - g); }`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float wet = smoothstep(0.1, 0.32, vColor.a) * (1.0 - 0.6 * smoothstep(0.85, 1.0, vColor.a)) * max(smoothstep(0.93, 0.99, vColor.a), smoothstep(0.004, 0.02, base.g)); material.specularColor *= wet; material.specularColorBlended *= wet; material.specularF90 *= wet; }');      // 구멍 속은 번들거리지 않는다
   };
@@ -72,5 +73,9 @@ export async function makeStranger() {
   bones.forEach((b, i) => { const j = joints[i]; j.position.copy(v(b.a)); j.userData.tip = v(b.b).sub(v(b.a)); if (b.parent < 0) body.add(j); else { j.position.sub(v(bones[b.parent].a)); joints[b.parent].add(j); } });
   body.updateMatrixWorld(true); body.bind(new THREE.Skeleton(joints), new THREE.Matrix4());
   body.normalizeSkinWeights?.();
-  return { body, joint: Object.fromEntries(joints.map((j) => [j.name, j])) };
+  const joint = Object.fromEntries(joints.map((j) => [j.name, j]));
+  // 목구멍: 턱을 크게 벌리면(maul.js) 틈으로 가슴이 비치는 것을 까맣게 막는다. 교무실의 어둠(lurker.js)과 같은 종류의 재질이라, 이것을 시작할 때 그려 두면 둘 다 나타날 때 멈칫하지 않는다
+  const throat = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, fog: false }));
+  throat.position.set(0, -0.056, 0.026); throat.scale.set(0.05, 0.043, 0.046); joint.head.add(throat);
+  return { body, joint, throat };
 }
