@@ -68,8 +68,8 @@ export class Doorway {
 
     const g = this.g = { x, z, yaw, low: track(BODY.low, t), run: track(BODY.run, t), strain: ease(t, -0.25, 0) * (1 - ease(t, 0.2, END)), fast: 1, hand: { R: this.hand('R', t), L: this.hand('L', t) } }, tw = side * track(BODY.twist, t);
     g.waist = [track(BODY.waist, t) + (shut ? 0.28 * ease(t, first, first + 0.2) * (1 - ease(t, first + 0.35, -lead + 0.2)) : 0), tw, 0.02 - side * track(BODY.roll, t)]; g.chest = [track(BODY.chest, t), 0.02 + tw * 0.6, -0.03]; g.neck = [track(BODY.neck, t), 0, 0.04];
-    // 다 나왔다. 나오던 빠르기에서 두 걸음 만에 다시 다 빨라진다
-    if (t >= END) { this.on = false; this.out = true; rise.pos = { x, z }; rise.yaw = yaw; rise.speed = { x: side * LEAVE[0], z: LEAVE[1] }; rise.pace = 1; rise.run = 0; rise.wait = 0; }
+    // 다 나왔다. 나오던 박자 그대로 달린다
+    if (t >= END) { this.on = false; this.out = true; rise.pos = { x, z }; rise.yaw = yaw; rise.speed = { x: side * LEAVE[0], z: LEAVE[1] }; rise.pace = rise.run = 1; rise.wait = 0; }
     return g;
   }
 
