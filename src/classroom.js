@@ -931,7 +931,7 @@ export function buildClassroom(scene, { story = true, breach = null, ruin = fals
   sticker(glassCrackMat, 'z-', 3.2, 1.6, HZ - 0.056, 0.5);
   // 천장 물 자국
   sticker(stainMat, 'down', -3.0, H - 0.005, 1.5, 1.5);
-  sticker(stainMat, 'down', 1.0, H - 0.005, -3.4, 1.1);
+  sticker(stainMat, 'down', ruin ? 1.45 : 1.0, H - 0.005, -3.4, 1.1);      // 1-7은 뚫릴 자리(ruin.js의 BURST)를 피한다
   sticker(stainMat, 'down', -3.6, H - 0.005, 3.6, 1.2);
   sticker(stainMat, 'down', 2.4, H - 0.005, -0.7, 1.2);
 

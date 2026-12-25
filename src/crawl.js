@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { reachArm, handTurn, bendLeg } from './limbs.js';
 // 괴물이 손발로 기는 두 장면 (lurker.js의 몸을 움직인다. 언제 하는지는 hunt.js)
 //   climb: 달려오던 힘 그대로 복도의 잔해(cavein.js)를 네 발로 타고 올라가, 뚫린 천장의 남쪽 가장자리를 붙잡고 1-7 쪽 천장 속으로 몸을 끌어 올린다
-//   drop: 1-7의 내려앉은 천장(ruin.js) 구멍에서 손과 머리부터 나온다. 천장을 짚은 채 잠깐 노려보다가, 머리부터 바닥으로 쏟아져 내려와 네 발로 선다
+//   drop: 1-7의 천장을 뚫고(ruin.js, spill.js) 손과 머리부터 나온다. 천장을 짚은 채 노려보다가(hang), 머리부터 바닥으로 쏟아져 내려와 네 발로 선다. 떨어지는 동안 플레이어 쪽으로 몸을 튼다(twist)
+//     자리는 pivot을 중심으로 +z를 보는 것으로 적었다. 어디서 어느 쪽을 보고 할지는 start의 frame이 정한다
 //   몸통은 때마다 정한 자리를 매끈하게 이어 가고, 손발은 디딘 자리에 붙어 있다가 다음 자리로 옮겨 간다 (팔다리는 거기에 맞춰 굽는다)
 // 좌표: 가로·세로는 월드, y는 바닥에서 높이. 잔해에 디디는 자리는 다 무너진 더미의 겉면을 재서 정했다
 const { min, max, sin, cos, PI, hypot } = Math, D = PI / 180, clamp = (v, a, b) => min(b, max(a, v)), mix = (a, b, k) => a + (b - a) * k;
@@ -30,15 +31,16 @@ export const CLIMB = {
   footR: [[0.0, 0.26, 74.42, 0.32, 58.42, 0.14, { pitch: 0.6, hit: 0.8 }], [0.46, 0.72, 73.62, 1.35, 58.45, 0.2, { pitch: 0.6, hit: 0.6 }], [0.9, 1.14, 72.66, 1.9, 59.12, 0.18, { pitch: 0.4, hit: 0.6 }], [1.6, 1.95, 72.72, 2.75, 60.1, 0, { pitch: 1.2 }], [1.95, 2.28, 72.74, 3.35, 61.0, 0, { pitch: 1.5 }]],
 };
 export const DROP = {
-  time: 2.5, blend: 0, fall: 1.1, land: 1.5, free: 2.05,             // fall: 떨어지기 시작하는 때, land: 바닥을 치는 때, free: 걸음(rise.js)으로 넘어가기 시작하는 때
-  hip: [[0, 74.98, 3.1, 63.85], [0.22, 74.98, 3.1, 64.3], [0.45, 74.99, 3.02, 64.8], [0.7, 75.0, 2.96, 64.92], [1.0, 75.02, 2.98, 64.94], [1.22, 75.18, 2.72, 65.08], [1.48, 75.42, 1.72, 65.3], [1.66, 75.52, 0.84, 65.42], [1.82, 75.56, 0.6, 65.5], [2.05, 75.6, 0.72, 65.6], [2.3, 75.64, 0.92, 65.75], [2.5, 75.66, 1.0, 65.85]],
+  pivot: [75.2, 65.35], twist: [1.06, 1.5],
+  time: 2.5, blend: 0, hang: 1.0, fall: 1.1, land: 1.5, free: 2.05,             // hang: 매달려 기다리는 때, fall: 떨어지기 시작하는 때, land: 바닥을 치는 때, free: 걸음(rise.js)으로 넘어가기 시작하는 때
+  hip: [[0, 74.98, 3.1, 63.85], [0.22, 74.98, 3.1, 64.3], [0.45, 74.99, 3.02, 64.8], [0.7, 75.0, 2.84, 64.92], [1.0, 75.02, 2.8, 64.94], [1.22, 75.18, 2.62, 65.08], [1.48, 75.42, 1.72, 65.3], [1.66, 75.52, 0.84, 65.42], [1.82, 75.56, 0.6, 65.5], [2.05, 75.6, 0.72, 65.6], [2.3, 75.64, 0.92, 65.75], [2.5, 75.66, 1.0, 65.85]],
   turn: [[0, 0, 92, 0], [0.22, 0, 94, 0], [0.45, 4, 108, 4], [0.7, 6, 116, -5], [1.0, 6, 112, 0], [1.22, 12, 136, 6], [1.48, 20, 130, 4], [1.66, 22, 100, -4], [1.82, 22, 84, 3], [2.05, 20, 64, 0], [2.3, 16, 36, 0], [2.5, 14, 14, 0]],
   bend: [[0, 0, 0, -0.2], [0.22, 0.2, 0.15, -0.3], [0.45, 0.6, 0.2, -0.7], [0.7, 0.62, 0.12, -0.85], [1.0, 0.5, 0.1, -0.8], [1.25, 0.05, -0.1, -0.7], [1.5, 0, -0.1, -0.75], [1.68, -0.12, -0.15, -0.6], [1.85, -0.18, -0.2, -0.6], [2.1, 0, 0, -0.5], [2.5, 0.2, 0.25, -0.35]],
   jaw: [[0.38, 0], [0.55, 0.5], [0.95, 0.42], [1.2, 0.12], [1.5, 0.3], [2.2, 0.05]],
-  L: [[0.0, 0.2, 75.42, 2.645, 65.36, 0, { hand: 'roof', hit: 1 }], [1.06, 1.46, 75.86, 0.06, 65.98, 0, { hit: 1.2 }], [1.98, 2.2, 75.95, 0.35, 66.0, 0.05]],
-  R: [[0.16, 0.42, 74.86, 2.2, 65.8, 0, { hand: 'claw' }], [0.5, 0.9, 75.16, 1.52, 65.94, 0, { hand: 'claw' }], [1.1, 1.5, 75.34, 0.06, 66.12, 0, { hit: 1.2 }], [2.0, 2.25, 75.3, 0.4, 66.0, 0.05]],
-  footL: [[0, 0.45, 75.14, 3.0, 63.98, 0, { pitch: 1.5 }], [1.02, 1.28, 75.14, 3.0, 64.3, 0, { pitch: 1.6 }], [1.28, 1.52, 75.46, 1.85, 64.6, 0, { pitch: 1.6 }], [1.52, 1.72, 75.82, 0.14, 64.82, 0.1, { pitch: 0.9, hit: 1 }], [2.02, 2.3, 75.78, 0.1, 65.6, 0.12, { pitch: 0.2, hit: 0.6 }]],
-  footR: [[0, 0.45, 74.86, 3.02, 63.96, 0, { pitch: 1.5 }], [1.06, 1.32, 74.96, 3.02, 64.32, 0, { pitch: 1.6 }], [1.32, 1.58, 75.3, 1.75, 64.5, 0, { pitch: 1.6 }], [1.58, 1.8, 75.36, 0.14, 64.74, 0.1, { pitch: 0.9, hit: 0.9 }], [2.2, 2.46, 75.48, 0.1, 66.0, 0.12, { pitch: 0.1, hit: 0.6 }]],
+  L: [[0.0, 0.2, 75.55, 2.645, 65.36, 0, { hand: 'roof', hit: 1 }], [1.06, 1.46, 75.86, 0.06, 65.98, 0, { hit: 1.2 }], [1.98, 2.2, 75.95, 0.35, 66.0, 0.05]],
+  R: [[0.16, 0.42, 74.86, 2.2, 65.8, 0, { hand: 'claw' }], [0.5, 0.9, 75.16, 1.74, 65.94, 0, { hand: 'claw' }], [1.1, 1.5, 75.34, 0.06, 66.12, 0, { hit: 1.2 }], [2.0, 2.25, 75.3, 0.4, 66.0, 0.05]],
+  footL: [[0, 0.45, 75.14, 3.0, 63.98, 0, { pitch: 1.5 }], [1.02, 1.28, 75.14, 3.0, 64.5, 0, { pitch: 1.6 }], [1.28, 1.52, 75.46, 1.85, 64.75, 0, { pitch: 1.6 }], [1.52, 1.72, 75.82, 0.14, 64.82, 0.1, { pitch: 0.9, hit: 1 }], [2.02, 2.3, 75.78, 0.1, 65.6, 0.12, { pitch: 0.2, hit: 0.6 }]],
+  footR: [[0, 0.45, 74.86, 3.02, 63.96, 0, { pitch: 1.5 }], [1.06, 1.32, 74.96, 3.02, 64.5, 0, { pitch: 1.6 }], [1.32, 1.58, 75.3, 1.75, 64.7, 0, { pitch: 1.6 }], [1.58, 1.8, 75.36, 0.14, 64.74, 0.1, { pitch: 0.9, hit: 0.9 }], [2.2, 2.46, 75.48, 0.1, 66.0, 0.12, { pitch: 0.1, hit: 0.6 }]],
 };
 const RUNUP = 75.4;                        // 엉덩이가 여기 왔을 때가 climb의 0초
 const PLAN = { climb: CLIMB, drop: DROP };
@@ -56,8 +58,9 @@ export class Crawl {
   // wob: 흔들림 (wobble.js) · hit(pos, 세기, 'hand' | 'foot', 장면): 손발이 닿았다 (월드)
   constructor(lurker, wob, { hit } = {}) { this.lurker = lurker; this.wob = wob; this.onHit = hit; this.on = false; this.kept = {}; for (const n in lurker.joint) this.kept[n] = new THREE.Quaternion(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); }
 
-  // 지금 몸의 자세에서 시작한다 (drop은 천장 속에서 새로 시작한다). speed: 몸이 움직이던 빠르기 (월드, 초속 m)
-  start(name, speed = { x: 0, z: 0 }) {
+  // 지금 몸의 자세에서 시작한다 (drop은 천장 속에서 새로 시작한다). speed: 몸이 움직이던 빠르기 (월드, 초속 m) · frame: 적어 둔 자리를 옮겨서 한다 { x, z: pivot이 놓일 자리, yaw: +z가 향할 쪽 }
+  start(name, speed = { x: 0, z: 0 }, frame = null) {
+    this.frame = frame && { ...frame, to: frame.yaw }; this.age = 0;
     const { body, joint: J, root } = this.lurker, P = this.plan = PLAN[name], Rx = root.position.x, Rz = root.position.z, from = (n) => { const v = root.worldToLocal(J[n].getWorldPosition(V())); return [v.x + Rx, v.y, v.z + Rz]; };
     this.name = name; this.on = true; this.speed = speed; this.twist = { L: {}, R: {} };
     const fresh = name === 'drop', wrap = (a) => Math.atan2(sin(a), cos(a)) / D, at = fresh ? null : from('hips'), t0 = this.t = this.t0 = fresh ? 0 : -max(0, (at[0] - RUNUP) / max(2, hypot(speed.x, speed.z)));      // 조금 멀리서 시작하면 그만큼 더 달려온다
@@ -66,6 +69,9 @@ export class Crawl {
     this.keep();
   }
   stop() { this.on = false; }
+  // frame만큼 튼 각도 / 적어 둔 자리 → 월드 / 떨어지면서 이쪽으로 몸을 튼다
+  get angle() { const F = this.frame; return F ? F.yaw + Math.atan2(sin(F.to - F.yaw), cos(F.to - F.yaw)) * ease(this.t, ...this.plan.twist) : 0; }
+  map(x, z) { const F = this.frame; if (!F) return [x, z]; const [px, pz] = this.plan.pivot, c = cos(this.angle), s = sin(this.angle); return [F.x + (x - px) * c + (z - pz) * s, F.z - (x - px) * s + (z - pz) * c]; }
   // 지금의 자세를 적어 둔다 / 적어 둔 자세에서 지금 자세로 k만큼 (0~1)
   keep() { const { joint, body } = this.lurker; for (const n in joint) this.kept[n].copy(joint[n].quaternion); (this.bodyAt ||= V()).copy(body.position); (this.bodyTurn ||= new THREE.Quaternion()).copy(body.quaternion); }
   blend(k, whole = false) {
@@ -82,20 +88,20 @@ export class Crawl {
       q = o; o = more; u = (t - a) / (b - a); if (u >= 1) { p = [x, y, z]; u = 1; continue; }
       const k = u * u * (3 - 2 * u); p = [mix(p[0], x, k), mix(p[1], y, k) + lift * sin(PI * u), mix(p[2], z, k)]; break;
     }
-    return { p, was: q, now: o, u };
+    const [x, z] = this.map(p[0], p[2]); return { p: [x, p[1], z], was: q, now: o, u };
   }
 
-  // t초의 자세로. eye가 있으면 고개는 lurker.update가 돌린다
-  update(dt) {
+  // dt초 뒤의 자세로 (고개는 lurker.update가 돌린다). held: 동작은 멈춘 채 떨기만 한다
+  update(dt, held = false) {
     if (!this.on) return;
-    const { lurker: L, plan: P } = this, { body, joint: J, root } = L, was = this.t, t = this.t += dt, wob = this.wob, set = (n, x, y = 0, z = 0) => J[n].rotation.set(x, y, z);
-    for (const n of ['L', 'R', 'footL', 'footR']) for (const [, b, x, y, z, , o] of P[n]) if (o?.hit && was < b && t >= b) { const s = sign(n.slice(-1)); wob.kick(-s * 1.1 * o.hit, (n.length > 1 ? 0.5 : 1.3) * o.hit); this.onHit?.(V(x, y + root.position.y, z), o.hit, n.length > 1 ? 'foot' : 'hand', this.name); }
+    const { lurker: L, plan: P } = this, { body, joint: J, root } = L, was = this.t, t = held ? this.t : (this.t += dt), age = this.age += dt, wob = this.wob, set = (n, x, y = 0, z = 0) => J[n].rotation.set(x, y, z);
+    for (const n of ['L', 'R', 'footL', 'footR']) for (const [, b, x, y, z, , o] of P[n]) if (o?.hit && was < b && t >= b) { const s = sign(n.slice(-1)); wob.kick(-s * 1.1 * o.hit, (n.length > 1 ? 0.5 : 1.3) * o.hit); const [hx, hz] = this.map(x, z); this.onHit?.(V(hx, y + root.position.y, hz), o.hit, n.length > 1 ? 'foot' : 'hand', this.name); }
     const head = J.head.quaternion.clone(); L.rest(); J.head.quaternion.copy(head);      // 고개는 lurker.strain이 이어서 돌린다
-    J.jaw.rotation.x = P.jaw ? curve(P.jaw, t, 1) + 0.03 * sin(t * 71) * ease(curve(P.jaw, t, 1), 0.1, 0.3) : 0;
+    J.jaw.rotation.x = P.jaw ? curve(P.jaw, t, 1) + 0.03 * sin(age * 71) * ease(curve(P.jaw, t, 1), 0.1, 0.3) : 0;
     const o = wob.update(dt, 0.8, this.name === 'drop' ? ease(t, 0.4, 0.8) * (1 - ease(t, 1, 1.1)) : 0); L.tilt = o.neck[2] * 0.6;
-    const { turn, bend, hip } = this, R = root.position, v = this.speed, yaw = curve(turn, t, 1) * D;
+    const { turn, bend, hip } = this, R = root.position, v = this.speed, yaw = curve(turn, t, 1) * D + this.angle, [hx, hz] = this.map(curve(hip, t, 1, v.x), curve(hip, t, 3, v.z));
     body.quaternion.setFromAxisAngle(Y, yaw).multiply(this._q.setFromAxisAngle(X, curve(turn, t, 2) * D)).multiply(this._q.setFromAxisAngle(V(0, 0, 1), curve(turn, t, 3) * D));
-    body.position.set(curve(hip, t, 1, v.x) - R.x, curve(hip, t, 2), curve(hip, t, 3, v.z) - R.z).sub(HIP.clone().applyQuaternion(body.quaternion));
+    body.position.set(hx - R.x, curve(hip, t, 2), hz - R.z).sub(HIP.clone().applyQuaternion(body.quaternion));
     set('waist', curve(bend, t, 1) + o.waist[0], o.waist[1], o.waist[2]); set('chest', curve(bend, t, 2) + o.chest[0], o.chest[1], o.chest[2]); set('neck', curve(bend, t, 3) + o.neck[0] * 0.5, o.neck[1] * 0.5, o.neck[2] * 0.5);
     root.updateWorldMatrix(true, false); body.updateMatrixWorld(true);
     const inv = body.quaternion.clone().invert(), local = (d) => d.clone().applyQuaternion(inv), to = (p) => local(V(p[0] - R.x, p[1], p[2] - R.z).sub(body.position)), face = (d, s) => V(d[0] * s, d[1], d[2]).normalize().applyAxisAngle(Y, yaw);

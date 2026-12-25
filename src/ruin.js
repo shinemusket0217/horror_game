@@ -83,16 +83,27 @@ export function ruinBoards({ M, T, add, x, z }) {
 
 // ── 천장 ── u, v로 잰 네모만큼 내려앉았다. 나머지 천장은 다른 교실과 똑같은 타일 자리
 const HOLE = { u0: 1.2, u1: 3.0, v0: -2.5, v1: 1.7 };
+// 괴물이 뚫고 나올 자리 (hunt.js의 SPOT). 그때까지는 타일로 막혀 있어 다른 천장과 똑같다. 벽 구멍 바로 앞이다. 타일은 'ruinLid'로 찾아서 spill.js가 떨어뜨린다
+const BURST = { u0: -4.2, u1: -2.4, v0: -0.7, v1: 0.5 };
 const tiled = (geo, u, v) => { const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, u(p, i), v(p, i)); return geo; };
 export function ruinCeiling({ scene, M, add, H }) {
   const K = kinds(), r = rng(271), root = new THREE.Group(), { u0, u1, v0, v1 } = HOLE; root.applyMatrix4(FRAME); scene.add(root);
   // 지역 좌표로: x -4.7..4.6, z -4.8..4.8 (타일 무늬 1.2 m가 -4.7, -4.8에서 시작한다)
-  for (const [a0, a1, b0, b1] of [[-4.7, 4.6, -4.8, u0], [-4.7, 4.6, u1, 4.8], [-4.7, -v1, u0, u1], [-v0, 4.6, u0, u1]]) add(new THREE.Mesh(tiled(new THREE.BoxGeometry(a1 - a0, 0.12, b1 - b0).translate((a0 + a1) / 2, H + 0.06, (b0 + b1) / 2), (p, i) => (p.getX(i) + 4.7) / 1.2, (p, i) => (p.getZ(i) + 4.8) / 1.2), M.ceiling));
+  for (const [a0, a1, b0, b1] of [[-4.7, 4.6, -4.8, BURST.u0], [-4.7, 4.6, BURST.u1, u0], [-4.7, 4.6, u1, 4.8], ...[HOLE, BURST].flatMap((h) => [[-4.7, -h.v1, h.u0, h.u1], [-h.v0, 4.6, h.u0, h.u1]])]) add(new THREE.Mesh(tiled(new THREE.BoxGeometry(a1 - a0, 0.12, b1 - b0).translate((a0 + a1) / 2, H + 0.06, (b0 + b1) / 2), (p, i) => (p.getX(i) + 4.7) / 1.2, (p, i) => (p.getZ(i) + 4.8) / 1.2), M.ceiling));
   const put = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; root.add(m); return m; };
   // 천장 속: 위층 바닥판과 보, 배관, 끊어진 전선
   const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, w = u1 - u0, d = v1 - v0, y0 = H + 0.12, y1 = H + 0.78, k = 0.5;
   put(merge([-1, 1].flatMap((s) => [part(0.02, y1 - y0, d + k * 2, cu + s * (w / 2 + k), (y0 + y1) / 2, cv), part(w + k * 2, y1 - y0, 0.02, cu, (y0 + y1) / 2, cv + s * (d / 2 + k))])), K.dark, false);
   const solid = [part(w + k * 2, 0.04, d + k * 2, cu, y1, cv), part(w + k * 2, 0.24, 0.26, cu, y1 - 0.12, cv - 0.5)].map((g) => project(g.toNonIndexed(), r));
+  // 뚫릴 구멍의 천장 속과, 막고 있는 타일
+  { const h = BURST, bu = (h.u0 + h.u1) / 2, bw = h.u1 - h.u0 + k * 2, bv = (h.v0 + h.v1) / 2, bd = h.v1 - h.v0;
+    put(merge([...[-1, 1].map((s) => part(0.02, y1 - y0, bd + k * 2, bu + s * bw / 2, (y0 + y1) / 2, bv)), ...[-1, 1].map((s) => part(bw, y1 - y0, 0.02, bu, (y0 + y1) / 2, bv + s * (bd / 2 + k)))]), K.dark, false);
+    solid.push(project(part(bw, 0.04, bd + k * 2, bu, y1, bv).toNonIndexed(), r));
+    const lid = new THREE.Group(); lid.name = 'ruinLid'; lid.userData.dynamic = true; scene.add(lid);
+    for (let u = h.u0 + 0.3; u < h.u1; u += 0.6) for (let v = h.v0 + 0.3; v < h.v1; v += 0.6) {
+      const g = tiled(new THREE.BoxGeometry(0.6, 0.014, 0.6).translate(-v, 0, u), (p, i) => (p.getX(i) + 4.7) / 1.2, (p, i) => (p.getZ(i) + 4.8) / 1.2).translate(v, 0, -u), m = new THREE.Mesh(g, M.ceiling);
+      m.position.set(-v, H + 0.007, u); m.castShadow = m.receiveShadow = true; lid.add(m);
+    } }
   put(merge(solid), K.concrete, false);
   put(merge([tube(0.05, d + k * 2, u0 + 0.35, H + 0.42, cv, PI / 2), tube(0.03, d + k * 2, u0 + 0.52, H + 0.46, cv, PI / 2), tube(0.04, 0.9, u1 + 0.1, H + 0.36, v1 - 0.7, 0, 0, PI / 2)]), std({ color: 0x84857f, roughness: 0.55, metalness: 0.3 }), false);
   const wires = [];
