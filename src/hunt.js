@@ -2,15 +2,16 @@ import * as THREE from 'three';
 // 교무실을 빠져나온 괴물의 추격. 언제 어디로 가는지만 정하고, 움직임은 rise.js(걷고 달리기)와 crawl.js(기어오르고 쏟아져 내려오기)가 맡는다
 //   run: 플레이어가 지나온 자취를 밟으며 달린다. 쉬지 않고 달아나면 아슬아슬하게 잡히지 않는 빠르기로. 발을 딛는 박자는 늘 같다
 //   복도가 무너지고(cavein.js) 플레이어가 1-7로 들어가면 → climb: 잔해를 타고 뚫린 천장으로 들어간다 → above: 1-7 천장 위를 기어 다닌다
-//   플레이어가 내려앉은 천장 끝의 모퉁이(CORNER)에 이르면 → drop: 바로 뒤의 천장 구멍에서 쏟아져 내려온다 → run: 1-7을 가로질러 벽 구멍 앞까지 쫓는다 → wait
+//   플레이어가 1-7 문을 넘은 지 DELAY초가 지나면 → drop: 가운데의 천장 구멍에서 쏟아져 내려온다 → run: 1-7을 가로질러 벽 구멍 앞까지 쫓는다 → wait
 //   닿으면 잡힌다(caught)
 // 좌표는 월드
 const SPEED = { near: 2.9, even: 5.2, far: 4.8, gain: 0.25, base: 3.45 };      // 1-7에서의 초속 m. 사이가 even(m)일 때 플레이어가 달리는 빠르기(base)와 같다. gain: 1m 멀어질 때마다 더 빨라지는 정도
 const HALL = { min: 2.95, start: 80, hole: { x: 75.35, z: 59.2 }, grace: 4.8 };      // 복도: 무너지기 시작하고 grace초 뒤에 1-7 뒷문의 구멍 앞에 닿을 빠르기로 달린다. 한 번 정하면 늦추지 않는다 (start: 플레이어가 여기 오면 무너진다)
 const NEST = { z0: 60.1, z1: 61.05, w: 0.9, safe: 2.5 };      // 앉아서 구멍에 몸을 넣은 자리. 여기서는 safe초 동안 손이 닿지 않는다
-const CATCH = 0.95, FOOT = { x: 75.35, z: 58.6 }, LEAP = 0.8, HURRY = 1.45;      // 잡히는 거리, 잔해를 오르기 시작하는 자리, 거기서 이만큼 안에 발을 디디면 뛰어오른다, 플레이어가 벌써 모퉁이면 오르다 말고 넘어가는 때
-const ROOM = { x0: 67.8, x1: 77, z0: 61.05, z1: 70.2 }, CORNER = { x: 73, z: 66.72, lead: 0.12 };      // 1-7의 안쪽, 내려오게 하는 모퉁이 (lead초 뒤에 있을 자리로 본다)
-const ENTER = { x: 72.9, z: 61.4 }, OVER = { x: 75, z: 64.4 }, SCUTTLE = 3.4, CREEP = 1.3;      // 천장 속: 들어온 자리, 내려올 구멍 옆, 기어가는 빠르기, 기다리며 움직이는 빠르기
+const CATCH = 0.95, FOOT = { x: 75.35, z: 58.6 }, LEAP = 0.8;      // 잡히는 거리, 잔해를 오르기 시작하는 자리, 거기서 이만큼 안에 발을 디디면 뛰어오른다
+const ROOM = { x0: 67.8, x1: 77, z0: 61.05, z1: 70.2 }, DELAY = 3.5, SKIP = 3;      // 1-7의 안쪽, 문을 넘은 뒤 내려오기까지 (초. 다 올라간 다음이라야 한다), 그러고도 이만큼 지나도록 못 올라갔으면 올라간 것으로 친다
+const ENTER = { x: 72.9, z: 61.4 }, OVER = { x: 75, z: 64.4 }, SCUTTLE = 4.5, CREEP = 1.3;      // 천장 속: 들어온 자리, 내려올 구멍 옆, 기어가는 빠르기, 기다리며 움직이는 빠르기
+const DOOR = { x: 75.5, z: 61.75 };          // 1-7 뒷문의 구멍 안쪽: 플레이어가 복도로 도로 나가면 여기까지 와서 내다보다가 다시 천장으로 올라간다
 const BREACH = { x: 68.6, z: 64.1 };         // 1-6으로 뚫린 벽 구멍 앞. 여기까지 쫓아온다
 const R = 0.22, STRIDE = 0.35;              // 자취를 밟을 때의 몸 반지름, 자취를 남기는 간격
 
@@ -32,12 +33,12 @@ export class Hunt {
   // 달리기 시작한다. from이 있으면 그 자리에 yaw 쪽을 보고 선 채로 (장면 보기)
   run(from = null, yaw = 0) {
     if (from) { const o = this.lurker.root.position; this.lurker.root.add(this.lurker.body); this.rise.resume({ x: from.x - o.x, z: from.z - o.z }, yaw); }
-    this.state = 'run'; this.second = false; this.soon = this.v = this.nest = 0; this.rise.calm(); this.rise.bolt();
+    this.state = 'run'; this.second = false; this.soon = this.v = this.nest = this.since = this.lost = 0; this.rise.calm(); this.rise.bolt();
   }
   // 천장 속으로. 보이지 않는 채 소리만 난다
-  hide() {
-    const L = this.lurker; this.state = 'above'; this.crawl.stop(); this.rise.stop(); L.seen = true; L.root.visible = false; L._block(1, false); L.crane = 0;
-    this.roam = { ...ENTER }; this.beat = 0; this.wait = 0.5; this.steps = 0;
+  hide(since = this.since) {
+    const L = this.lurker; this.state = 'above'; this.since = since; this.lost = 0; this.second = false; this.crawl.stop(); this.rise.stop(); L.seen = true; L.root.visible = false; L._block(1, false); L.crane = 0;
+    this.roam = { ...ENTER }; this.beat = 0; this.wait = 0.06; this.steps = 0;
   }
 
   // 다음에 달려갈 자리: 플레이어가 곧장 보이면 그쪽, 아니면 자취에서 곧장 갈 수 있는 가장 먼 데
@@ -50,19 +51,20 @@ export class Hunt {
 
   update(dt, eye) {
     if (!this.state) return;
-    const { player: { pos: p, vel }, rise, crawl, lurker: L } = this; this.mark(); this.shake *= Math.exp(-dt * 5);
+    const { player: { pos: p, vel }, rise, crawl, lurker: L } = this; this.mark(); this.shake *= Math.exp(-dt * 5); if (!this.second && this.cave?.smashed && this.inside(p)) this.since += dt;
     this['_' + this.state](dt, eye, p, vel); if (this.state !== 'drop') this.spill?.update(dt, eye);
     if (L.root.visible && !crawl.on && this.state !== 'drop') { L.quick = 8; L.joint.jaw.rotation.x *= Math.exp(-dt * 4); }
   }
   _run(dt, eye, p, vel) {
-    const { cave, rise } = this, me = this.me, d = gap(me, p), room = within(p, ROOM), up = !this.second && cave?.smashed && (room || this.forced);      // up: 잔해를 탄다
-    if (!this.second && !this.forced && room && cave.smashed && this.corner(p, vel)) { this.tell.burst(this.at(73, 1.6, 58.8)); this.hide(); return this._above(dt, eye, p, vel); }      // 아직 복도인데 벌써 모퉁이면 (문구멍으로는 보이지 않는다) 천장에 와 있던 것으로 한다
+    const { cave, rise } = this, me = this.me, d = gap(me, p), room = this.inside(p), up = !this.second && cave?.smashed && (room || this.forced);      // up: 잔해를 탄다
+    if (!this.second && !this.forced && this.since > DELAY + SKIP) { this.hide(); return this._above(dt, eye, p); }
     let v = up ? SPEED.far : clamp(SPEED.base + (d - SPEED.even) * SPEED.gain, SPEED.near, SPEED.far);
     if (!this.second && !up && cave) v = this.v = max(this.v, clamp((gap(me, HALL.hole) - CATCH) / max(0.5, HALL.grace + (cave.t < 0 ? max(0, p.x - HALL.start) / SPEED.base : -cave.t)), HALL.min, SPEED.far));
     rise.cap = v;
     const nest = !this.second && cave?.smashed && this.player.crouch && p.z > NEST.z0 && p.z < NEST.z1 && Math.abs(p.x - HALL.hole.x) < NEST.w; this.nest = nest ? this.nest + dt : 0;
-    const out = this.second && p.x < ROOM.x0 + 0.4, to = up ? FOOT : out ? BREACH : p;
+    const out = this.second && p.x < ROOM.x0 + 0.4, back = this.second && !room, to = up ? FOOT : back ? DOOR : out ? BREACH : p;
     if ((this.soon -= dt) <= 0 || !this.goal || up) { this.soon = 0.12; this.goal = up ? FOOT : nest ? HALL.hole : this.next(me, to); }
+    this.lost = back && gap(me, DOOR) < 0.6 ? this.lost + dt : 0; if (this.lost > (gap(p, HALL.hole) > 2.5 ? 2 : 5)) { this.hide(0); return; }
     if (out && gap(me, BREACH) < 0.5) { this.state = 'wait'; rise.calm(); }
     const o = this.lurker.root.position, local = (q) => ({ x: q.x - o.x, z: q.z - o.z });
     rise.bolt(); rise.update(dt, local(this.goal), 0, local(p));
@@ -76,18 +78,19 @@ export class Hunt {
     const o = this.lurker.root.position; if (gap({ x: at.x + o.x, z: at.z + o.z }, FOOT) > LEAP) return false;
     this.state = 'climb'; this.leap = { ...this.rise.speed }; return false;
   }
-  _climb(dt, eye, p, vel) {
-    const { crawl, rise, lurker: L } = this; if (!this.forced && crawl.t > HURRY && this.corner(p, vel)) { this.hide(); return this._above(dt, eye, p, vel); }
+  _climb(dt) {
+    const { crawl, rise, lurker: L } = this;
     if (!crawl.on) { crawl.start('climb', this.leap); rise.stop(); L.crane = 1; L.quick = 7; L._block(1, false); }
     crawl.update(dt * crawl.plan.rate); if (crawl.t > crawl.plan.gone) this.hide();
   }
 
-  corner(p, vel) { return p.x > CORNER.x && p.x < ROOM.x1 && p.z + vel.y * CORNER.lead > CORNER.z && p.z < ROOM.z1; }
+// 1-7 문을 넘어 들어와 있는가 (1-6으로 넘어간 것도)
+  inside(p) { return within(p, ROOM) || p.x <= ROOM.x0 && p.z > ROOM.z0 && p.z < ROOM.z1; }
   // 천장 위: 들어온 자리에서 구멍 옆까지 급히 기어가고, 그 뒤로는 플레이어를 따라 조금씩 움직인다
-  _above(dt, eye, p, vel) {
+  _above(dt, eye, p) {
     const room = within(p, ROOM), rush = !this.steps || gap(this.roam, OVER) > 0.3 && this.steps < 9, to = rush ? OVER : room ? { x: clamp(p.x, 69, 75.6), z: clamp(p.z, 61.8, 69) } : OVER, d = gap(this.roam, to), go = min(d, (rush ? SCUTTLE : CREEP) * dt);
     if (d > 0.05) { this.roam.x += (to.x - this.roam.x) / d * go; this.roam.z += (to.z - this.roam.z) / d * go; }
-    if (this.corner(p, vel)) {
+    if (this.since > DELAY) {
       const { lurker: L, crawl } = this; this.state = 'drop'; L.root.visible = true; L.root.add(L.body); crawl.start('drop'); L.crane = 1.2; L.quick = 9; this.done = new Set(); this.spill?.start(); this.tell.burst(this.at(75, 2.7, 65.3)); return this._drop(dt, eye, p);
     }
     if ((this.wait -= dt) <= 0) { this.steps++; this.wait = rush ? 0.13 + Math.random() * 0.09 : 0.35 + Math.random() * 1.5; this.tell.thump(this.at(this.roam.x, 2.8, this.roam.z), rush ? 1 : 0.35 + Math.random() * 0.35); }
@@ -101,7 +104,7 @@ export class Hunt {
     once('slam', P.land, () => { this.shake = 0.5; this.tell.slam(this.at(75.6, 0.1, 66)); L._block(1, true); });
     once('go', P.free, () => {      // 걸음으로 넘어간다. 발은 지금 디딘 자리에서
       const o = L.root.position, foot = (S) => { const [x, , z] = crawl.limb('foot' + S, crawl.t).p; return { x: x - o.x, z: z - o.z }; };
-      rise.resume({ x: 75.6 - o.x, z: 65.62 - o.z }, 0.35, { L: foot('L'), R: foot('R') }); this.second = true; this.i = 0; this.goal = null; this.trail = this.trail.filter((q) => q.z > 65.4).slice(-60); L.crane = 0;
+      rise.resume({ x: 75.6 - o.x, z: 65.62 - o.z }, 0.35, { L: foot('L'), R: foot('R') }); this.second = true; this.i = 0; this.goal = null; this.trail = this.trail.slice(this.trail.findLastIndex((q) => q.x > 74.5 && q.z < 65.4) + 1); L.crane = 0;
     });
     if (crawl.t > P.free) { const t = crawl.t; crawl.keep(); this._run(dt, eye, p, this.player.vel); if (this.state === 'drop') crawl.blend(ease(t, P.free, P.time - 0.02), true); L.body.updateMatrixWorld(true); }
     else if (crawl.t > P.land) this.grab(p);

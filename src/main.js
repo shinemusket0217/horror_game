@@ -1212,9 +1212,9 @@ const SCENES = {
     intruder.stop(); cavein.finish(camera.position); player.pos.set(cavein.area.x1 + 4.6, 0, cavein.side[1] - 0.75); player.yaw = 1.26; player.pitch = 0.04;
     lurker.show(); hunt.run({ x: cavein.area.x1 + 11.5, z: cavein.side[0] + 1.6 }, -Math.PI / 2); hunt.forced = true;
   },
-  drop() {                                                // 1-7에 막 들어온 자리: 괴물이 천장 위에 있다. 내려앉은 천장 끝의 모퉁이까지 가면 뒤에서 내려온다
+  drop() {                                                // 1-7에 막 들어온 자리: 괴물이 천장 위에 있다. 잠시 뒤 (hunt.js의 DELAY) 가운데의 천장에서 내려온다
     SCENES.ruin(); if (!cavein || !hunt) return;
-    intruder.stop(); lurker.show(); hunt.hide();
+    intruder.stop(); lurker.show(); hunt.hide(0);
   },
   collapse() {                                            // 달아나는 길: 불 켠 채 1-9 앞에서 서쪽을 본다. 앞으로 달리면 1-7 앞이 무너진다
     SCENES.gone(); holdLight(); objective.el.className = '';
