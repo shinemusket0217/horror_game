@@ -31,7 +31,14 @@ export class Maul {
     this.to.setFromRotationMatrix(new THREE.Matrix4().lookAt(this.eye, this.eye.clone().add(f), UP));
     lurker.rest(); lurker.standing = true; lurker.root.visible = lurker.shade.visible = false; lurker.scene.add(lurker.body); lurker.body.visible = lurker.throat.visible = this.dark.visible = true;
   }
-  stop() { if (this.on) { this.on = this.lurker.throat.visible = this.dark.visible = false; this.lurker.reset(); } }
+  // 다른 것을 모두 그리지 않는다 / 되돌린다. 막보다 눈에 더 가까운 잔해나 책상이 얼굴 앞에 남지 않게. (빛은 그대로 두어야 셰이더를 새로 만들지 않는다)
+  alone(yes) {
+    if (yes === !!this.gone) return;
+    if (!yes) { for (const o of this.gone) o.layers.enable(0); this.gone = null; return; }
+    this.gone = []; const walk = (o) => { if (o === this.lurker.body || o === this.dark) return; if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.layers.isEnabled(0)) { o.layers.disable(0); this.gone.push(o); } o.children.forEach(walk); };
+    walk(this.lurker.scene);
+  }
+  stop() { this.alone(false); if (this.on) { this.on = this.lurker.throat.visible = this.dark.visible = false; this.lurker.reset(); } }
 
   // 돌려주는 값: { fov, light } (light = 손전등 세기)
   pose(t, camera) {
@@ -71,7 +78,7 @@ export class Maul {
     // ── 어둠 ── 얼굴 바로 뒤를 따라온다. 시야가 돌아가는 동안 짙어진다
     this.dark.position.copy(eye); this.dark.quaternion.copy(this.to);
     for (const m of this.back) m.position.z = -(d + m.userData.z);
-    this.ball.scale.setScalar(max(ROOM, d + 0.2)); this.ball.material.opacity = ease(span(t, 0, M.whip * 0.7));
+    this.ball.scale.setScalar(max(ROOM, d + 0.2)); this.ball.material.opacity = ease(span(t, 0, M.whip * 0.7)); this.alone(t >= M.whip * 0.7);
 
     // ── 손 ── 양쪽에서 얼굴을 감싸 쥔다
     const w = (a, b, c) => new THREE.Vector3().addScaledVector(r, a).addScaledVector(UP, b).addScaledVector(f, c), grip = ease(span(t, 0.1, 0.36));

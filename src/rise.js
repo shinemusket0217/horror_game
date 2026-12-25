@@ -129,7 +129,7 @@ export class Rise {
 
     // ── 몸 ── 허리, 등, 목이 차례로 펴진다. 디딘 발 쪽으로 무게가 실린다
     const P = L.pose, kw = ease(at(0), 0, 0.85), kc = ease(at(0.12), 0, 0.85), kn = ease(at(0.25), 0, 0.75), lerp = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), sway = -side * arc * (1 - 0.4 * run), wake = ease(t, RISE.still, RISE.still + 1), breath = sin(t * 1.7) * 0.012 * wake;
-    body.rotation.y = yaw;
+    body.rotation.set(0, yaw, 0);      // 기다가 이어서 걸을 때 (crawl.js) 엎드렸던 기울기가 남지 않게 셋 다 정한다
     body.position.set(x + sway * 0.03 * cos(yaw), mix(this.y0, TALL.y, kw) - mix(FAST.low * fast, RUN.low, run) + RUN.bob * run * cos(PI * 2 * (u - 0.9)) - (g ? g.low : 0) - 0.012 * (1 - arc) * wake, z - sway * 0.03 * sin(yaw));
     set('hips', 0, side * 0.07 * sin(PI * 2 * u) * 0.5, sway * 0.045);
     const w = g ? g.waist : lerp(P.waist, TALL.waist, kw), c = g ? g.chest : lerp(P.chest, TALL.chest, kc), n = g ? g.neck : lerp(P.neck, TALL.neck, kn);

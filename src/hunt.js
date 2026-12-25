@@ -9,7 +9,7 @@ const SPEED = { near: 2.9, even: 5.2, far: 4.8, gain: 0.25, base: 3.45 };      /
 const HALL = { min: 2.95, start: 80, hole: { x: 75.35, z: 59.2 }, grace: 4.8 };      // 복도: 무너지기 시작하고 grace초 뒤에 1-7 뒷문의 구멍 앞에 닿을 빠르기로 달린다. 한 번 정하면 늦추지 않는다 (start: 플레이어가 여기 오면 무너진다)
 const NEST = { z0: 60.1, z1: 61.05, w: 0.9, safe: 2.5 };      // 앉아서 구멍에 몸을 넣은 자리. 여기서는 safe초 동안 손이 닿지 않는다
 const CATCH = 0.95, FOOT = { x: 75.35, z: 58.6 }, LEAP = 0.8;      // 잡히는 거리, 잔해를 오르기 시작하는 자리, 거기서 이만큼 안에 발을 디디면 뛰어오른다
-const ROOM = { x0: 67.8, x1: 77, z0: 61.05, z1: 70.2 }, DELAY = 3.5, SKIP = 3;      // 1-7의 안쪽, 문을 넘은 뒤 내려오기까지 (초. 다 올라간 다음이라야 한다), 그러고도 이만큼 지나도록 못 올라갔으면 올라간 것으로 친다
+const ROOM = { x0: 67.8, x1: 77, z0: 61.05, z1: 70.2 }, DELAY = 2.5, SKIP = 3, FAST = 1.9;      // 1-7의 안쪽, 문을 넘은 뒤 내려오기까지 (초. 다 올라간 다음이라야 한다), 그러고도 이만큼 지나도록 못 올라갔으면 올라간 것으로 친다, 그때까지 올라가려고 서두를 수 있는 한도 (배)
 const ENTER = { x: 72.9, z: 61.4 }, OVER = { x: 75, z: 64.4 }, SCUTTLE = 4.5, CREEP = 1.3;      // 천장 속: 들어온 자리, 내려올 구멍 옆, 기어가는 빠르기, 기다리며 움직이는 빠르기
 const DOOR = { x: 75.5, z: 61.75 };          // 1-7 뒷문의 구멍 안쪽: 플레이어가 복도로 도로 나가면 여기까지 와서 내다보다가 다시 천장으로 올라간다
 const BREACH = { x: 68.6, z: 64.1 };         // 1-6으로 뚫린 벽 구멍 앞. 여기까지 쫓아온다
@@ -81,7 +81,7 @@ export class Hunt {
   _climb(dt) {
     const { crawl, rise, lurker: L } = this;
     if (!crawl.on) { crawl.start('climb', this.leap); rise.stop(); L.crane = 1; L.quick = 7; L._block(1, false); }
-    crawl.update(dt * crawl.plan.rate); if (crawl.t > crawl.plan.gone) this.hide();
+    crawl.update(dt * (this.forced ? crawl.plan.rate : clamp((crawl.plan.gone - crawl.t) / max(0.05, DELAY - 0.25 - this.since), crawl.plan.rate, FAST))); if (crawl.t > crawl.plan.gone) this.hide();
   }
 
 // 1-7 문을 넘어 들어와 있는가 (1-6으로 넘어간 것도)
@@ -107,7 +107,7 @@ export class Hunt {
       rise.resume({ x: 75.6 - o.x, z: 65.62 - o.z }, 0.35, { L: foot('L'), R: foot('R') }); this.second = true; this.i = 0; this.goal = null; this.trail = this.trail.slice(this.trail.findLastIndex((q) => q.x > 74.5 && q.z < 65.4) + 1); L.crane = 0;
     });
     if (crawl.t > P.free) { const t = crawl.t; crawl.keep(); this._run(dt, eye, p, this.player.vel); if (this.state === 'drop') crawl.blend(ease(t, P.free, P.time - 0.02), true); L.body.updateMatrixWorld(true); }
-    else if (crawl.t > P.land) this.grab(p);
+    else if (crawl.t > P.land || crawl.t > P.fall && L.head.getWorldPosition(new THREE.Vector3()).distanceTo(eye) < 0.95) this.grab(p);      // 바로 밑에 있으면 떨어지는 얼굴이 눈앞에 온 순간 잡힌다
     if (!crawl.on && this.state === 'drop') this.state = 'run';
   }
   _wait(dt, eye, p) { const o = this.lurker.root.position; this.rise.update(dt, { x: BREACH.x - o.x, z: BREACH.z - o.z }, 0.3, { x: p.x - o.x, z: p.z - o.z }); if (!within({ x: p.x, z: p.z }, { ...ROOM, x0: ROOM.x0 + 0.4 })) return; this.state = 'run'; }
