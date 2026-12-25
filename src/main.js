@@ -914,13 +914,13 @@ hunt = lurker ? new Hunt({ lurker, rise, player, cave: cavein, spill: cavein ? n
     if (it.kind === 'swing') { it.locked = false; it.toggle(0.35); } else { it.unlocked = true; it.open(0.3); }
     doorBangSound(doorSpot(it), 0.9); doorOpenSound(0.35, doorSpot(it)); return true;
   },
-  // 미술 교과실로 들어가 문을 닫으면 밖에서 들이받는다. 책상으로 막으면 그 뒤는 updateSiege가 맡는다. BARRICADE가 꺼져 있으면 문이 열려 있어도 문밖에 선다
-  shut: (me, p) => { if (!artDoor || BARRICADE && artDoor.opened || !inArt(p) && !ram.fly) return null; return me.x < artGate.x + 0.2 ? { x: artGate.x - 0.85, z: artGate.z } : null; },
+  // 미술 교과실로 들어가 문을 닫으면 밖에서 들이받는다. 버티는 동안 들이받는 것은 updateSiege가 맡는다. 문이 열려 있으면 그냥 들어온다
+  shut: (me, p) => { if (!artDoor || artDoor.opened || !inArt(p) && !ram.fly) return null; return me.x < artGate.x + 0.2 ? { x: artGate.x - 0.85, z: artGate.z } : null; },
   knock: (hit, open) => {
-    if (artDoor.blocked || artDoor.opened) return;
-    if (open && BARRICADE) { if (artDoor.toggle(0.35)) doorBangSound(doorSpot(artDoor), 1.1); } else if (hit) { artDoor.bang(0.8); doorBangSound(doorSpot(artDoor), 0.8); }
+    if (!BARRICADE || artDoor.blocked) return;
+    if (open) { if (artDoor.toggle(0.35)) doorBangSound(doorSpot(artDoor), 1.1); } else if (hit) { artDoor.bang(0.8); doorBangSound(doorSpot(artDoor), 0.8); }
   } }) : null;
-const BARRICADE = false;                   // 미술 교과실 문을 책상으로 막아야만 벽을 부술 수 있는가. 지금은 꺼 두었다: 막지 않아도 되고, 괴물은 문밖까지만 온다
+const BARRICADE = false;                   // 미술 교과실 문을 책상으로도 막아야 하는가. 지금은 빼 두었다: 책상은 밀 수 없고, 문만 닫으면 괴물이 들어오지 못한다
 const inArt = (p) => (room.art || []).some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1);      // 미술 교과실이나 미술실 안인가
 let caveReady = false;                     // 장면 보기: 괴물을 보지 않았어도 무너진다
 const hunted = () => caveReady || !!lurker?.seen && !lurker.standing;      // 괴물에게 쫓기는 중
@@ -928,6 +928,8 @@ const hunted = () => caveReady || !!lurker?.seen && !lurker.standing;      // �
 // ── 미술 교과실: 문을 막고, 금 간 벽을 몸으로 부수고 떨어진다 ── 달아나는 길의 끝. 쫓기기 전에는 '벽 살펴보기'만 된다
 const breakout = room.crackWall ? new Breakout(scene, room.crackWall) : null;
 const artDesk = (room.interactables || []).find((i) => i.kind === 'push');               // 문을 막는 긴 책상
+if (artDesk) artDesk.enabled = BARRICADE;
+const holding = () => (BARRICADE ? artDesk.done : !artDoor.opened && inArt(player.pos));      // 괴물이 못 들어오게 해 두었는가
 if (breakout) {
   for (const t of breakout.textures) renderer.initTexture(t);
   (clusters['room:미술 교과실'] ||= []).push(breakout.root); breakout.reset();
@@ -941,11 +943,11 @@ function updateSiege(dt) {
   siege.since += dt;
   if (!hunted() || ram.fly) return;
   if (!siege.told && (BARRICADE ? siege.n > 1 : inArt(player.pos))) { siege.told = true; escapeIn = 0; objective.set('빠져나갈 곳 찾기'); }
-  if (!artDesk.done) return;
+  if (!holding() || !BARRICADE && hunt?.on && !hunt.held) return;      // 문 앞에 와 있어야 들이받는다
   if (!siege.n && !siege.wait) siege.wait = BANGS[0][0];
   if ((siege.wait -= dt) > 0) return;
   const at = (n) => BANGS[n < BANGS.length ? n : BANGS.length - 6 + (n - BANGS.length) % 6], [, k] = at(siege.n), pos = doorSpot(artDoor); pos.x -= 0.4;
-  artDesk.siege = true; artDesk.bang(k); doorBangSound(pos, k); siege.since = 0; siege.k = k;
+  if (BARRICADE) { artDesk.siege = true; artDesk.bang(k); } else artDoor.bang(k); doorBangSound(pos, k); siege.since = 0; siege.k = k;
   if (siege.n === 2 || siege.n === 8) farScreamSound(pos);
   siege.wait = at(++siege.n)[0];
 }
@@ -1255,7 +1257,7 @@ const SCENES = {
   },
   breakWall() {                                           // 문을 막은 뒤, 금 간 벽 앞: E를 세 번 누르면 뚫고 떨어진다
     SCENES.siege(); if (!breakout) return;
-    artDoor.set(false); artDesk.set(true);
+    artDoor.set(false); artDesk.set(BARRICADE);
     player.pos.set(breakout.x0 - 1.5, 0, breakout.z); player.yaw = -Math.PI / 2; player.pitch = -0.1;
   },
   model() {                                               // 괴물의 선 모습: 불 켠 채 복도에서 둘러본다
@@ -1394,7 +1396,7 @@ function interact() {
     if (sec && aimed.what === 'oven') ovenSound(aimed.opened, sec, doorSpot(aimed));
     return;
   }
-  if (aimed === crackedWall && hunted()) { if (artDesk.done || !BARRICADE) startRam(); else toast('(문부터 막아야 한다)', 1800); return; }
+  if (aimed === crackedWall && hunted()) { if (holding()) startRam(); else toast(BARRICADE ? '(문부터 막아야 한다)' : '(문부터 닫아야 한다)', 1800); return; }
   if (aimed.kind === 'stuck') { toast(aimed.message, 2400); if (aimed.cue === 'blackout') blackout.notice(); return; }     // 방화문, 셔터 (소리는 나중에), 금 간 벽
   if (aimed.kind === 'battery') {                     // 교무실의 건전지 상자
     if (blackout.dark) { shutOffice = true; changeCells(aimed.position); return; }      // 건전지를 가는 사이 뒤에서 문이 닫힌다
