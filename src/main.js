@@ -799,7 +799,7 @@ const AIM = 0.02;                                  // 불을 켜기 전, 얼굴�
 const inOffice = (v) => cellBox.frame.worldToLocal(new THREE.Vector3(v.x, 0, v.z)), offOffice = (v) => cellBox.frame.localToWorld(new THREE.Vector3(v.x, 0, v.z));
 // 불이 켜지면 몸을 일으켜 걸어 나온다 (rise.js). 시선도 걸음도 붙들지 않는다
 const rise = lurker ? new Rise(lurker, {
-  route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); const bare = !path && hunt?.on && player.sweep(offOffice(a), 0.03, 9)(offOffice(b)); body.hx = was; return path ? path.map(inOffice) : bare ? [a, b] : null; },      // 추격 중에는 플레이어가 지나온 자취를 밟으므로, 벽이나 닫힌 문만 없으면 좁아도 지나간다
+  route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); const bare = !path && hunt?.on && (hunt.ghost > 0 || player.sweep(offOffice(a), 0.03, 9)(offOffice(b))); body.hx = was; return path ? path.map(inOffice) : bare ? [a, b] : null; },      // 추격 중에는 플레이어가 지나온 자취를 밟으므로, 벽이나 닫힌 문만 없으면 좁아도 지나간다
   step: (p, pace) => distantStep(offOffice(p).setY(room.groundY + 0.1), pace),      // 1-11에 걸어 들어올 때와 같은 발소리. 걸음이 빨라질수록 무거워진다
   cue: (name, p) => (name === 'bolt' ? boltSound(p) : riseSound(name, p)),
   land: (p) => {
@@ -908,7 +908,18 @@ if (tipped) { (clusters.home ||= []).push(tipped.root); player.rise = (x, z) => 
 hunt = lurker ? new Hunt({ lurker, rise, player, cave: cavein, spill: cavein ? new Spill(scene, { Y: room.groundY, M: cavein.M, puff: cavein.puffMap }) : null,
   crawl: new Crawl(lurker, rise.wob, { hit: (p, k, what, where) => (where === 'climb' ? rubbleHitSound(p, k * (what === 'foot' ? 0.8 : 1)) : what === 'foot' ? distantStep(p, 0.6) : p.y > room.groundY + 2 ? gripSound(p, k) : null) }) },
 { caught: (p) => startMaul(p), thump: overheadSound, burst: ceilingBurstSound, scream: screechSound, slam: slamDownSound,
-  door: (p) => { const at = frontDoor?.position; if (at && !frontDoor.opened && Math.hypot(p.x - at.x, p.z - at.z) < 2.2) { frontDoor.unlocked = true; frontDoor.open(0.3); doorBangSound(doorSpot(frontDoor), 0.9); doorOpenSound(0.35, doorSpot(frontDoor)); } } }) : null;      // 1-11로 도망쳐 문을 닫으면 열어젖힌다
+  // 닫힌 문을 열어젖힌다 (교실의 미닫이문, 유리문)
+  door: (p) => {
+    const it = interactables.find((d) => (d === frontDoor || d.kind === 'swing' || d === cavein?.exit) && d !== artDoor && !d.opened && Math.hypot(p.x - doorSpot(d).x, p.z - doorSpot(d).z) < 2.2); if (!it) return false;
+    if (it.kind === 'swing') { it.locked = false; it.toggle(0.35); } else { it.unlocked = true; it.open(0.3); }
+    doorBangSound(doorSpot(it), 0.9); doorOpenSound(0.35, doorSpot(it)); return true;
+  },
+  // 미술 교과실로 들어가 문을 닫으면 밖에서 들이받는다. 책상으로 막으면 그 뒤는 updateSiege가 맡는다
+  shut: (me, p) => { if (!artDoor || artDoor.opened) return null; const at = doorSpot(artDoor); return p.x > at.x && me.x < at.x + 0.2 ? { x: at.x - 0.95, z: at.z } : null; },
+  knock: (hit, open) => {
+    if (artDoor.blocked) return;
+    if (open) { if (artDoor.toggle(0.35)) doorBangSound(doorSpot(artDoor), 1.1); } else if (hit) { artDoor.bang(0.8); doorBangSound(doorSpot(artDoor), 0.8); }
+  } }) : null;
 let caveReady = false;                     // 장면 보기: 괴물을 보지 않았어도 무너진다
 const hunted = () => caveReady || !!lurker?.seen && !lurker.standing;      // 괴물에게 쫓기는 중
 
@@ -1197,7 +1208,7 @@ const SCENES = {
   },
   exit() {                                                // 막 뛰쳐나와 복도에서 교무실을 돌아본다: 괴물이 벌떡 일어나 달려와서 문틀을 붙잡고 빠져나온다. 누를 때마다 열린 문과 닫힌 문을 오간다
     const shut = SCENES.exit.shut = SCENES.exit.shut === false;
-    SCENES.gone(); holdLight(); objective.el.className = '';
+    SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
     if (!doorway) return;
     intruder.stop();      // 그 사람이 지나가며 교무실 문을 다시 열어 두지 않게
     officeDoor.set(!shut); lurker.show(); rise.start(new THREE.Vector3(lurker.spot.x, room.groundY + player.eye, lurker.spot.z)); rise.t = 1; boltIn = 0.9;
@@ -1217,7 +1228,7 @@ const SCENES = {
     intruder.stop(); lurker.show(); hunt.hide(0.5);
   },
   collapse() {                                            // 달아나는 길: 불 켠 채 1-9 앞에서 서쪽을 본다. 앞으로 달리면 1-7 앞이 무너진다
-    SCENES.gone(); holdLight(); objective.el.className = '';
+    SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
     if (!cavein) return;
     player.pos.set(cavein.area.x1 + 12.5, 0, (cavein.side[0] + cavein.side[1]) / 2); player.yaw = Math.PI / 2; player.pitch = -0.03;
     caveReady = true;
