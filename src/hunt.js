@@ -77,8 +77,8 @@ export class Hunt {
     this.lost = back && gap(me, DOOR) < 0.6 ? this.lost + dt : 0; if (this.lost > (gap(p, HALL.hole) > 2.5 ? 2 : 5)) { this.hide(0); return; }
     const o = this.lurker.root.position, local = (q) => ({ x: q.x - o.x, z: q.z - o.z });
     this.lift += ((this.player.rise?.(me.x, me.z) || 0) - this.lift) * (1 - Math.exp(-dt * 14)); o.y = this.base + this.lift; this.ghost = max(0, this.ghost - dt);
-    if (post && gap(me, post) < 0.7) {      // 문 앞에 서서 들이받는다
-      const was = this.held; this.held += dt; rise.calm(); rise.update(dt, local(post), 0.35, local(p)); this.late = 0;
+    if (post && gap(me, post) < (this.held ? 0.7 : 0.4)) {      // 문 앞에 서서 들이받는다
+      const was = this.held; this.held += dt; rise.calm(); rise.update(dt, local(post), 0.1, local(p)); this.late = 0;
       this.tell.knock(Math.floor(was / KNOCK.every) < Math.floor(this.held / KNOCK.every), this.held > KNOCK.open); return;
     }
     if (!post) this.held = 0;
