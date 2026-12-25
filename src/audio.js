@@ -332,6 +332,12 @@ export function caveCrashSound(pos) {
   if (!a || a.state !== 'running') return;
   sample(a, a.currentTime + 0.005, place(a, pos, { ref: 6, max: 1.3, life: 8, boom: 0.6 }), 'cave_crash', { gain: 0.7 });
 }
+// 뒷문의 구멍이 막힌다 (plug.js): 같은 소리를 짧고 작게
+export function plugSound(pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  sample(a, a.currentTime + 0.005, place(a, pos, { ref: 4.5, max: 1.2, life: 5, boom: 0.4 }), 'cave_crash', { gain: 0.42, rate: 1.18 });
+}
 export function doorBreakSound(pos) {
   const a = ac();
   if (!a || a.state !== 'running') return;

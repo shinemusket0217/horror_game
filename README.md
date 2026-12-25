@@ -183,6 +183,7 @@ npx serve .
 | `src/ruin.js` | 달아나는 길이 되는 1-7의 안과 1-6으로 뚫린 벽: 내려앉은 천장과 책상 더미가 가운데를 막아, 뒷문 구멍에서 동쪽 벽을 따라 내려갔다가 대각선으로 가로질러 벽 구멍으로 나간다. 구멍의 자리는 맵의 `wallHoles`에 `"broken": true` |
 | `src/debris.js` | 부서진 콘크리트 조각의 모양 (`cavein.js`, `pillarfall.js`, `wallfall.js`, `breakout.js`, `ruin.js`가 같이 쓴다) |
 | `src/cavein.js` | 1-7 앞 복도가 무너지는 장면: 괴물을 본 뒤(`lurker.seen`) 서쪽으로 달려오면 눈앞에서 천장이 내려앉아 길을 막고, 같이 떨어진 보가 1-7 뒷문 아래쪽을 뚫어 구멍을 낸다. 구멍은 앉아야(C) 지나간다: 충돌 상자의 `crawl` (`player.js`). 무너지면 1-6 앞문(`exit`)이 열려 있다 (때는 `CAVE`, 시작하는 거리는 `STAND`·`LEAD`). 자리는 맵의 `caveIn` { x, z, w, d, room: 문이 부서질 교실 } (타일 칸에 맞춰진다). 문을 부수고 되돌리는 것은 `classroom.js` 문의 `wreck(on)` |
+| `src/plug.js` | 1-7 뒷문의 구멍을 다 넘어오고 나면 남은 잔해가 마저 쏟아져 구멍을 막는다. 무너지는 때는 `PAST`(들어온 거리)와 `SOON`(지난 시간) |
 | `src/pillarfall.js` | 1-6 앞문으로 나서면 홈베이스 앞 기둥이 비스듬히 갈라져 서쪽으로 미끄러지며 부러지고, 양옆 천장이 내려앉아 북쪽 길이 막힌다. 금의 모양은 `CRACK`, 때는 `TOPPLE`, 자리는 맵의 `pillarFall` |
 | `src/wallfall.js` | 홈베이스 서쪽 통로를 올라가면 키 큰 사물함이 뒤의 벽과 같이 넘어져 통로를 막고, 벽이 있던 자리(세면실과 골목 사이)에 구멍이 생긴다. 끊어지는 선은 `CUT`, 조각은 `SEEDS`, 때는 `TIP`. 떼어 둘 벽은 `homebase.js`의 `wallFall` |
 | `src/breakout.js` | 미술 교과실의 금 간 벽: 몸으로 세 번 부딪히면 벽돌이 무너져 체육관으로 떨어진다. 부서지는 칸은 벽 그림(`BRICK`)에서 뽑고, 몸을 던지는 움직임은 `KEYS`·`RAM`, 떨어지는 자리의 매트는 `MAT`. 문을 들이받는 때는 `main.js`의 `BANGS` |
