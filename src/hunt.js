@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { center } from './squeeze.js';
 // 교무실을 빠져나온 괴물의 추격. 언제 어디로 가는지만 정하고, 움직임은 rise.js(걷고 달리기)와 crawl.js(기어오르고 쏟아져 내려오기)가 맡는다
 //   run: 플레이어가 지나온 자취를 밟으며 달린다. 쉬지 않고 달아나면 아슬아슬하게 잡히지 않는 빠르기로. 발을 딛는 박자는 늘 같다
 //   복도가 무너지고(cavein.js) 플레이어가 1-7로 들어가면 → climb: 잔해를 타고 뚫린 천장으로 들어간다 → above: 1-7 천장 위를 기어 다닌다
@@ -30,7 +31,7 @@ export class Hunt {
   get deep() { return ['climb', 'above', 'drop'].includes(this.state) || this.second; }
 
   // 자취: 플레이어가 교무실을 나온 뒤로 지나온 자리
-  mark() { const p = this.player.pos, l = this.trail[this.trail.length - 1]; if (!l || gap(p, l) > STRIDE) this.trail.push({ x: p.x, z: p.z }); }
+  mark() { const p = center(this.player.pos), l = this.trail[this.trail.length - 1]; if (!l || gap(p, l) > STRIDE) this.trail.push(p); }
   // at에서부터 밟을 자취: 거기를 플레이어가 지나갔으면 그다음부터, 아니면 비어 있는 길(LANE)을 거슬러 가다가 플레이어가 마지막으로 그 길에 있던 데서부터
   retrace(at) {
     const { trail } = this, k = trail.reduce((a, q, i) => (gap(q, at) < gap(trail[a], at) ? i : a), 0); if (gap(trail[k], at) < 1.2) return trail.slice(k);

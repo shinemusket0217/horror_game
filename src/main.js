@@ -28,6 +28,7 @@ import { Breakout, RAM, ramPose } from './breakout.js';
 import { Maul, MAUL } from './maul.js';
 import { Crawl } from './crawl.js';
 import { Hunt } from './hunt.js';
+import { thread, pinch } from './squeeze.js';
 import { Spill } from './spill.js';
 import { makeStranger } from './stranger.js';
 
@@ -800,7 +801,8 @@ const AIM = 0.02;                                  // 불을 켜기 전, 얼굴�
 const inOffice = (v) => cellBox.frame.worldToLocal(new THREE.Vector3(v.x, 0, v.z)), offOffice = (v) => cellBox.frame.localToWorld(new THREE.Vector3(v.x, 0, v.z));
 // 불이 켜지면 몸을 일으켜 걸어 나온다 (rise.js). 시선도 걸음도 붙들지 않는다
 const rise = lurker ? new Rise(lurker, {
-  route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); const bare = !path && hunt?.on && (hunt.ghost > 0 || player.sweep(offOffice(a), 0.03, 9)(offOffice(b))); body.hx = was; return path ? path.map(inOffice) : bare ? [a, b] : null; },      // 추격 중에는 플레이어가 지나온 자취를 밟으므로, 벽이나 닫힌 문만 없으면 좁아도 지나간다
+  route: (a, b) => { const body = lurker.blocks[1], was = body.hx; body.hx = -1; const path = player.findPath(offOffice(a), offOffice(b), 0.27); const bare = !path && hunt?.on && (hunt.ghost > 0 || player.sweep(offOffice(a), 0.03, 9)(offOffice(b))); body.hx = was; const way = path || (bare ? [offOffice(a), offOffice(b)] : null); if (!way) return null; const line = hunt?.on ? thread(way) : way; return Object.assign(line.map(inOffice), { tight: line.tight }); },      // 추격 중에는 플레이어가 지나온 자취를 밟으므로, 벽이나 닫힌 문만 없으면 좁아도 지나간다
+  gap: (p, yaw) => { if (!hunt?.on) return null; const at = offOffice(p), to = offOffice({ x: p.x + Math.sin(yaw), z: p.z + Math.cos(yaw) }); const q = pinch(at, { x: to.x - at.x, z: to.z - at.z }); if (q.face) { const f = inOffice({ x: at.x + q.face.x, z: at.z + q.face.z }); q.face = { x: f.x - p.x, z: f.z - p.z }; } return q; },      // 좁은 데서는 몸을 숙이고 팔을 모은다 (squeeze.js)
   step: (p, pace) => distantStep(offOffice(p).setY(room.groundY + 0.1), pace),      // 1-11에 걸어 들어올 때와 같은 발소리. 걸음이 빨라질수록 무거워진다
   cue: (name, p) => (name === 'bolt' ? boltSound(p) : riseSound(name, p)),
   land: (p) => {
