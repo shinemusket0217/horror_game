@@ -864,6 +864,7 @@ function gaze() {
   const e = _view.set(lurker.spot.x, room.groundY + player.eye, lurker.spot.z); lurker.update(0, e, true);
   const f = lurker.face; return { yaw: Math.atan2(e.x - f.x, e.z - f.z), pitch: Math.atan2(f.y - e.y, Math.hypot(e.x - f.x, e.z - f.z)) + AIM };
 }
+function fleeGoal() { escapeIn = 0; objective.set('도망치기', { high: true }); }      // 괴물이 나타난 순간부터 미술 교과실에 들어갈 때까지
 function updateLurker(dt) {
   const s = blackout.state, waiting = (s === 'dark' || s === 'changing' || s === 'done') && !lurker.seen;
   if (waiting !== lurker.shade.visible) { if (waiting) lurker.hide(); else if (!lurker.seen) lurker.reset(); }
@@ -880,7 +881,7 @@ function updateLurker(dt) {
   player.leash = player.rooted ? { ...gaze(), x: 0.12, y: 0.07 } : null; player.tether(); if (player.rooted) player.crouch = false;
   if (player.rooted && !nagged && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((c) => player.keys.has(c))) { nagged = 4; toast('(손전등부터 켜 보자)', 1800); }
   if (waiting && s === 'done' && lightOn && at) {
-    lurker.show(); revealSound();
+    lurker.show(); revealSound(); fleeGoal(); toastEl.classList.remove('show');      // '좌클릭으로 켠다' 안내가 얼굴을 가리지 않게
     rise.start(camera.position); rise.update(0, inOffice(player.pos)); lurker.update(0, camera.position, true); stare.k = 1;
     player.rooted = false; player.leash = null;
   }
@@ -1256,7 +1257,7 @@ const SCENES = {
   },
   exit() {                                                // 막 뛰쳐나와 복도에서 교무실을 돌아본다: 괴물이 벌떡 일어나 달려와서 문틀을 붙잡고 빠져나온다. 누를 때마다 열린 문과 닫힌 문을 오간다
     const shut = SCENES.exit.shut = SCENES.exit.shut === false;
-    SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
+    SCENES.gone(); holdLight(); openWay(); fleeGoal();
     if (!doorway) return;
     intruder.stop();      // 그 사람이 지나가며 교무실 문을 다시 열어 두지 않게
     officeDoor.set(!shut); lurker.show(); rise.start(new THREE.Vector3(lurker.spot.x, room.groundY + player.eye, lurker.spot.z)); rise.t = 1; boltIn = 0.9;
@@ -1276,7 +1277,7 @@ const SCENES = {
     intruder.stop(); lurker.show(); hunt.hide(0.5);
   },
   collapse() {                                            // 달아나는 길: 불 켠 채 1-9 앞에서 서쪽을 본다. 앞으로 달리면 1-7 앞이 무너진다
-    SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
+    SCENES.gone(); holdLight(); openWay(); intruder.stop(); fleeGoal();
     if (!cavein) return;
     player.pos.set(cavein.area.x1 + 12.5, 0, (cavein.side[0] + cavein.side[1]) / 2); player.yaw = Math.PI / 2; player.pitch = -0.03;
     caveReady = true;
