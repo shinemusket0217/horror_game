@@ -1236,7 +1236,7 @@ const SCENES = {
     const at = artDoor.frame.localToWorld(artDoor.box.getCenter(new THREE.Vector3()));
     player.pos.set(at.x + (locked ? -1.3 : 1.6), 0, at.z); player.yaw = -Math.PI / 2; player.pitch = -0.05;
     if (locked) { const k = interactables.find((i) => i.item === 'artKey'); k.taken = true; k.object.visible = false; quickbar.add('artKey'); } else artDoor.locked = false;
-    takeCell();
+    takeCell(); officeKey.taken = true; officeKey.object.visible = false;      // 교무실은 이미 다 뒤졌다
   },
   studio() {                                              // 미술실: 미술 교과실에서 들어오는 문 앞과 북쪽 창가를 오간다
     const far = SCENES.studio.far = SCENES.studio.far === false;
@@ -1441,6 +1441,12 @@ function updateAim() {
   if (promptEl.innerHTML !== text) promptEl.innerHTML = text;
   promptEl.classList.toggle('show', !!text);
 }
+// 교무실에서 열쇠나 건전지를 챙겼다: 먼저 하나를 집으면 교무실 문이 저절로 닫히고 (잠기지는 않는다), 둘 다 챙기면 수색이 끝난다
+const halfFound = () => !!officeKey && officeKey.taken !== gotCell;      // 둘 중 하나만 챙겼다
+function officeFind() {
+  if (halfFound()) shutOffice = true;
+  else if (searching) { searching = false; objective.complete(); escapeIn = ESCAPE_AFTER; }
+}
 function interact() {
   if (hide.on) { toggleHide(); return; }
   if (ram.on) { if (ram.hit && breakout.n < 3 && ram.t > RAM.turn) ram.next = true; return; }      // 고개를 다시 돌리는 동안 누른 E는 이어서 부딪히는 것으로 친다
@@ -1452,8 +1458,7 @@ function interact() {
     it.object.visible = false;
     const slot = quickbar.add(it.item);
     pickupSound();
-    if (it === officeKey) shutOffice = true;      // 집자마자 교무실 문이 저절로 닫힌다 (잠기지는 않는다)
-    if (it === officeKey && searching && gotCell) { searching = false; objective.complete(); escapeIn = ESCAPE_AFTER; }      // 건전지까지 챙겨야 수색이 끝난다
+    if (it === officeKey) officeFind();
     toast(it.item === 'flashlight'
       ? `손전등을 얻었다 — ${slot + 1}번으로 꺼내고, 좌클릭으로 켠다`
       : `${it.label}를 얻었다 — ${slot + 1}번 칸`, 3000);
@@ -1478,7 +1483,7 @@ function interact() {
     if (aimed.refuse) toast(aimed.refuse, 1800); else if (aimed.toggle(player.pos)) dragSound(1.5, doorSpot(aimed));
     return;
   }
-  if (aimed === officeDoor && !aimed.opened && officeKey?.taken && !gotCell) { toast('(조금 더 수색해보자)', 2000); return; }      // 건전지를 두고 나가려 한다. 소리는 내지 않는다
+  if (aimed === officeDoor && !aimed.opened && halfFound() && officeKey.inside(player.pos.x, player.pos.z)) { toast('(조금 더 수색해보자)', 2000); return; }      // 열쇠나 건전지를 두고 나가려 한다. 소리는 내지 않는다. 밖에서는 언제든 열린다
   if (aimed === officeDoor && !aimed.opened && lurker && blackout.state === 'done' && !lurker.seen) { toast('(손전등부터 켜 보자)', 2000); return; }
   if (aimed.kind === 'swing' && aimed.blocked) { aimed.rattle(); doorRattleSound(doorSpot(aimed)); toast(aimed.blocked, 1800); return; }
   if (aimed.kind === 'swing') { if (aimed.toggle(1.1)) doorSwingSound(1.1, aimed.opened, doorSpot(aimed)); return; }     // 교무실, 학생자치실, 1학년부의 유리문, 미술 교과실의 나무문
@@ -1497,7 +1502,7 @@ function interact() {
     const slot = takeCell();
     pickupSound();
     toast(`건전지를 얻었다 — ${slot + 1}번 칸`, 3000);
-    if (searching && officeKey?.taken) { searching = false; objective.complete(); escapeIn = ESCAPE_AFTER; }
+    officeFind();
     return;
   }
   if (aimed.kind === 'door' && aimed.unlocked) {      // 그 사람이 나간 뒤: 마음대로 여닫는다
