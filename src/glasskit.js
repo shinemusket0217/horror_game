@@ -194,22 +194,29 @@ export function hinged(leaf, parent, colliders, { door0, LW, D, Z, lock = false,
     if ((to || k) && !swept(ray.origin)) for (let t = 0.04; t < Math.min(d, far); t += 0.04) if (swept(ray.at(t, at))) d = t;
     return d;
   };
-  let shake = 0, blow = 0, since = 1, ajar = 0;
+  let shake = 0, blow = 0, since = 1, ajar = 0, slam = -1, swing = 0, from = 0;
   const door = {
     kind: 'swing', box, reach, frame: parent, position: new THREE.Vector3(door0 + LW / 2, 1.1, Z),
     lock, locked: lock,                            // 잠긴 문: 여는 열쇠의 이름(items.js)
     get label() { return this.locked === 'code' ? '비밀번호 누르기' : to ? '문 닫기' : '문 열기'; },
     get opened() { return to === 1; },
-    toggle(s) { if (k !== to) return false; to = 1 - to; sec = s; settle(); return true; },
-    set(open) { k = to = open ? 1 : 0; since = 1; ajar = 0; leaf.rotation.y = way * OPEN * k; settle(); },      // 소리도 움직임도 없이 그 상태로
+    toggle(s) { if (k !== to || slam >= 0) return false; to = 1 - to; sec = s; settle(); return true; },
+    set(open) { k = to = open ? 1 : 0; since = 1; ajar = 0; slam = -1; leaf.rotation.y = way * OPEN * k; settle(); },      // 소리도 움직임도 없이 그 상태로
     rattle() { shake = 0.4; },               // 잠긴 문을 당겨 본다
     bang(s, gap = 0) { if (k || to) return; blow = s; since = 0; ajar = gap; },      // 닫힌 문을 밖에서 들이받는다: 틈이 벌어졌다가 gap(라디안)만 남기고 닫힌다
+    burst(s) { from = Math.min(1, Math.abs(leaf.rotation.y) / OPEN); to = 1; k = 0; since = 1; ajar = 0; slam = 0; swing = s; settle(); },      // 밖에서 박차고 들어온다: s초 만에 끝까지 젖혀져 벽을 치고 되튄다
     // 열린 문간 한가운데 서 있을 때는 닫지 못한다 (몸이 끼지 않게)
     inside: (x, z) => x > door0 - (right ? 1.7 : 1.1) && x < door1 + (right ? 1.1 : 1.7) && z > D - 2.5 && z < D + 2.5 && !(to && Math.abs(z - Z) < 0.24 && x > door0 - 0.2 && x < door1 + 0.2),
   };
   const update = (dt) => {
     if (shake > 0) { shake = Math.max(0, shake - dt); leaf.rotation.y = 0.007 * Math.sin(shake * 62) * shake / 0.4; }
     if (since < 1) { since = Math.min(1, since + dt); if (!k) leaf.rotation.y = way * (ajar + (since < 1 ? blow * 0.15 * (since < 0.045 ? since / 0.045 : Math.exp((0.045 - since) * 7) * (0.75 + 0.25 * Math.cos((since - 0.045) * 40))) : 0)); }
+    if (slam >= 0) {
+      const t = (slam += dt) - swing;
+      leaf.rotation.y = way * OPEN * (t < 0 ? from + (1 - from) * slam / swing : 1 - 0.24 * Math.abs(Math.sin(t * 8.5)) * Math.exp(-t * 4.2));
+      if (t > 1.1) { slam = -1; k = 1; leaf.rotation.y = way * OPEN; settle(); }
+      return;
+    }
     if (k === to) return;
     k = to ? Math.min(1, k + dt / sec) : Math.max(0, k - dt / sec);
     leaf.rotation.y = way * OPEN * k * k * (3 - 2 * k);

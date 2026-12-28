@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, plugSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume, rubbleHitSound, overheadSound, ceilingBurstSound, screechSound, slamDownSound } from './audio.js';
+import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, doorBurstSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, plugSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume, rubbleHitSound, overheadSound, ceilingBurstSound, screechSound, slamDownSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -912,7 +912,7 @@ if (tipped) { (clusters.home ||= []).push(tipped.root); player.rise = (x, z) => 
 // ── 추격 ── 괴물이 교무실을 빠져나온 뒤부터 (hunt.js)
 hunt = lurker ? new Hunt({ lurker, rise, player, cave: cavein, spill: cavein ? new Spill(scene, { Y: room.groundY, M: cavein.M, puff: cavein.puffMap }) : null,
   crawl: new Crawl(lurker, rise.wob, { hit: (p, k, what, where) => (where === 'climb' ? rubbleHitSound(p, k * (what === 'foot' ? 0.8 : 1)) : what === 'foot' ? distantStep(p, 0.6) : p.y > room.groundY + 2 ? gripSound(p, k) : null) }) },
-{ caught: (p) => startMaul(p), thump: overheadSound, burst: ceilingBurstSound, scream: screechSound, slam: slamDownSound,
+{ caught: (p) => { if (ram.fly || ram.hit && breakout.n > 2) return; startMaul(p); }, thump: overheadSound, burst: ceilingBurstSound, scream: screechSound, slam: slamDownSound,
   // 닫힌 문을 열어젖힌다 (교실의 미닫이문, 유리문)
   door: (p) => {
     const it = interactables.find((d) => (d === frontDoor || d.kind === 'swing' || d === cavein?.exit) && d !== artDoor && !d.opened && Math.hypot(p.x - doorSpot(d).x, p.z - doorSpot(d).z) < 2.2); if (!it) return false;
@@ -944,24 +944,35 @@ if (breakout) {
 }
 // 문을 막고 나면 괴물이 밖에서 들이받는다. [다음까지 초, 세기]. 끝까지 가면 뒤의 여섯을 되풀이한다
 const BANGS = [[1.5, 0.7], [2.3, 0.85], [0.6, 0.6], [2.6, 1], [1.5, 0.9], [0.5, 1.05], [2.1, 1.1], [0.9, 0.9], [0.45, 1.15], [1.7, 1.1], [1.2, 1], [0.5, 1.2]];
-const siege = { n: 0, wait: 0, since: 9, k: 0, told: false };
+// 문이 버티는 시간 (초, 괴물이 문 앞에 와서 들이받기 시작한 뒤부터): weak가 지나면 부딪힐 때마다 틈이 벌어지고, 끝나기 hush초 전부터 조용해졌다가, hold에 문을 박차고 들어온다 (open)
+const HOLD = { hold: 15, weak: 7, hush: 1.2, swing: 0.13 };
+const siege = { n: 0, wait: 0, since: 9, k: 0, told: false, time: 0, open: false };
 function updateSiege(dt) {
   if (!breakout) return;
   siege.since += dt;
-  if (!hunted() || ram.fly) return;
+  if (!hunted() || ram.fly || siege.open || dead || grab) return;
   if (!siege.told && (BARRICADE ? siege.n > 1 : inArt(player.pos))) { siege.told = true; escapeIn = 0; objective.set('빠져나갈 곳 찾기'); }
   if (!holding() || !BARRICADE && hunt?.on && !hunt.held) return;      // 문 앞에 와 있어야 들이받는다
+  siege.time += dt;
+  if (siege.time > HOLD.hold && !(ram.on && breakout.n > 1)) { storm(); return; }      // 이미 마지막으로 몸을 던졌으면 뚫고 나간다
+  if (siege.time > HOLD.hold - HOLD.hush) return;
   if (!siege.n && !siege.wait) siege.wait = BANGS[0][0];
   if ((siege.wait -= dt) > 0) return;
   const at = (n) => BANGS[n < BANGS.length ? n : BANGS.length - 6 + (n - BANGS.length) % 6], [, k] = at(siege.n), pos = doorSpot(artDoor); pos.x -= 0.4;
-  if (BARRICADE) { artDesk.siege = true; artDesk.bang(k); } else artDoor.bang(k); doorBangSound(pos, k); siege.since = 0; siege.k = k;
+  if (BARRICADE) { artDesk.siege = true; artDesk.bang(k); } else artDoor.bang(k, 0.09 * THREE.MathUtils.clamp((siege.time - HOLD.weak) / (HOLD.hold - HOLD.weak), 0, 1)); doorBangSound(pos, k); siege.since = 0; siege.k = k;
   if (siege.n === 2 || siege.n === 8) farScreamSound(pos);
   siege.wait = at(++siege.n)[0];
+}
+// 시간 안에 못 나갔다: 문이 벌컥 젖혀지고 괴물이 뛰어든다. 문은 다시 닫을 수 없지만, 잡히기 전에 벽을 마저 부수면 빠져나간다
+function storm() {
+  if (!hunt) return;
+  if (!hunt.on) { intruder.stop(); lurker.show(); hunt.run({ x: artGate.x - 0.85, z: artGate.z }, Math.PI / 2); }
+  siege.open = true; hunt.storm(); artDoor.burst(HOLD.swing); artDoor.enabled = false; doorBurstSound(HOLD.swing, doorSpot(artDoor)); siege.since = 0; siege.k = 1.8;
 }
 // 벽으로 몸을 던진다. 두 번은 튕겨 나오고 세 번째에 뚫고 떨어진다
 const ram = { on: false, fly: false, t: 0, k: 0, hit: false, x: 0, z: 0, yaw: 0, pitch: 0 };
 function startRam() {
-  if (ram.on || !breakout || breakout.broken) return;
+  if (ram.on || dead || grab || !breakout || breakout.broken) return;
   Object.assign(ram, { on: true, fly: false, t: 0, hit: false, x: player.pos.x, z: player.pos.z, yaw: Math.atan2(Math.sin(player.yaw), Math.cos(player.yaw)), pitch: player.pitch });
   player.frozen = true; player.vel.set(0, 0); player.crouch = false;
   objective.complete();
@@ -1073,7 +1084,7 @@ function resetStory(stage) {
   grab = null; endMaul(); maulIn = 0;
   stopDeathSound();
   dead = false; deathEl.classList.remove('show', 'fell');
-  stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9, told: false });
+  stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9, told: false, time: 0, open: false });
   intruder.stop();
   flashOn = lightOn = false;
   closeup.close();
@@ -1093,7 +1104,7 @@ function resetStory(stage) {
   for (const m of Object.values(held)) m.visible = false;
   for (const it of interactables) {
     if (it.kind === 'pickup') { it.taken = !first && !it.later; it.object.visible = !it.taken; it.scatter?.(); }      // later: 뒤에 얻는 물건은 늘 다시 놓는다
-    if (it.kind === 'swing') { it.set(false); it.locked = it.lock; if (it === officeDoor) it.enabled = true; }
+    if (it.kind === 'swing') { it.set(false); it.locked = it.lock; if (it === officeDoor || it === artDoor) it.enabled = true; }
     if (it.kind === 'open' || it.kind === 'push') it.set();
     if (it.kind === 'fuseBox' && it.lit) it.powered = !first;
     if (it.kind === 'battery') it.object.visible = true;
@@ -1278,6 +1289,10 @@ const SCENES = {
     artDoor.set(false); artDesk.set(BARRICADE);
     player.pos.set(breakout.x0 - 1.5, 0, breakout.z); player.yaw = -Math.PI / 2; player.pitch = -0.1;
   },
+  storm() {                                               // 문을 막고 버틴 끝: 벽 앞에서 문 쪽을 본다. 곧 문이 벌컥 열리고 괴물이 뛰어든다
+    SCENES.breakWall(); if (!breakout) return;
+    Object.assign(siege, { n: 8, wait: 0.5, told: true, time: HOLD.hold - 3.4 }); player.yaw = Math.PI / 2; player.pitch = -0.03;
+  },
   model() {                                               // 괴물의 선 모습: 불 켠 채 복도에서 둘러본다
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
     player.pos.set(55.4, 0, artZ); player.yaw = Math.PI; player.pitch = 0.08;
@@ -1414,7 +1429,7 @@ function interact() {
     if (sec && aimed.what === 'oven') ovenSound(aimed.opened, sec, doorSpot(aimed));
     return;
   }
-  if (aimed === crackedWall && hunted()) { if (holding()) startRam(); else toast(BARRICADE ? '(문부터 막아야 한다)' : '(문부터 닫아야 한다)', 1800); return; }
+  if (aimed === crackedWall && hunted()) { if (holding() || siege.open) startRam(); else toast(BARRICADE ? '(문부터 막아야 한다)' : '(문부터 닫아야 한다)', 1800); return; }
   if (aimed.kind === 'stuck') { toast(aimed.message, 2400); if (aimed.cue === 'blackout') blackout.notice(); return; }     // 방화문, 셔터 (소리는 나중에), 금 간 벽
   if (aimed.kind === 'battery') {                     // 교무실의 건전지 상자
     if (blackout.dark) { shutOffice = true; changeCells(aimed.position); return; }      // 건전지를 가는 사이 뒤에서 문이 닫힌다

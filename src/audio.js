@@ -382,6 +382,15 @@ export function doorBangSound(pos, k = 1) {
   burst(a, t, out, { dur: 0.3, type: 'lowpass', freq: 150, gain: 2.4 * k }); burst(a, t, out, { dur: 0.06, type: 'bandpass', freq: 700, q: 1.2, gain: 0.9 * k });
   for (let i = 0; i < 3; i++) burst(a, t + 0.03 + i * 0.05, out, { dur: 0.1, type: 'bandpass', freq: 300 + r() * 160, q: 2.4, gain: 0.5 * k, attack: 0.015 });
 }
+// 문을 박차고 들어온다: 걸쇠가 뜯기며 '콰앙' → dur초 뒤 젖혀진 문짝이 벽을 친다
+export function doorBurstSound(dur, pos) {
+  const a = ac();
+  if (!a || a.state !== 'running') return;
+  const t = a.currentTime + 0.005, out = place(a, pos, { ref: 7, max: 1.4, life: 2.4, boom: 0.9 });
+  sample(a, t, out, 'door_break', { gain: 0.6, rate: 0.9 }); sample(a, t, out, 'door_hit', { gain: 0.8, rate: 0.6 }); sample(a, t, out, 'locked', { gain: 0.35, rate: 0.75 });
+  burst(a, t, out, { dur: 0.35, type: 'lowpass', freq: 160, gain: 2.4 });
+  sample(a, t + dur, out, 'door_hit', { gain: 0.9, rate: 0.85 }); burst(a, t + dur, out, { dur: 0.25, type: 'lowpass', freq: 220, gain: 1.6 }); sample(a, t + dur + 0.36, out, 'door_hit', { gain: 0.25, rate: 0.95 });
+}
 // 문 너머의 비명 (문에 막혀 먹먹하다)
 export function farScreamSound(pos) {
   const a = ac();
