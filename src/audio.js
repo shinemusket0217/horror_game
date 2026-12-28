@@ -1,7 +1,7 @@
 // 소리 파일 없이 만드는 짧은 효과음 (손전등 딸깍, 형광등 켜지는 소리).
 import { loadSamples, sample } from './samples.js';
 
-loadSamples();
+export const samplesReady = loadSamples();
 
 let ctx = null;
 
@@ -16,7 +16,8 @@ function ac() {
 }
 
 // 모든 소리가 나가는 곳. 0.7까지는 그대로 두고, 여러 소리가 겹쳐 그보다 커지면 부드럽게 눌러 찢어지지 않게 한다
-let master = null;
+let master = null, out = null, volume = 1;
+export function setVolume(v) { volume = v; if (out) out.gain.value = v; }      // 전체 소리 크기 (일시정지 화면)
 function speaker(a) {
   if (master) return master;
   const RANGE = 8, N = 8193, curve = new Float32Array(N);
@@ -28,13 +29,14 @@ function speaker(a) {
   shape.curve = curve;
   master = a.createGain();
   master.gain.value = 1 / RANGE;
-  master.connect(shape).connect(a.destination);
+  out = a.createGain(); out.gain.value = volume;
+  master.connect(shape).connect(out).connect(a.destination);
   return master;
 }
 
 function noiseBurst(dur, freq, q, gain, out = null) {
   const a = ac();
-  if (!a) return;
+  if (!a || a.state !== 'running') return;      // 첫 클릭 전에 밀린 소리가 한꺼번에 나지 않게
   const n = Math.floor(a.sampleRate * dur);
   const buf = a.createBuffer(1, n, a.sampleRate);
   const d = buf.getChannelData(0);

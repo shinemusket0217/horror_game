@@ -24,6 +24,7 @@ export class Player {
     this.bobPhase = 0;
     this.bob = 0;
     this.locked = false;
+    this.sens = 1;        // 마우스 감도 (배율)
     this.eye = 1.14;      // 눈높이 (m)
     this.radius = 0.2;    // 몸 반지름 (m) — 벽·책상과 이만큼 떨어진다
     this.onStep = null;
@@ -39,8 +40,8 @@ export class Player {
 
     document.addEventListener('mousemove', (e) => {
       if (!this.locked || this.frozen) return;
-      this.yaw -= e.movementX * SENS;
-      this.pitch -= e.movementY * SENS;
+      this.yaw -= e.movementX * SENS * this.sens;
+      this.pitch -= e.movementY * SENS * this.sens;
       this.pitch = THREE.MathUtils.clamp(this.pitch, -1.45, 1.45);
       this.tether();
     });
@@ -57,7 +58,7 @@ export class Player {
     this.pitch = THREE.MathUtils.clamp(this.pitch, l.pitch - l.y, l.pitch + l.y);
   }
 
-  lock() { this.dom.requestPointerLock?.(); }
+  lock() { this.dom.requestPointerLock?.()?.catch?.(() => {}); }      // Esc 직후에는 브라우저가 잠깐 거절한다: 다시 클릭하면 된다
 
   // e.code를 쓰므로 한글 입력 상태여도 WASD가 그대로 동작한다.
   keyDown(code) { this.keys.add(code); }

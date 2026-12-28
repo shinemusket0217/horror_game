@@ -1,8 +1,9 @@
 // 축제 날짜 = 1학년부 도어락 비밀번호. 게임을 열 때마다 이 중 하나로 정해지고, 게시판 포스터에 적힌다 (모두 금요일로 적는다)
 // 확인할 때는 주소 뒤에 ?date=1024 처럼 붙이면 그 날짜가 된다
+import { params } from './dev.js';
 const DATES = [[10, 17], [10, 24], [10, 31], [11, 7], [11, 14], [11, 21]];
 const two = (n) => String(n).padStart(2, '0');
-const asked = new URLSearchParams(location.search).get('date');
+const asked = params.get('date');
 const [month, day] = DATES.find(([m, d]) => two(m) + two(d) === asked) || DATES[Math.floor(Math.random() * DATES.length)];
 export const FESTIVAL = { month, day, code: two(month) + two(day) };
 

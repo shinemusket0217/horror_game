@@ -4,13 +4,15 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, doorBurstSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, plugSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume, rubbleHitSound, overheadSound, ceilingBurstSound, screechSound, slamDownSound } from './audio.js';
+import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, doorBurstSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, setVolume, samplesReady, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, plugSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume, rubbleHitSound, overheadSound, ceilingBurstSound, screechSound, slamDownSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
 import { viewModel, ITEMS } from './items.js';
 import { CloseUp, keypadView, pictureView } from './closeup.js';
 import { FESTIVAL } from './festival.js';
+import { DEV, params, fresh } from './dev.js';
+import { prefs, buildPrefs } from './prefs.js';
 import { WakeUpIntro, Objective, Quickbar, RoomCutscene } from './story.js';
 import { TV } from './hideout.js';
 import { Intruder, SHUT, AWAY } from './intruder.js';
@@ -49,20 +51,21 @@ scene.fog = new THREE.Fog(0x000000, 2, 14);
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
 scene.add(camera);
 
-// ── 맵: 학교 맵 파일의 한 층. 기본은 4층, 주소 뒤에 ?floor=1~5 로 다른 층 ──
-const params = new URLSearchParams(location.search);
+// ── 불러오는 동안: 도는 표시와 '로딩중' (index.html). 다 되면 검은 화면에 '클릭하면 시작' ──
+const loadingEl = document.getElementById('loading');
+function loadingText(cls, text) { loadingEl.className = cls; loadingEl.querySelector('p').textContent = text; }
+
+// ── 맵: 학교 맵 파일의 한 층. 기본은 4층, 주소 뒤에 ?floor=1~5 로 다른 층 (주소 뒤에 붙이는 것은 모두 개발자 모드에서만: dev.js) ──
 let room;
 try {
   room = buildFloor(scene, await loadSchoolMap('maps/school-map.json'), Number(params.get('floor') ?? 4));
 } catch (e) {
-  document.querySelector('#overlay h1').textContent = '맵을 불러오지 못했습니다';
-  document.querySelector('#overlay .hint').textContent = e.message;
+  loadingText('failed', '불러오지 못했습니다. 새로고침해 주세요');
   throw e;
 }
 // 괴물의 몸 (교무실이 있는 층만). 셰이더를 미리 컴파일할 때 같이 그려지게 먼저 장면에 넣어 둔다 (lurker.js가 가져간다)
 const stranger = (room.interactables || []).some((it) => it.kind === 'battery') ? await makeStranger().catch((e) => { console.warn('괴물을 불러오지 못했다', e); return null; }) : null;
 if (stranger) { stranger.body.userData.dynamic = true; scene.add(stranger.body); }
-document.querySelector('#overlay h1').textContent = room.title;
 // 시작 위치: ?team=left 처럼 고를 수 있다. 기본은 오른쪽 팀(1-11 = 이야기가 시작되는 교실)
 let spawnIndex = Math.max(0, room.spawns.findIndex((s) => s.team === (params.get('team') || 'right')));
 
@@ -364,12 +367,13 @@ let settings = { ...DEFAULTS };
 let workLight = room.plain;   // G키 '밝게 보기' (흰 상자 층은 켠 채로 시작)
 function apply(s) {
   settings = s;
-  const pr = Math.min(s.renderScale, window.devicePixelRatio);
+  const pr = Math.min(s.renderScale, window.devicePixelRatio) * prefs.scale;
   if (pr !== renderer.getPixelRatio()) {
     renderer.setPixelRatio(pr);
     post.setSize();
   }
-  renderer.toneMappingExposure = s.exposure;
+  renderer.toneMappingExposure = s.exposure * prefs.bright;
+  player.sens = prefs.sens; setVolume(prefs.volume);
   moon.intensity = s.moon;
   lamps.brightness = s.lampBrightness;
   lamps.sparkGain = 1 / Math.max(s.exposure, 0.2);   // 화면을 어둡게 맞춰도 스파크는 눈에 띄게
@@ -476,15 +480,19 @@ function updateStatus() {
     `좌표     x ${player.pos.x.toFixed(1)}  z ${player.pos.z.toFixed(1)}`;
 }
 
-// ── 시작 화면과 포인터 잠금 ──
+// ── 시작(클릭)과 일시정지(Esc), 포인터 잠금 ──
 const overlay = document.getElementById('overlay');
 const panel = document.getElementById('panel');
-overlay.addEventListener('click', () => player.lock());
+let begun = false;      // 처음 클릭해서 시작했는가
+loadingEl.addEventListener('click', () => { if (loadingEl.className === 'ready') player.lock(); });
+overlay.addEventListener('click', (e) => { if (!e.target.closest('#prefs, #credits')) player.lock(); });
+buildPrefs(document.getElementById('prefs'), () => apply(settings));
 renderer.domElement.addEventListener('click', () => player.lock());
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
-  overlay.classList.toggle('hidden', locked);
-  if (locked) intro.start();      // 처음 클릭하면 시작 컷신이 흐른다 (마우스를 풀면 멈춘다)
+  if (locked) { begun = true; loadingText('done', ''); }
+  overlay.classList.toggle('hidden', locked || !begun);
+  if (locked) intro.start();      // 클릭하면 시작 컷신이 흐른다 (마우스를 풀면 멈춘다)
 });
 const closeup = new CloseUp(document.getElementById('closeup'), player);      // 포스터, 도어락을 크게 띄워 본다
 // 좌클릭: 손전등을 들고 있으면 켜고 끈다
@@ -1489,8 +1497,14 @@ function interact() {
 }
 
 // ── 키 입력 ──
+const TEST_KEYS = new Set(['KeyH', 'KeyL', 'KeyK', 'KeyT', 'KeyG', 'KeyN']);      // 개발자 모드에서만 듣는 키
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
+  if (!DEV && !player.locked) {        // 시작 전이거나 일시정지: 엔터로 시작하거나 이어 가고, 나머지는 듣지 않는다
+    if (e.code === 'KeyF') toggleFullscreen();
+    else if (/^(Numpad)?Enter$|^Space$/.test(e.code) && !e.repeat && (begun || loadingEl.className === 'ready')) player.lock();
+    return;
+  }
   player.keyDown(e.code);
   if (e.repeat) return;
   if (grab) { if (e.code === 'KeyF') toggleFullscreen(); return; }
@@ -1498,15 +1512,16 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') { toggleFullscreen(); return; }   // 전체화면은 컷신 중에도
   if (intro.active || roomCut.active) {   // 컷신 중에는 건너뛰기와 패널 키만
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (intro.active) intro.skip(); else roomCut.finish(); }
-    if (e.code === 'KeyH') panel.classList.toggle('hidden');
+    if (DEV && e.code === 'KeyH') panel.classList.toggle('hidden');
     return;
   }
-  if (closeup.on && e.code !== 'KeyH') { closeup.key(e.code); return; }
+  if (closeup.on && !(DEV && e.code === 'KeyH')) { closeup.key(e.code); return; }
   const slot = /^(Digit|Numpad)([1-9])$/.exec(e.code);
   if (slot) {                         // 퀵바: 그 칸 물건을 꺼내거나 넣는다
     quickbar.select(Number(slot[2]) - 1);
     return;
   }
+  if (!DEV && TEST_KEYS.has(e.code)) return;
   switch (e.code) {
     case 'KeyE':
       interact();
@@ -1682,16 +1697,23 @@ function frame(timestamp) {
   if (statusTimer > 0.15) { statusTimer = 0; updateStatus(); }
 }
 
-// 시작 시 이 폴더의 settings.json을 읽어 온다.
-loadInitialSettings().then(({ values, from }) => {
+// 시작 시 이 폴더의 settings.json을 읽어 온다. 소리까지 다 받고 (느리면 8초까지만 기다린다) 몇 장면 그려 본 뒤에 시작할 수 있다
+Promise.all([loadInitialSettings(), Promise.race([samplesReady, new Promise((r) => setTimeout(r, 8000))])]).then(([{ values, from }]) => {
   apply(values);
-  toast(`설정: ${from}`);
-  renderer.setAnimationLoop(frame);
+  if (DEV) toast(fresh ? '개발자 모드: H로 패널 열기' : `설정: ${from}`, fresh ? 4000 : undefined);
+  let drawn = 0;
+  renderer.setAnimationLoop((t) => {
+    frame(t);
+    if (++drawn === 3 && !begun) loadingText('ready', '클릭하면 시작');
+    if (drawn >= 3) renderer.setAnimationLoop(frame);
+  });
 });
 
 // 지금 실행 중인 빌드 번호 (index.html의 도장) — 갱신이 됐는지 확인용
 const build = document.querySelector('meta[name="build"]')?.content;
 document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 
+// 플레이어에게는 개발자용 것들이 아예 없다
+if (!DEV) for (const el of document.querySelectorAll('#panel, .dev:not(body)')) el.remove();
 // 개발/테스트용
-window.__test = { hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+if (DEV) window.__test = { hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
