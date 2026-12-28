@@ -167,14 +167,13 @@ export class Objective {
     this.timers = [];
   }
 
-  // high: 가운데 대신 위쪽에 크게 띄운다 (괴물의 얼굴을 가리지 않게)
-  set(text, { announce = true, high = false } = {}) {
+  set(text, { announce = true } = {}) {
     this.timers.forEach(clearTimeout);
     this.timers = [];
     this.textEl.textContent = text;
     this.el.classList.remove('done');
     if (!announce) { this.el.className = 'show corner'; return; }
-    this.el.className = high ? 'high' : '';
+    this.el.className = '';
     // 다음 프레임에 보이기 시작 (처음 상태에서 서서히 나타나게)
     requestAnimationFrame(() => requestAnimationFrame(() => this.el.classList.add('show')));
     this.timers.push(setTimeout(() => this.el.classList.add('corner'), 3200));

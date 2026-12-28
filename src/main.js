@@ -565,7 +565,7 @@ const blackout = new Blackout({
       toast('건전지를 갈았다 — 좌클릭으로 켠다', 3000);
       if (state !== 'done') return;
       objective.complete();
-      escapeIn = ESCAPE_AFTER;
+      if (!lurker) escapeIn = ESCAPE_AFTER;      // 곧 괴물이 나타난다: 얼굴 위로 새 목표가 뜨지 않게, 교무실을 나설 때까지 비워 둔다
     },
   },
 });
@@ -864,7 +864,8 @@ function gaze() {
   const e = _view.set(lurker.spot.x, room.groundY + player.eye, lurker.spot.z); lurker.update(0, e, true);
   const f = lurker.face; return { yaw: Math.atan2(e.x - f.x, e.z - f.z), pitch: Math.atan2(f.y - e.y, Math.hypot(e.x - f.x, e.z - f.z)) + AIM };
 }
-function fleeGoal() { escapeIn = 0; objective.set('도망치기', { high: true }); }      // 괴물이 나타난 순간부터 미술 교과실에 들어갈 때까지
+let fleeing = false;      // 목표 '도망치기'를 띄웠는가: 괴물을 보고 교무실을 나선 순간부터 미술 교과실에 들어갈 때까지
+function fleeGoal() { if (fleeing) return; fleeing = true; escapeIn = 0; objective.set('도망치기'); }
 function updateLurker(dt) {
   const s = blackout.state, waiting = (s === 'dark' || s === 'changing' || s === 'done') && !lurker.seen;
   if (waiting !== lurker.shade.visible) { if (waiting) lurker.hide(); else if (!lurker.seen) lurker.reset(); }
@@ -881,7 +882,7 @@ function updateLurker(dt) {
   player.leash = player.rooted ? { ...gaze(), x: 0.12, y: 0.07 } : null; player.tether(); if (player.rooted) player.crouch = false;
   if (player.rooted && !nagged && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((c) => player.keys.has(c))) { nagged = 4; toast('(손전등부터 켜 보자)', 1800); }
   if (waiting && s === 'done' && lightOn && at) {
-    lurker.show(); revealSound(); fleeGoal(); toastEl.classList.remove('show');      // '좌클릭으로 켠다' 안내가 얼굴을 가리지 않게
+    lurker.show(); revealSound(); toastEl.classList.remove('show');      // '좌클릭으로 켠다' 안내가 얼굴을 가리지 않게
     rise.start(camera.position); rise.update(0, inOffice(player.pos)); lurker.update(0, camera.position, true); stare.k = 1;
     player.rooted = false; player.leash = null;
   }
@@ -890,7 +891,7 @@ function updateLurker(dt) {
     const me = inOffice(player.pos), inside = !!lurker.inside(player.pos), side = me.x < gateMid.x ? -1 : 1;
     const post = !inside || doorway.on ? DOORWAY : me.z < POST.aisle ? POST : null;
     boltIn = Math.max(0, boltIn - dt);
-    if (!inside) hunt.mark();
+    if (!inside) { hunt.mark(); fleeGoal(); }
     if (!inside && !doorway.on && !boltIn) rise.bolt(); else rise.calm();      // 나가 버리면 벌떡 일어나 달려온다
     if (!inside && !doorway.on && rise.arrived(DOORWAY)) { officeDoor.enabled = false; doorway.start(rise, side, !officeDoor.opened); }
     if (post) rise.update(dt, post, 0.1, post === DOORWAY ? { x: DOORWAY.x, z: 99 } : me); else rise.update(dt, me);
@@ -1123,7 +1124,7 @@ function resetStory(stage) {
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
   fallTile?.reset(); cavein?.reset(); plug?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); hunt?.reset(); stare.on = false;
-  leaving = tvWaiting = searching = false; artSearch = ''; escapeIn = 0; tvSeen = 0;
+  leaving = tvWaiting = searching = fleeing = false; artSearch = ''; escapeIn = 0; tvSeen = 0;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut(); if (touring) for (const it of interactables) if (it.kind === 'door') it.shut?.();
   touring = false; room.rubble?.clear(false);

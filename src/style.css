@@ -237,7 +237,6 @@ body.cinema #objective, body.cinema #quickbar, body.cinema #prompt { opacity: 0 
   white-space: nowrap;
 }
 #objective.show { opacity: 1; }
-#objective.high { top: 14%; }
 #objective.corner {
   left: 14px;
   top: 40px;
