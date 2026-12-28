@@ -961,10 +961,10 @@ if (breakout) {
   Object.defineProperty(crackedWall, 'label', { get: () => (hunted() ? '벽에 몸 부딪히기' : '벽 살펴보기') });
 }
 // 문을 막고 나면 괴물이 밖에서 들이받는다. 박자는 그때그때 정해진다: 한 번에 몇 번 연달아 칠지 (combo: [번, 그럴 비율], 바로 앞과는 다르게), 연달아 칠 때의 간격, 다음까지 쉬는 시간 (초), 세기
-const BANG = { first: 0.6, combo: [[1, 0.3], [2, 0.4], [3, 0.3]], quick: [0.23, 0.43], rest: [0.78, 1.56], force: [0.6, 0.95], cry: [3.5, 10], loud: 2 };      // loud: 소리의 크기, cry: 문 너머에서 비명을 지르는 때
+const BANG = { first: 0.6, combo: [[1, 0.3], [2, 0.4], [3, 0.3]], quick: [0.23, 0.43], rest: [0.78, 1.56], force: [0.6, 0.95], cry: [2.2, 5.4], loud: 2 };      // loud: 소리의 크기, cry: 문 너머에서 비명을 지르는 때
 // 문이 버티는 시간 (초, 괴물이 문 앞에 와서 들이받기 시작한 뒤부터): weak가 지나면 부딪힐 때마다 틈이 벌어지고, 끝나기 hush초 전부터 조용해졌다가, hold에 문을 박차고 들어온다 (open)
 // 그 전에 벽을 두 번 부딪히면, 뒤를 돌아본 순간 (RAM.look, breach) 문을 박차고 들어온다. 이때는 spare초 뒤에 닿으므로 (고개를 다시 돌리는 데 1초), 곧바로 E를 눌러 마지막으로 몸을 던지면 잡히지 않는다
-const HOLD = { hold: 15, weak: 7, hush: 1.2, swing: 0.065, spare: 2.5 };
+const HOLD = { hold: 8, weak: 3.7, hush: 1.2, swing: 0.065, spare: 2.5 };
 const siege = { n: 0, wait: 0, since: 9, k: 0, told: false, time: 0, open: false, breach: false, left: 0, combo: 0, cry: 0 };
 const between = ([a, b]) => a + (b - a) * Math.random();
 function updateSiege(dt) {
@@ -1031,6 +1031,14 @@ function landed() {
   flashOn = false; player.keys.clear(); promptEl.classList.remove('show'); toastEl.classList.remove('show');
   deathEl.classList.add('show', 'fell');
 }
+// ── 체크포인트 ── 달아나다 잡히면 지나온 데 가운데 가장 뒤의 것부터 다시 시작한다. 이름은 SCENES의 장면
+//   chase 교무실을 뛰쳐나온 자리 → drop 1-7에 들어왔다 → dash 홈베이스에서 복도로 나왔다 → shut 미술 교과실에 들어가 문을 닫았다
+const POINTS = ['chase', 'drop', 'dash', 'shut'];
+let reached = 0;
+function updateReached() {
+  if (!hunt || !hunted() || dead || grab) return;
+  reached = Math.max(reached, breakout && holding() ? 3 : hunt.out ? 2 : hunt.deep ? 1 : 0);
+}
 function updateCave(dt) {
   if (!hide.on && hunted()) cavein.approach(player.pos, -player.vel.x);
   cavein.update(dt, camera.position);
@@ -1040,6 +1048,7 @@ function updateCave(dt) {
     if (!hide.on && cavein.fallen) topple.approach(player.pos, Math.hypot(player.vel.x, player.vel.y));
     topple.update(dt, camera.position);
   }
+  updateReached();
   if (breakout) { updateSiege(dt); breakout.update(dt, camera.position); }
   if (tipped) {
     if (!hide.on && topple.fallen) tipped.approach(player.pos, Math.max(0, -player.vel.y));
@@ -1079,7 +1088,7 @@ let touring = false;      // 챕터 1을 마치고 맵을 둘러보는 중 (SCEN
 let dead = false, deadFor = 0, onRetry = null;
 function die() {
   dead = true; deadFor = 0;
-  onRetry = hunt?.on || doorway?.on ? (hunt.deep ? SCENES.drop : SCENES.chase) : SCENES.maul;      // 추격이 시작되는 때나, 1-7에 막 들어온 때로 돌아간다
+  onRetry = hunt?.on || doorway?.on ? SCENES[POINTS[reached]] : SCENES.maul;      // 마지막 체크포인트로 돌아간다
   grab = null; endMaul();
   intruder.stop();
   flashOn = false;
@@ -1124,7 +1133,7 @@ function resetStory(stage) {
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
   fallTile?.reset(); cavein?.reset(); plug?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); hunt?.reset(); stare.on = false;
-  leaving = tvWaiting = searching = fleeing = false; artSearch = ''; escapeIn = 0; tvSeen = 0;
+  leaving = tvWaiting = searching = fleeing = false; reached = 0; artSearch = ''; escapeIn = 0; tvSeen = 0;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut(); if (touring) for (const it of interactables) if (it.kind === 'door') it.shut?.();
   touring = false; room.rubble?.clear(false);
@@ -1302,12 +1311,18 @@ const SCENES = {
   dash() {                                                // 홈베이스를 막 빠져나온 복도: 괴물이 뒤에서 두 팔을 앞으로 뻗고 점점 빨리 달려온다
     SCENES.siege(); if (!hunt) return;
     intruder.stop(); player.pos.set(55.4, 0, 47.6); player.yaw = 0; player.pitch = -0.03;
-    lurker.show(); hunt.run({ x: 47, z: 49.2 }, Math.PI / 2); hunt.second = hunt.past = true;
+    lurker.show(); hunt.run({ x: 45.35, z: 52.6 }, Math.PI); hunt.second = hunt.past = true;      // 모퉁이 뒤에서 돌아 나온다: 다시 시작하고 바로 못 움직여도 틈이 있게
+    hunt.trail = [[45.35, 51.4], [45.6, 49.8], [47, 49.2]].map(([x, z]) => ({ x, z }));
   },
   siege() {                                               // 미술 교과실 앞 복도: 들어가서 문을 닫고 책상으로 막으면 괴물이 문을 들이받는다. 벽을 부수고 나간다
     SCENES.locker(); if (!breakout) return;
     tipped.finish(camera.position); openWay();
     player.pos.set(55.4, 0, artZ + 3.4); player.yaw = -0.12; player.pitch = -0.04;
+  },
+  shut() {                                                // 미술 교과실에 막 들어가 문을 닫은 자리: 곧 괴물이 문 앞에 와서 들이받는다
+    SCENES.siege(); if (!breakout || !hunt) return;
+    artDoor.set(false); player.pos.set(artGate.x + 1.2, 0, artGate.z); player.yaw = -Math.PI / 2; player.pitch = -0.03;
+    lurker.show(); hunt.run({ x: artGate.x - 1.5, z: artGate.z + 3.4 }, Math.PI); hunt.second = hunt.past = true;
   },
   breakWall() {                                           // 문을 막은 뒤, 금 간 벽 앞: E를 세 번 누르면 뚫고 떨어진다
     SCENES.siege(); if (!breakout) return;
@@ -1745,4 +1760,4 @@ document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 // 플레이어에게는 개발자용 것들이 아예 없다
 if (!DEV) for (const el of document.querySelectorAll('#panel, .dev:not(body)')) el.remove();
 // 개발/테스트용
-if (DEV) window.__test = { nudge, searched, get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, fallTile, get officeKey() { return officeKey; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+if (DEV) window.__test = { nudge, searched, get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, get reached() { return POINTS[reached]; }, HOLD, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, fallTile, get officeKey() { return officeKey; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

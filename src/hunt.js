@@ -28,10 +28,11 @@ const gap = (a, b) => hypot(a.x - b.x, a.z - b.z), within = (p, r) => p.x > r.x0
 export class Hunt {
   // cave: 무너지는 복도 (cavein.js), spill: 천장에서 떨어지는 부스러기 (spill.js) · on: { caught(어디서), thump(자리, 세기), burst(자리), scream(자리), slam(자리), door(자리): 곁의 닫힌 문을 열어젖힌다 (열었으면 true), shut(자리, 플레이어): 닫힌 문 앞이면 설 자리, slip(자리, 플레이어): 꺾지 못하고 지나칠 자리, spare(): 벽을 뚫고 나가는 참이라 이제는 잡지 못하는가, knock(이번에 들이받는가, 열고 들어오는가) }
   constructor({ lurker, rise, crawl, player, cave, spill }, on) { Object.assign(this, { lurker, rise, crawl, player, cave, spill, tell: on }); this.base = lurker.root.position.y; this.reset(); }
-  reset() { this.state = null; this.trail = []; this.i = 0; this.shake = 0; this.forced = false; this.late = 0; this.crawl.stop(); this.spill?.reset(); this.rise.cap = null; this.past = false; this.dash = this.slid = 0; this.raid = false; this.rise.lunge(false); this.ghost = this.held = this.lift = 0; this.lurker.root.position.y = this.base; }
+  reset() { this.state = null; this.second = false; this.trail = []; this.i = 0; this.shake = 0; this.forced = false; this.late = 0; this.crawl.stop(); this.spill?.reset(); this.rise.cap = null; this.past = false; this.dash = this.slid = 0; this.raid = false; this.rise.lunge(false); this.ghost = this.held = this.lift = 0; this.lurker.root.position.y = this.base; }
   get on() { return !!this.state; }
-  // 다시 시작할 자리: 천장으로 들어간 다음이면 1-7부터
+  // 다시 시작할 자리 (main.js의 POINTS): 천장으로 들어간 다음이면 1-7부터, 플레이어가 홈베이스를 빠져나가 북쪽 복도에 들어섰으면 거기부터
   get deep() { return ['climb', 'above', 'drop'].includes(this.state) || this.second; }
+  get out() { const { pos: p } = this.player; return this.on && this.second && p.x > DASH.x && p.z < DASH.z; }
 
   // 자취: 플레이어가 교무실을 나온 뒤로 지나온 자리
   mark() { const p = center(this.player.pos), l = this.trail[this.trail.length - 1]; if (!l || gap(p, l) > STRIDE) this.trail.push(p); }
