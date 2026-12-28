@@ -1018,7 +1018,7 @@ function updateRam(dt) {
 // 체육관 바닥. 아직 짓지 않아서 여기서 끊긴다
 function landed() {
   stopRam(); player.pos.x = breakout.x0 - 1; landSound();
-  dead = true; deadFor = 0; onRetry = SCENES.siege;
+  dead = true; deadFor = 0; onRetry = SCENES.tour; againEl.textContent = '클릭 또는 Enter — 맵 둘러보기';
   flashOn = false; player.keys.clear(); promptEl.classList.remove('show'); toastEl.classList.remove('show');
   deathEl.classList.add('show', 'fell');
 }
@@ -1065,7 +1065,8 @@ function endMaul() {      // 빌려 쓴 것들을 돌려놓는다
 }
 
 // ── 죽음 ── 잡히면 화면이 끊기고, onRetry가 다시 시작할 데로 데려간다
-const deathEl = document.getElementById('death');
+const deathEl = document.getElementById('death'), againEl = deathEl.querySelector('.again');
+let touring = false;      // 챕터 1을 마치고 맵을 둘러보는 중 (SCENES.tour): 괴물도, 이야기도 없다
 let dead = false, deadFor = 0, onRetry = null;
 function die() {
   dead = true; deadFor = 0;
@@ -1076,6 +1077,7 @@ function die() {
   player.keys.clear();
   promptEl.classList.remove('show');
   toastEl.classList.remove('show');
+  againEl.textContent = '클릭 또는 Enter — 다시 보기';
   deathEl.classList.add('show');
 }
 function retry() { if (dead && deadFor >= (deathEl.classList.contains('fell') ? 3.6 : 1.2)) onRetry(); }
@@ -1115,7 +1117,8 @@ function resetStory(stage) {
   resetPeek(); fallTile?.reset(); cavein?.reset(); plug?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); hunt?.reset(); stare.on = false;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0;
   player.keys.clear(); player.noclip = false;
-  frontDoor.shut();
+  frontDoor.shut(); if (touring) for (const it of interactables) if (it.kind === 'door') it.shut?.();
+  touring = false; room.rubble?.clear(false);
   // 물건, 퓨즈, 불
   roomSearched = !first;
   searched.front = searched.back = !first;
@@ -1322,6 +1325,16 @@ const SCENES = {
     SCENES.gone(); holdLight(); openWay(); objective.el.className = '';
     player.pos.set(55.4, 0, artZ); player.yaw = Math.PI; player.pitch = -0.02;
     maulIn = 1.6;
+  },
+  tour() {                                                // 챕터 1이 끝난 뒤: 무너지기 전의 4층을 괴물 없이 마음대로 돌아다닌다. 안을 만들어 둔 방은 모두 열려 있다
+    resetStory('tv'); touring = peeked = gotCell = true; room.rubble?.clear(true);      // 1-5 앞의 잔해도 치워서 1-1까지 걸어갈 수 있다
+    for (const it of interactables) {
+      if (it.kind === 'pickup') { it.taken = true; it.object.visible = false; }
+      if (it.kind === 'door' && it.open && !it.message.includes('막혀')) it.unlocked = true;      // 1-7 앞문은 안쪽이 막혀 있다
+      if (it.kind === 'swing') it.locked = false;
+    }
+    placeAt(-2.2, -2.4, 4.5, 1.3, -3.4); frontDoor.open(0.1); sceneLight();
+    objective.set('맵 둘러보기');
   },
   rush() { sceneIn(); placeAt(0, 3.6, 4.5, 1.3, -3.6); intruder.skipTo(0.5); },                     // 안 숨고 버틴다
   tvFront() { sceneHide(); intruder.skipTo(26.5); },                                                  // 숨은 자리를 비추는 데부터
@@ -1664,7 +1677,7 @@ function frame(timestamp) {
   updateFlashRig(dt);
   if (grab) { flashRig.quaternion.copy(camera.quaternion); maul.aimLight(flash); }
   updateHand(dt, blackout.changing ? null : quickbar.held);
-  if (player.locked && !dead && !grab && !closeup.on && !hide.on && !roomCut.active) {
+  if (player.locked && !touring && !dead && !grab && !closeup.on && !hide.on && !roomCut.active) {
     camera.getWorldDirection(_fwd);
     blackout.update(dt, { eye: camera.position, look: _fwd, lit: lightOn, speed: player.speed });
   }
@@ -1716,4 +1729,4 @@ document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 // 플레이어에게는 개발자용 것들이 아예 없다
 if (!DEV) for (const el of document.querySelectorAll('#panel, .dev:not(body)')) el.remove();
 // 개발/테스트용
-if (DEV) window.__test = { hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+if (DEV) window.__test = { get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };

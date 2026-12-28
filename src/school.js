@@ -864,10 +864,13 @@ export function buildFloor(scene, map, floorNo) {
   }
   for (const b of F.breakableWalls || []) rectBox(b, M.breakable);
 
-  // 무너진 곳: 잔해 더미 (지나갈 수 없음)
+  // 무너진 곳: 잔해 더미 (지나갈 수 없음. 챕터 1이 끝나고 맵을 둘러볼 때만 clear로 치운다)
+  let rubble = null;
   if (F.collapsed) {
-    const c = F.collapsed;
-    colliders.push({ x: c.x + c.w / 2, z: c.z + c.d / 2, hx: c.w / 2, hz: c.d / 2, rot: 0 });
+    const c = F.collapsed, block = { x: c.x + c.w / 2, z: c.z + c.d / 2, hx: c.w / 2, hz: c.d / 2, rot: 0 };
+    colliders.push(block);
+    rubble = { cleared: false, clear(on) { this.cleared = on; block.hx = on ? -1 : c.w / 2; } };
+    extras.push({ name: '잔해', cluster: 'rubble', x0: c.x, x1: c.x + c.w, z0: c.z, z1: c.z + c.d, show: () => !rubble.cleared });
     const area = c.w * c.d;
     for (let i = 0; i < Math.round(area * 1.6); i++) {
       const sx = 0.3 + rand() * 1.1, sz = 0.3 + rand() * 1.1, sy = 0.15 + rand() * 0.5;
@@ -876,14 +879,14 @@ export function buildFloor(scene, map, floorNo) {
       const mid = 1 - Math.abs(u - 0.5) * 1.4;                     // 가운데가 높게 쌓인다
       m.position.set(c.x + u * c.w, Y + sy / 2 + rand() * 1.3 * mid, c.z + v * c.d);
       m.rotation.set((rand() - 0.5) * 0.9, rand() * Math.PI, (rand() - 0.5) * 0.9);
-      m.castShadow = m.receiveShadow = true;
+      m.castShadow = m.receiveShadow = true; m.userData.cluster = 'rubble';
       scene.add(m);
     }
     // 위에서 떨어진 천장 판
     const slab = new THREE.Mesh(new THREE.BoxGeometry(c.w * 0.8, 0.12, c.d * 0.55), M.debris);
     slab.position.set(c.x + c.w * 0.5, Y + 1.0, c.z + c.d * 0.5);
     slab.rotation.set(0.35, 0.2, -0.25);
-    slab.castShadow = slab.receiveShadow = true;
+    slab.castShadow = slab.receiveShadow = true; slab.userData.cluster = 'rubble';
     scene.add(slab);
   }
 
@@ -967,6 +970,7 @@ export function buildFloor(scene, map, floorNo) {
     art: F.rooms.filter((r) => (F.innerDoors || []).some((d) => d.between?.includes(r.name))).map((r) => ({ x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d })),      // 미술실과 교과실
     drips: F.rooms.filter((r) => r.name.startsWith('화장실') && r.doors?.length).map((r) => new THREE.Vector3(r.doors[0].x, Y + 0.9, r.doors[0].z)).filter((p, i, l) => !l.slice(0, i).some((q) => q.distanceTo(p) < 8)),      // 물방울 소리가 새어 나오는 화장실 문 (나란한 두 곳은 하나로)
     shutter,
+    rubble,
     mirror,
     ceilingHoles,
     fallTile,
