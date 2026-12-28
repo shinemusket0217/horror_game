@@ -942,11 +942,12 @@ if (breakout) {
   (clusters['room:미술 교과실'] ||= []).push(breakout.root); breakout.reset();
   Object.defineProperty(crackedWall, 'label', { get: () => (hunted() ? '벽에 몸 부딪히기' : '벽 살펴보기') });
 }
-// 문을 막고 나면 괴물이 밖에서 들이받는다. [다음까지 초, 세기]. 끝까지 가면 뒤의 여섯을 되풀이한다
-const BANGS = [[1.5, 0.7], [2.3, 0.85], [0.6, 0.6], [2.6, 1], [1.5, 0.9], [0.5, 1.05], [2.1, 1.1], [0.9, 0.9], [0.45, 1.15], [1.7, 1.1], [1.2, 1], [0.5, 1.2]];
+// 문을 막고 나면 괴물이 밖에서 들이받는다. 박자는 그때그때 정해진다: 한 번에 몇 번 연달아 칠지 (combo: [번, 그럴 비율], 바로 앞과는 다르게), 연달아 칠 때의 간격, 다음까지 쉬는 시간 (초), 세기
+const BANG = { first: 0.5, combo: [[1, 0.3], [2, 0.4], [3, 0.3]], quick: [0.19, 0.36], rest: [0.65, 1.3], force: [0.6, 0.95], cry: [3.5, 10] };      // cry: 문 너머에서 비명을 지르는 때
 // 문이 버티는 시간 (초, 괴물이 문 앞에 와서 들이받기 시작한 뒤부터): weak가 지나면 부딪힐 때마다 틈이 벌어지고, 끝나기 hush초 전부터 조용해졌다가, hold에 문을 박차고 들어온다 (open)
 const HOLD = { hold: 15, weak: 7, hush: 1.2, swing: 0.13 };
-const siege = { n: 0, wait: 0, since: 9, k: 0, told: false, time: 0, open: false };
+const siege = { n: 0, wait: 0, since: 9, k: 0, told: false, time: 0, open: false, left: 0, combo: 0, cry: 0 };
+const between = ([a, b]) => a + (b - a) * Math.random();
 function updateSiege(dt) {
   if (!breakout) return;
   siege.since += dt;
@@ -956,12 +957,16 @@ function updateSiege(dt) {
   siege.time += dt;
   if (siege.time > HOLD.hold && !(ram.on && breakout.n > 1)) { storm(); return; }      // 이미 마지막으로 몸을 던졌으면 뚫고 나간다
   if (siege.time > HOLD.hold - HOLD.hush) return;
-  if (!siege.n && !siege.wait) siege.wait = BANGS[0][0];
+  if (!siege.n && !siege.wait) siege.wait = BANG.first;
   if ((siege.wait -= dt) > 0) return;
-  const at = (n) => BANGS[n < BANGS.length ? n : BANGS.length - 6 + (n - BANGS.length) % 6], [, k] = at(siege.n), pos = doorSpot(artDoor); pos.x -= 0.4;
+  if (!siege.left) {      // 이번에 연달아 칠 번수
+    const was = siege.combo, odds = BANG.combo.filter(([n]) => n !== was); let r = Math.random() * odds.reduce((a, [, w]) => a + w, 0);
+    siege.left = siege.combo = (odds.find(([, w]) => (r -= w) < 0) || odds[0])[0];
+  }
+  const late = siege.time / HOLD.hold, last = --siege.left === 0, k = between(BANG.force) + 0.15 * late + (last ? 0.15 : 0), pos = doorSpot(artDoor); pos.x -= 0.4;      // 갈수록, 그리고 연달아 칠 때는 마지막이 세다
   if (BARRICADE) { artDesk.siege = true; artDesk.bang(k); } else artDoor.bang(k, 0.09 * THREE.MathUtils.clamp((siege.time - HOLD.weak) / (HOLD.hold - HOLD.weak), 0, 1)); doorBangSound(pos, k); siege.since = 0; siege.k = k;
-  if (siege.n === 2 || siege.n === 8) farScreamSound(pos);
-  siege.wait = at(++siege.n)[0];
+  if (siege.time > BANG.cry[siege.cry]) { siege.cry++; farScreamSound(pos); }
+  siege.n++; siege.wait = last ? between(BANG.rest) * (1 - 0.25 * late) : between(BANG.quick);
 }
 // 시간 안에 못 나갔다: 문이 벌컥 젖혀지고 괴물이 뛰어든다. 문은 다시 닫을 수 없지만, 잡히기 전에 벽을 마저 부수면 빠져나간다
 function storm() {
@@ -987,7 +992,6 @@ function updateRam(dt) {
   const p = ramPose(ram.t, last, player.eye), k = THREE.MathUtils.smoothstep(ram.t, 0, RAM.ready);      // 처음에는 서 있던 자리에서 벽 앞으로
   for (const at of [0.08, 0.3, 0.6]) if (was < at && ram.t >= at) footstep({ run: at > 0.5 });
   ram.fly = !!p.fly;
-  if (!last && ram.hit && ram.t < RAM.look && siege.wait > 0) siege.wait = RAM.look - ram.t + 0.05;      // 돌아보는 순간 문이 들썩인다
   const x = breakout.x0 - p.d, turn = Math.atan2(Math.sin(east - ram.yaw), Math.cos(east - ram.yaw));
   player.crouchK *= Math.exp(-dt * 9);
   player.pos.set(mix(ram.x, x, k), 0, mix(ram.z, breakout.z, k)); player.yaw = ram.yaw + turn * k; player.pitch = mix(ram.pitch, p.pitch, k);
@@ -1085,7 +1089,7 @@ function resetStory(stage) {
   grab = null; endMaul(); maulIn = 0;
   stopDeathSound();
   dead = false; deathEl.classList.remove('show', 'fell');
-  stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9, told: false, time: 0, open: false });
+  stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9, told: false, time: 0, open: false, left: 0, combo: 0, cry: 0 });
   intruder.stop();
   flashOn = lightOn = false;
   closeup.close();
