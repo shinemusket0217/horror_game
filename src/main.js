@@ -544,6 +544,8 @@ function changeCells(pos) {
 }
 const artDoor = (room.interactables || []).find((i) => i.lock === 'artKey');      // 미술 교과실의 복도 쪽 문
 const artGate = artDoor ? artDoor.frame.localToWorld(artDoor.box.getCenter(new THREE.Vector3())) : null, artZ = artGate?.z || 0;      // 그 문간의 한가운데 (열리면 box가 문짝을 따라 돌아가므로 닫혀 있을 때 재어 둔다)
+const artBack = (room.interactables || []).find((i) => i.kind === 'swing' && i.room === '미술 교과실' && i !== artDoor);      // 거기서 미술실로 가는 안쪽 문. 챕터 1 동안에는 잠겨 있다
+let artSearch = '';       // 목표 '미술 교과실 조사하기': '' 아직 안 들어갔다 → 'on' 떠 있다 → 'done' 금 간 벽을 살펴봤다
 const crackedWall = (room.interactables || []).find((i) => i.cue === 'blackout');
 const blackout = new Blackout({
   drips: room.drips || [], wall: crackedWall?.position, rooms: room.art || [],
@@ -554,13 +556,14 @@ const blackout = new Blackout({
       toast(dud ? '(또 꺼졌다. 이 건전지도 다 된 것 같다)' : state === 'flat' ? '(손전등이 꺼졌다. 챙겨 둔 건전지가 있다)' : '(손전등이 꺼졌다. 건전지가 다 된 것 같다)', 2700);
     },
     goal(state, dud) {
+      if (state === 'flat') { cellHint(); return; }      // 챙겨 둔 건전지로 갈면 된다: 목표는 그대로 두고 방법만 알려 준다
       escapeIn = 0;
-      objective.set(state === 'flat' ? '손전등 건전지 갈기' : dud ? '교무실에서 다른 건전지 찾기' : '교무실에서 건전지 찾기');
-      if (state === 'flat') cellHint();
+      objective.set(dud ? '교무실에서 다른 건전지 찾기' : '교무실에서 건전지 찾기');
     },
-    changed() {                                      // 두 번째(done)에는 불을 켜는 순간 괴물이 보인다 (updateLurker)
+    changed(state) {                                 // 두 번째(done)에는 불을 켜는 순간 괴물이 보인다 (updateLurker)
       player.frozen = false; flashOn = false;
       toast('건전지를 갈았다 — 좌클릭으로 켠다', 3000);
+      if (state !== 'done') return;
       objective.complete();
       escapeIn = ESCAPE_AFTER;
     },
@@ -930,7 +933,7 @@ hunt = lurker ? new Hunt({ lurker, rise, player, cave: cavein, spill: cavein ? n
 { caught: (p) => { if (!spared()) startMaul(p); }, spare: () => spared(), thump: overheadSound, burst: ceilingBurstSound, scream: screechSound, slam: slamDownSound,
   // 닫힌 문을 열어젖힌다 (교실의 미닫이문, 유리문)
   door: (p) => {
-    const it = interactables.find((d) => (d === frontDoor || d.kind === 'swing' || d === cavein?.exit) && d !== artDoor && !d.opened && Math.hypot(p.x - doorSpot(d).x, p.z - doorSpot(d).z) < 2.2); if (!it) return false;
+    const it = interactables.find((d) => (d === frontDoor || d.kind === 'swing' || d === cavein?.exit) && d !== artDoor && d !== artBack && !d.opened && Math.hypot(p.x - doorSpot(d).x, p.z - doorSpot(d).z) < 2.2); if (!it) return false;
     if (it.kind === 'swing') { it.locked = false; it.toggle(0.35); } else { it.unlocked = true; it.open(0.3); }
     doorBangSound(doorSpot(it), 0.9); doorOpenSound(0.35, doorSpot(it)); return true;
   },
@@ -1121,7 +1124,7 @@ function resetStory(stage) {
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
   fallTile?.reset(); cavein?.reset(); plug?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); hunt?.reset(); stare.on = false;
-  leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0;
+  leaving = tvWaiting = searching = false; artSearch = ''; escapeIn = 0; tvSeen = 0;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut(); if (touring) for (const it of interactables) if (it.kind === 'door') it.shut?.();
   touring = false; room.rubble?.clear(false);
@@ -1213,8 +1216,9 @@ const SCENES = {
   studio() {                                              // 미술실: 미술 교과실에서 들어오는 문 앞과 북쪽 창가를 오간다
     const far = SCENES.studio.far = SCENES.studio.far === false;
     SCENES.gone(); holdLight(); objective.el.className = '';
-    const door = interactables.find((i) => i.kind === 'swing' && i.room === '미술 교과실' && i !== artDoor);
+    const door = artBack;
     if (!door) return;
+    door.locked = false; artSearch = 'done';
     const at = door.frame.localToWorld(door.box.getCenter(new THREE.Vector3()));
     player.pos.set(at.x + (far ? 6.6 : 0.3), 0, at.z - (far ? 13.0 : 1.1)); player.yaw = far ? Math.PI * 0.86 : -0.42; player.pitch = -0.08;
     openWay(); takeCell();
@@ -1467,7 +1471,15 @@ function interact() {
     return;
   }
   if (aimed === crackedWall && hunted()) { if (holding() || siege.open) startRam(); else toast(BARRICADE ? '(문부터 막아야 한다)' : '(문부터 닫아야 한다)', 1800); return; }
-  if (aimed.kind === 'stuck') { toast(aimed.message, 2400); if (aimed.cue === 'blackout') blackout.notice(); return; }     // 방화문, 셔터 (소리는 나중에), 금 간 벽
+  if (aimed.kind === 'stuck') {                       // 방화문, 셔터 (소리는 나중에), 금 간 벽
+    toast(aimed.message, 2400);
+    if (aimed === crackedWall && !touring) {
+      blackout.notice();
+      if (artSearch === 'on') { objective.complete(); escapeIn = ESCAPE_AFTER; }
+      artSearch = 'done';
+    }
+    return;
+  }
   if (aimed.kind === 'battery') {                     // 교무실의 건전지 상자
     if (blackout.dark) { shutOffice = true; changeCells(aimed.position); return; }      // 건전지를 가는 사이 뒤에서 문이 닫힌다
     if (gotCell) { toast(blackout.flat ? '(챙겨 둔 건전지부터 갈아 보자)' : '(하나면 충분하다)', 2000); return; }
@@ -1682,10 +1694,11 @@ function frame(timestamp) {
   updateHand(dt, blackout.changing ? null : quickbar.held);
   if (player.locked && !touring && !dead && !grab && !closeup.on && !hide.on && !roomCut.active) {
     camera.getWorldDirection(_fwd);
-    blackout.update(dt, { eye: camera.position, look: _fwd, lit: lightOn, speed: player.speed });
+    blackout.update(dt, { eye: camera.position, lit: lightOn, speed: player.speed });
   }
   if (leaving && !frontDoor.inside(player.pos.x, player.pos.z)) { leaving = false; objective.complete(); escapeIn = ESCAPE_AFTER; }   // 복도로 나왔다
   else if (officeKey && !searching && !officeKey.taken && frontDoor.unlocked && officeKey.inside(player.pos.x, player.pos.z)) { searching = true; escapeIn = 0; objective.set('교무실 수색하기'); }      // 교무실에 처음 들어섰다
+  if (artDoor && !artSearch && !touring && !leaving && !intruder.active && blackout.state === 'idle' && !hunted() && inArt(player.pos)) { artSearch = 'on'; escapeIn = 0; objective.set('미술 교과실 조사하기'); }      // 미술 교과실에 처음 들어섰다
   if (shutOffice) { if (!officeDoor?.opened) shutOffice = false; else if (officeDoor.toggle(1.1)) { shutOffice = false; doorSwingSound(1.1, false, doorSpot(officeDoor)); } }      // 움직이던 중이면 멈춘 뒤에
   if (escapeIn > 0 && player.locked && !dead && !grab && (escapeIn -= dt) <= 0) { escapeIn = 0; objective.set('4층을 빠져나갈 방법을 찾아보기'); }
   const heldDecay = hide.on || grab ? 2 : mix(HELD, 2 + (HELD - 2) * STARE.near / NEAR, stare.k);

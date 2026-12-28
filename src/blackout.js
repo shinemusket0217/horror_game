@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { dripSound, echoStep, farCreakSound, flickerSound, batterySound } from './audio.js';
 
 // 손전등이 꺼지는 대목 (한 번만 일어난다)
-//   idle → (미술 교과실의 금 간 벽을 봤다) → dying 깜빡이다 꺼진다 → flat 교무실에서 챙겨 둔 건전지가 있다
+//   idle → (미술 교과실의 금 간 벽을 E로 살펴봤다) → dying 깜빡이다 꺼진다 → flat 교무실에서 챙겨 둔 건전지가 있다
 //        → changing 갈아 끼운다 → spare 조금 어둡게 켜진다 → (켠 채 복도로 나선다) → dying 다시 꺼진다. 다 써 가던 건전지였다
 //        → dark 교무실까지 소리만 들으며 간다 → changing 다른 건전지로 간다 → done (좌클릭으로 켠다. 괴물이 나타날 자리)
-const LOOK = 1.5, WAIT = [2.6, 4.5];             // 벽을 이만큼 비추면 본 것으로 친다. 그러고 나서 깜빡이기까지 (비추기만 했을 때 / E로 살펴봤을 때)
+const WAIT = 4.5;                                // 벽을 살펴보고 나서 깜빡이기까지
 const DYING = [[0, 1], [0.1, 0.12], [0.2, 1], [1.0, 1], [1.08, 0.25], [1.2, 0.9], [1.6, 0.6], [1.7, 0.04], [1.95, 0.6], [2.7, 0.4], [2.82, 0], [3.25, 0], [3.33, 0.3], [3.55, 0]];
 const SPARE = 0.75, OUT = 0.9;                   // 갈아 끼운 건전지의 밝기, 복도로 나선 뒤 깜빡이기까지
 const GOAL = 2.8, CHANGE = 2.5;                  // 꺼지고 목표가 뜨기까지, 건전지를 가는 데 걸리는 시간
@@ -24,7 +24,7 @@ export class Blackout {
   }
 
   reset() {
-    this.state = 'idle'; this.dud = false; this.t = 0; this.power = 1; this.looked = 0; this.wait = 0; this.goalIn = 0; this.log = [];
+    this.state = 'idle'; this.dud = false; this.t = 0; this.power = 1; this.wait = 0; this.goalIn = 0; this.log = [];
     this.walked = this.moving = 0; this.steps = this.creaked = 0; this.pending = []; this.trail = []; this.last = null;
     for (const d of this.drips) { d.wait = 1.2; d.hushed = false; }
   }
@@ -34,7 +34,7 @@ export class Blackout {
   get dead() { return this.dark || this.flat || this.changing; }        // 손전등이 켜지지 않는다
   get changing() { return this.state === 'changing'; }
 
-  notice(asked = true) { if (this.state === 'idle' && !this.wait) this.wait = WAIT[asked ? 1 : 0]; }
+  notice() { if (this.state === 'idle' && !this.wait) this.wait = WAIT; }
   start() { this.reset(); this.state = 'dying'; }
   kill(state = 'dark') {
     this.state = state; this.power = 0; this.t = 0; this.goalIn = GOAL;
@@ -47,15 +47,10 @@ export class Blackout {
     ({ drip: dripSound, step: echoStep, creak: farCreakSound, flicker: flickerSound, battery: batterySound })[name](pos, k);
   }
 
-  // 멈춰 있지 않을 때만 부른다. lit: 손전등이 켜져 있는가, eye·look: 눈 자리와 보는 방향
-  update(dt, { eye, look, lit, speed }) {
+  // 멈춰 있지 않을 때만 부른다. lit: 손전등이 켜져 있는가, eye: 눈 자리
+  update(dt, { eye, lit, speed }) {
     if (this.state === 'idle') {
-      if (!lit) return;
-      if (this.wait) { if ((this.wait -= dt) <= 0) { this.wait = 0; this.state = 'dying'; this.t = 0; } return; }
-      if (!this.wall) return;
-      const d = this.wall.distanceTo(eye);
-      this.looked = d < 4.2 && this.wall.clone().sub(eye).dot(look) > d * 0.94 ? this.looked + dt : 0;
-      if (this.looked > LOOK) this.notice(false);
+      if (lit && this.wait && (this.wait -= dt) <= 0) { this.wait = 0; this.state = 'dying'; this.t = 0; }
     } else if (this.state === 'dying') {
       if (!lit) return;                          // 끄고 있으면 다시 켰을 때 마저 꺼진다
       const was = this.power;

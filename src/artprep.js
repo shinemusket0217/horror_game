@@ -8,7 +8,7 @@ import { HOLE, CRACK_OFF } from './breakout.js';
 
 // 미술 교과실. 실제 교실 사진을 보고 만들었다. 복도의 여닫이문으로 들어간다 (northhall.js의 leaf. 1학년부에 있던 열쇠로 연다)
 //   서쪽(복도 쪽) 벽: 남쪽 끝에 복도 문, 그 옆에 긴 책상과 의자. 문을 닫고 책상을 밀면 사진에서처럼 문 앞이 막힌다
-//   북쪽 벽: 서쪽 끝에 미술실로 이어지는 문(맵의 "innerDoors"), 그림을 꽂아 두는 유리장, 파랑·노랑 문짝의 장
+//   북쪽 벽: 서쪽 끝에 미술실로 이어지는 문(맵의 "innerDoors". 잠겨 있다), 그림을 꽂아 두는 유리장, 파랑·노랑 문짝의 장
 //   남쪽 벽: 기둥, 낮은 파란 장, 위는 흰 문짝 가운데는 유리 아래는 색 문짝인 장 다섯 칸 | 동쪽 벽: 상자 더미, 금이 간 벽 (뒤는 체육관 위쪽)
 // 벽마다 좌표계가 하나씩 (northhall.js와 같다): x = 벽을 마주 볼 때 왼쪽에서 오른쪽, z = 벽에서 방 안쪽. 방 좌표(FLOOR)는 x = 동쪽으로, z = 남쪽으로
 const DEEP = 0.45, OUT = 0.85, UNIT = 0.93;                       // 장의 깊이, 양쪽 끝에서 튀어나온 장의 깊이, 장 한 칸의 폭
@@ -25,7 +25,7 @@ export function buildArtPrep(scene, { room, door, Y, CH, T: WALL, wall, wood, sk
 
   // ── 미술실로 이어지는 여닫이문 ── 방 구석에 붙어 있고, 미술실 쪽으로 열려 그 방의 복도 쪽 벽에 기댄다 (이쪽은 바로 옆에 긴 책상이 있다). x = 세계 x, +z = 이쪽
   at(matrix(door.x, 0, room.z + t));
-  leafDoor(-DOOR / 2, DOOR / 2, { thick: WALL, room: room.name, right: false });
+  leafDoor(-DOOR / 2, DOOR / 2, { thick: WALL, room: room.name, right: false, lock: 'none' });      // 맞는 열쇠가 없다: 챕터 1 동안 잠겨 있고, 둘러보기에서만 열린다
 
   // ── 북쪽 벽 ──
   at(NORTH);
