@@ -1095,7 +1095,7 @@ function die() {
   player.keys.clear();
   promptEl.classList.remove('show');
   toastEl.classList.remove('show');
-  againEl.textContent = '클릭 또는 Enter — 다시 보기';
+  againEl.textContent = '클릭 또는 Enter — 다시 하기';
   deathEl.classList.add('show');
 }
 function retry() { if (dead && deadFor >= (deathEl.classList.contains('fell') ? 3.6 : 1.2)) onRetry(); }
