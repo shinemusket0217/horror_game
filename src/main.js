@@ -856,7 +856,7 @@ const doorway = gateMid ? new Doorway({
 if (rise) rise.gate = doorway;
 let hunt = null;      // 복도로 나온 다음의 추격 (hunt.js). 무너지는 복도(cavein)를 만든 뒤에 채운다
 const POST = { x: 0.2, z: 4.2, aisle: 3.4 };
-let revealDark = 0, lastZ = 0, boltIn = 0;      // boltIn: 장면 다시 보기에서 벌떡 일어나기 전에 잠깐 (초)
+let nagged = 0, boltIn = 0;      // nagged: '손전등부터 켜 보자'를 다시 띄우기까지 (초), boltIn: 장면 다시 보기에서 벌떡 일어나기 전에 잠깐 (초)
 const stepUp = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };      // 건전지를 가는 동안 상자 앞으로 다가선다
 const mix = (a, b, k) => a + (b - a) * k, turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k, ease = (t, a, b) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 // 자리에 선 눈에서 괴물의 얼굴을 보는 방향. 불을 켜기 전에 미리 여기를 보고 있어야 켜는 순간 소리와 얼굴이 같이 나온다
@@ -868,9 +868,7 @@ function updateLurker(dt) {
   const s = blackout.state, waiting = (s === 'dark' || s === 'changing' || s === 'done') && !lurker.seen;
   if (waiting !== lurker.shade.visible) { if (waiting) lurker.hide(); else if (!lurker.seen) lurker.reset(); }
   const at = waiting || s === 'done' ? lurker.inside(player.pos) : null;
-  revealDark = Math.max(0, revealDark - dt);
-  if (waiting && at && at.z < lurker.edge + 0.34 && Math.abs(at.z - lastZ) < 0.003 && player.keys.size && !revealDark && !blackout.changing) { revealDark = 5; toast('(너무 어두워서 더 들어갈 수 없다)', 2000); }
-  lastZ = at ? at.z : 0;
+  nagged = Math.max(0, nagged - dt);
   if (waiting && at && s === 'changing') {
     const c = cellBox.frame.localToWorld(cellBox.box.getCenter(_view)), e = lurker.spot;
     if (!stepUp.on) Object.assign(stepUp, { on: true, x: player.pos.x, z: player.pos.z, yaw: player.yaw, pitch: player.pitch });
@@ -880,7 +878,7 @@ function updateLurker(dt) {
   } else stepUp.on = false;
   player.rooted = !!at && waiting && s === 'done';      // 불을 켜기 전에는 그 자리에서 움직이지 않고, 시선도 조금만 움직인다
   player.leash = player.rooted ? { ...gaze(), x: 0.12, y: 0.07 } : null; player.tether(); if (player.rooted) player.crouch = false;
-  if (player.rooted && !revealDark && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((c) => player.keys.has(c))) { revealDark = 4; toast('(손전등부터 켜 보자)', 1800); }
+  if (player.rooted && !nagged && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((c) => player.keys.has(c))) { nagged = 4; toast('(손전등부터 켜 보자)', 1800); }
   if (waiting && s === 'done' && lightOn && at) {
     lurker.show(); revealSound();
     rise.start(camera.position); rise.update(0, inOffice(player.pos)); lurker.update(0, camera.position, true); stare.k = 1;
