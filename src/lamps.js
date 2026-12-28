@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sparkTexture } from './textures.js';
 
 // 교실 천장 등.
 // L키(테스트)·앞문 옆 스위치: 꺼져 있으면 앞줄부터 한 묶음씩 '틱… 틱틱… 팍' 하며 켜지고, 켜져 있으면 모두 꺼진다.
@@ -102,6 +103,47 @@ export class SparkShower {
     this.alive = alive;
     this.points.geometry.attributes.position.needsUpdate = true;
     this.points.geometry.attributes.life.needsUpdate = true;
+  }
+}
+
+// 끊어진 전선 끝 같은 데서 몇 초에 한 번 약하게 '파직' (교무실 도어락, 1-11 퓨즈 상자)
+// 조명을 새로 켜지 않는다: 빛 개수가 바뀌면 셰이더를 다시 만든다. at: 부모 좌표의 자리(+z가 바깥), drop: 바닥까지, wait: [가장 짧은 틈, 더하는 폭], size: 번쩍임의 크기 [기본, 더하는 폭]
+export class SparkLeak {
+  constructor(parent, at, { drop, wait = [2.2, 5.5], size = [0.07, 0.08] }) {
+    Object.assign(this, { parent, at, drop, every: wait, size, wait: 2, flashes: 0, blink: 0, lit: false });
+    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
+    this.glow.position.copy(at).z += 0.012;
+    this.glow.userData.dynamic = true;
+    this.glow.visible = false;
+    parent.add(this.glow);
+    this.shower = new SparkShower(parent, 0.4);
+    this.shower.points.userData.dynamic = true;
+  }
+
+  now() { this.wait = 0; }
+
+  // on: false면 더 튀지 않는다 (튀던 불똥은 마저 떨어진다)
+  update(dt, env, on = true) {
+    if (!env) return;
+    const { glow, shower } = this;
+    if (!on) { this.flashes = 0; this.lit = glow.visible = false; }
+    else if ((this.wait -= dt) <= 0 && !this.flashes) {
+      this.flashes = 2 + Math.floor(Math.random() * 3);
+      this.wait = this.every[0] + Math.random() * this.every[1];
+      env.sound(this.parent.localToWorld(this.at.clone()), 0.35);
+    }
+    if (this.flashes && (this.blink -= dt) <= 0) {
+      this.lit = !this.lit;
+      this.blink = this.lit ? 0.03 + Math.random() * 0.04 : 0.03 + Math.random() * 0.09;
+      if (this.lit) shower.emit(glow.position, 2 + Math.floor(Math.random() * 3), { force: 0.45, drop: this.drop });
+      else this.flashes--;
+      glow.visible = this.lit;
+      glow.material.opacity = 0.35 + Math.random() * 0.3;
+      glow.material.color.setScalar(1.1 * env.gain);
+      glow.scale.setScalar(this.size[0] + Math.random() * this.size[1]);
+    }
+    shower.points.visible = shower.alive > 0;
+    shower.update(dt, env.gain * 0.6, env.px);
   }
 }
 

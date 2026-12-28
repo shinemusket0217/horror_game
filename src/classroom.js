@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { placePickup } from './items.js';
+import { buildFuseBox } from './fusebox.js';
 import { buildHideout, TV, CHARGER } from './hideout.js';
 import { breachWall, brokenBoard, ruinBoards, ruinCeiling, ruinDesks } from './ruin.js';
 
@@ -515,15 +516,15 @@ export function buildClassroom(scene, { story = true, breach = null, ruin = fals
   decal(0.26, 0.13, 3.3, 0.72, fz + 0.062, 'z+', new THREE.MeshStandardMaterial({ map: T.labelTexture('소화기'), roughness: 0.6 }));
   // 전등 스위치 (앞문 옆): 판 위에 딸깍 넘어가는 버튼 두 개. E키로 누른다 (main.js)
   slab(4.08, 4.24, 1.13, 1.32, fz, fz + 0.015, M.whitePlastic);
-  // 스위치 위 퓨즈 상자: 퓨즈가 빠져 있어서, 퓨즈를 들고 E로 끼워야 스위치로 등을 켤 수 있다
-  slab(4.08, 4.24, 1.4, 1.6, fz, fz + 0.05, M.whitePlastic);
-  slab(4.085, 4.235, 1.578, 1.584, fz + 0.05, fz + 0.052, M.darkPlastic, { cast: false });   // 뚜껑 이음매
-  const fuseBox = {
-    kind: 'fuseBox',
-    position: new THREE.Vector3(4.16, 1.5, fz + 0.055),
-    powered: false,
-    inside: (x, z) => x > -HX && x < HX && z > -HZ && z < HZ,
-  };
+  // 스위치 위 퓨즈 상자: 퓨즈가 하나 빠져 있어서, 퓨즈를 들고 E로 끼워야 스위치로 등을 켤 수 있다. 다른 교실의 것은 닫혀 있다
+  const byBoard = (x, z) => x > -HX && x < HX && z > -HZ && z < HZ;
+  let fuseBox;
+  if (story) fuseBox = buildFuseBox({ M, updaters, add: (g) => scene.add(g), x: 4.11, y: 1.75, z: fz, low: 1.32, inside: byBoard });
+  else {
+    slab(4.08, 4.24, 1.4, 1.6, fz, fz + 0.05, M.whitePlastic);
+    slab(4.085, 4.235, 1.578, 1.584, fz + 0.05, fz + 0.052, M.darkPlastic, { cast: false });   // 뚜껑 이음매
+    fuseBox = { kind: 'fuseBox', position: new THREE.Vector3(4.16, 1.5, fz + 0.055), powered: false, inside: byBoard };
+  }
   interactables.push(fuseBox);
   {
     const rockerMat = new THREE.MeshStandardMaterial({ color: 0xe9e5da, roughness: 0.45 });
@@ -997,6 +998,6 @@ export function buildClassroom(scene, { story = true, breach = null, ruin = fals
     lampUnits,
     interactables,
     spawn,
-    update(dt) { for (const u of updaters) u(dt); },
+    update(dt, env) { for (const u of updaters) u(dt, env); },
   };
 }

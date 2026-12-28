@@ -3,7 +3,7 @@ import { TEX as T, part, tube, merge, matrix } from './classroom.js';
 import { FRONT_SHEET, CABINET_SHEET } from './textures.js';
 import { P, DOOR, HEAD, RAIL, SEE, glassKit, glassDoor } from './glasskit.js';
 import { wallUV } from './corridor.js';
-import { SparkShower } from './lamps.js';
+import { SparkLeak } from './lamps.js';
 
 // 교무실 앞면 (복도 쪽): 스테인리스 틀에 유리를 끼운 벽과 유리문. 실제 교무실 사진을 보고 만들었다.
 // 맵의 방에 "front": "glass"가 있으면 school.js가 그 벽을 비우고 이걸 세운다.
@@ -203,38 +203,10 @@ export function buildOfficeFront(parent, { W, D, H, wall, skirting }) {
   flush(parent);
 
   const { door, update: swing } = glassDoor({ put, flush, slab, pane, print, shatter }, parent, colliders, { door0, D, Z });
-  // ── 도어락 스파크: 몇 초에 한 번, 아주 약하게 ── (조명을 새로 켜지 않는다: 빛 개수가 바뀌면 셰이더를 다시 만든다)
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.sparkTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
-  glow.position.copy(sparkAt).z += 0.012;
-  glow.userData.dynamic = true;
-  glow.visible = false;
-  parent.add(glow);
-  const shower = new SparkShower(parent, 0.4);
-  shower.points.userData.dynamic = true;
-  let wait = 2, flashes = 0, blink = 0, lit = false;
-  const spark = (dt, env) => {
-    if (!env) return;
-    wait -= dt;
-    if (wait <= 0 && !flashes) {
-      flashes = 2 + Math.floor(Math.random() * 3);
-      wait = 2.2 + Math.random() * 5.5;
-      env.sound(parent.localToWorld(sparkAt.clone()), 0.35);
-    }
-    if (flashes && (blink -= dt) <= 0) {
-      lit = !lit;
-      blink = lit ? 0.03 + Math.random() * 0.04 : 0.03 + Math.random() * 0.09;
-      if (lit) shower.emit(glow.position, 2 + Math.floor(Math.random() * 3), { force: 0.45, drop: sparkAt.y - 0.01 });
-      else flashes--;
-      glow.visible = lit;
-      glow.material.opacity = 0.35 + Math.random() * 0.3;
-      glow.material.color.setScalar(1.1 * env.gain);
-      glow.scale.setScalar(0.07 + Math.random() * 0.08);
-    }
-    shower.points.visible = shower.alive > 0;
-    shower.update(dt, env.gain * 0.6, env.px);
-  };
+  // ── 도어락 스파크 ──
+  const leak = new SparkLeak(parent, sparkAt, { drop: sparkAt.y - 0.01 });
   const update = (dt, env) => {
-    spark(dt, env);
+    leak.update(dt, env);
     swing(dt);
   };
   const shards = [{ x: mid0 + 0.7, z: D + 0.7, r: 0.7 }, { x: mid0 + 0.32, z: D - 0.38, r: 0.4 }, { x: door1 - 0.28, z: D - 0.35, r: 0.3 }];   // 밟으면 '자글'

@@ -33,6 +33,8 @@ import { Hunt } from './hunt.js';
 import { thread, pinch } from './squeeze.js';
 import { Spill } from './spill.js';
 import { makeStranger } from './stranger.js';
+import { Nudge } from './nudge.js';
+import { BOX } from './fusebox.js';
 
 // ── 렌더러 ──
 const container = document.getElementById('viewport');
@@ -342,6 +344,17 @@ function updateVisibility() {
     for (const o of clusters[e.cluster] || []) o.visible = show;
   }
 }
+// ── 처음 교실에서 막혔을 때의 힌트 (nudge.js): 찾을 것마다 테두리를 만들어 둔다 ──
+const find = (kind, item) => (room.interactables || []).find((it) => it.lit && it.kind === kind && it.item === item);
+const goal = { flashlight: find('pickup', 'flashlight'), fuse: find('pickup', 'fuse'), box: find('fuseBox'), switch: wallSwitch, door: frontDoor };
+const nudge = goal.box && frontDoor ? new Nudge() : null;
+if (nudge) {
+  const g = frontDoor.frame, local = (it) => g.worldToLocal(it.position.clone()), b = frontDoor.box, size = b.getSize(new THREE.Vector3()), mid = b.getCenter(new THREE.Vector3());
+  nudge.object('flashlight', goal.flashlight.object); nudge.object('fuse', goal.fuse.object);
+  nudge.frame('box', g, { at: local(goal.box).add(new THREE.Vector3(0, 0, 0.004)), w: BOX.w, h: BOX.h, line: 0.007, soft: 0.03 });
+  nudge.frame('switch', g, { at: local(wallSwitch), w: 0.17, h: 0.2, line: 0.006, soft: 0.026 });
+  nudge.frame('door', g, { at: mid.setX(b.min.x - 0.02), w: size.z - 0.04, h: size.y - 0.02, line: 0.012, soft: 0.05, turn: -Math.PI / 2 });
+}
 // 천장 등은 꺼져 있을 때 빛 계산에서 빠진다(lamps.js). 켤 때 멈칫하지 않게 두 상태를 모두 컴파일해 둔다.
 // (그림자 맵용 깊이 셰이더는 compile()로 안 잡혀서 한 번씩 실제로 그려 본다)
 // 그림자 맵 셰이더도 종류별로 고정하고(optimize.js), 시작할 때 화면 밖 물체까지 전부 그림자에 그려 미리 만든다
@@ -350,6 +363,7 @@ const culled = [];
 scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
 for (const m of Object.values(held)) m.visible = true;    // 손에 드는 물건도 미리 컴파일
 intruder.setVisible(true);                                 // 컷신에 나오는 사람도
+if (nudge) for (const m of Object.values(nudge.marks)) m.visible = true;
 for (const v of [true, false]) {
   lamps.setLightsVisible(v);
   moon.shadow.needsUpdate = true;
@@ -359,6 +373,7 @@ for (const v of [true, false]) {
 for (const o of culled) o.frustumCulled = true;
 for (const m of Object.values(held)) m.visible = false;
 intruder.setVisible(false);
+if (nudge) for (const m of Object.values(nudge.marks)) m.visible = false;
 if (stranger) stranger.body.visible = stranger.throat.visible = false;
 // 달빛 그림자 맵은 위에서 (모든 교실이 보이는 상태로) 그린 것을 계속 쓴다
 
@@ -566,15 +581,26 @@ intro.onDone = () => {
   objective.set('교실 조사하기');
 };
 if (params.get('intro') === '0' || room.plain) { intro.start(); intro.finish(); }   // 주소 뒤 ?intro=0 이면 컷신 없이 시작
-// 방 조사가 끝나는 조건: 교실 불이 켜져 있는 상태(퓨즈를 끼워야 켜짐)에서, 앞문과 뒷문을 둘 다 열어 봤다
+// 방 조사가 끝나는 조건: 교실 불이 켜져 있는 상태(퓨즈를 끼워야 켜짐)에서, 앞문이나 뒷문을 하나라도 열어 봤다 (불을 켜기 전에 열어 본 것도 친다)
 // (light는 매 프레임 지금 불이 켜져 있는지로 바뀐다. 한번 켠 불은 스위치로 끌 수 없다)
 const searched = { light: false, front: false, back: false };
 let roomSearched = false;
-function checkObjective() {
-  if (roomSearched || intro.active || !Object.values(searched).every(Boolean)) return;
+function checkObjective(byLight = false) {
+  if (roomSearched || intro.active || !searched.light || !(searched.front || searched.back)) return;
   roomSearched = true;
   objective.complete();
-  tvTimer = setTimeout(loosenTv, 1200);
+  tvTimer = setTimeout(loosenTv, byLight ? 4000 : 1200);      // 불을 켠 것이 마지막이면 환해진 교실을 둘러볼 틈을 준다
+}
+// 다음에 할 것과, 진전이 없을 때 몇 초 뒤에 테두리로 알려 줄지
+function nextStep() {
+  if (roomSearched || touring || intro.active || roomCut.active || hide.on) return null;
+  if (!goal.flashlight.taken) return { name: 'flashlight', after: 60 };
+  if (goal.box.powered) return !searched.light ? { name: 'switch', after: 40 } : { name: 'door', after: 40 };
+  return goal.fuse.taken ? { name: 'box', after: 60 } : { name: 'fuse', after: 90 };
+}
+function updateNudge(dt) {
+  const { flashlight: l, fuse: f, box } = goal, c = renderer.domElement;
+  nudge.update(player.locked && !closeup.on ? dt : 0, nextStep(), [l.taken, f.taken, box.powered, searched.light, searched.front || searched.back].join(), { gain: lamps.sparkGain, w: c.width, h: c.height });
 }
 // 방 조사가 끝나면 앞벽의 TV가 삐걱거리고, 그 가까이에서 TV가 시야에 들어오는 순간 떨어진다. 그동안은 그대로 움직일 수 있고,
 // 바닥에 떨어지고 나서 잠깐 뒤에 그쪽을 바라보면서 컷신이 시작된다
@@ -1488,7 +1514,7 @@ function interact() {
     return;
   }
   if (aimed.kind === 'fuseBox') {       // 스위치 위 퓨즈 상자
-    if (quickbar.held !== 'fuse') { toast('(퓨즈가 하나 빠져 있다)', 1800); return; }
+    if (quickbar.held !== 'fuse') { toast(quickbar.has('fuse') ? `(퓨즈가 하나 빠져 있다. ${quickbar.items.indexOf('fuse') + 1}번으로 꺼내 들고 끼우자)` : '(퓨즈가 하나 빠져 있다)', 2400); return; }
     aimed.powered = true;
     quickbar.remove('fuse');
     shownItem = null; handLift = 0;      // 손에 든 퓨즈는 상자 안으로
@@ -1659,8 +1685,9 @@ function frame(timestamp) {
   // 컷신 조건: 지금 교실 불이 켜져 있는가
   if (!roomSearched) {
     searched.light = lamps.lamps.some((l) => l.power);
-    checkObjective();
+    checkObjective(true);
   }
+  if (nudge) updateNudge(dt);
   if (tvWaiting && player.locked) watchTv(dt);
   if (tvDrop && player.locked) updateDrop(dt);
   updateZone();
@@ -1729,4 +1756,4 @@ document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 // 플레이어에게는 개발자용 것들이 아예 없다
 if (!DEV) for (const el of document.querySelectorAll('#panel, .dev:not(body)')) el.remove();
 // 개발/테스트용
-if (DEV) window.__test = { get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+if (DEV) window.__test = { nudge, searched, get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
