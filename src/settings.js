@@ -16,7 +16,6 @@ export const SLIDERS = [
   { key: 'vignette',        label: '가장자리 어둡게', min: 0,   max: 1.5, step: 0.01, unit: '' },
   { key: 'stepVolume',      label: '발소리 크기',    min: 0,   max: 1.5, step: 0.05, unit: '' },
   { key: 'heartVolume',     label: '심장 소리 크기',  min: 0,   max: 1.5, step: 0.05, unit: '' },
-  { key: 'musicVolume',     label: '추격 음악 크기',  min: 0,   max: 1.5, step: 0.05, unit: '' },
   { key: 'renderScale',     label: '렌더 해상도',    min: 0.3, max: 1,   step: 0.05, unit: '×' },
 ];
 
@@ -36,7 +35,6 @@ export const DEFAULTS = {
   vignette: 0.75,
   stepVolume: 0.3,
   heartVolume: 0.8,       // 숨어 있을 때 뛰는 심장
-  musicVolume: 0.5,       // 괴물에게 쫓기는 동안의 음악
   renderScale: 1,   // 화면(CSS 픽셀) 대비 실제로 그리는 해상도. 노이즈가 덮어 줘서 낮춰도 티가 덜 난다.
 };
 
