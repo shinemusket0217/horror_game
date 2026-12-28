@@ -17,15 +17,18 @@ const DOOR = { x: 75.5, z: 61.75 };          // 1-7 뒷문의 구멍 안쪽: 플
 const SPOT = { x: 69.1, z: 65, yaw: 1.13 }, STAY = 2.2, PASSED = 0.6;      // 천장에서 나오는 자리(ruin.js의 BURST)와 바라보는 쪽(모퉁이). 플레이어가 밑으로 지나쳐 PASSED(m) 넘게 갔거나 STAY초를 매달려 있었으면 떨어진다
 const LANE = [[69.6, 64.95], [70.6, 65.2], [71.3, 65.8], [72.6, 66.9], [73.4, 67.6], [75, 67.65], [75.6, 66.9], [75.55, 63.4], [75.42, 61.75]].map(([x, z]) => ({ x, z }));      // 떨어진 자리에서 뒷문까지 비어 있는 길 (ruin.js의 책상 사이)
 const LONG = 9, KNOCK = { every: 1.3, open: 6 };      // 1-6부터는 이만큼(m) 떨어져서 플레이어와 같은 빠르기로 쫓는다. 닫힌 문을 들이받는 간격과, 열고 들어오기까지 (초)
+// 플레이어가 홈베이스를 빠져나가 북쪽 복도(x보다 동쪽, z보다 북쪽)에 들어서면 두 팔을 앞으로 뻗고 점점 빨라진다 (from에서 시작해 1초마다 gain씩, far까지). close(m)보다 가까워지면 플레이어가 달리는 빠르기로 맞춘다. top: 발을 놀리는 박자가 가장 빨라지는 때의 빠르기.
+//   플레이어가 미술 교과실로 꺾어 들어가면 달려온 힘을 못 이겨 문 앞을 지나쳤다가 돌아선다 (slip). 문을 닫을 틈이 생긴다. room: 닫힌 문 앞에서 팔을 내리는 거리
+const DASH = { x: 52.8, z: 48.2, from: 3.2, gain: 0.15, far: 5.4, top: 4.5, close: 3, ease: 0.8, room: 2.4 };
 const R = 0.22, STRIDE = 0.35;              // 자취를 밟을 때의 몸 반지름, 자취를 남기는 간격
 
 const { min, max, hypot } = Math, clamp = (v, a, b) => min(b, max(a, v)), mix = (a, b, k) => a + (b - a) * k, ease = (t, a, b) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const gap = (a, b) => hypot(a.x - b.x, a.z - b.z), within = (p, r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1;
 
 export class Hunt {
-  // cave: 무너지는 복도 (cavein.js), spill: 천장에서 떨어지는 부스러기 (spill.js) · on: { caught(어디서), thump(자리, 세기), burst(자리), scream(자리), slam(자리), door(자리): 곁의 닫힌 문을 열어젖힌다 (열었으면 true), shut(자리, 플레이어): 닫힌 문 앞이면 설 자리, knock(이번에 들이받는가, 열고 들어오는가) }
+  // cave: 무너지는 복도 (cavein.js), spill: 천장에서 떨어지는 부스러기 (spill.js) · on: { caught(어디서), thump(자리, 세기), burst(자리), scream(자리), slam(자리), door(자리): 곁의 닫힌 문을 열어젖힌다 (열었으면 true), shut(자리, 플레이어): 닫힌 문 앞이면 설 자리, slip(자리, 플레이어): 꺾지 못하고 지나칠 자리, knock(이번에 들이받는가, 열고 들어오는가) }
   constructor({ lurker, rise, crawl, player, cave, spill }, on) { Object.assign(this, { lurker, rise, crawl, player, cave, spill, tell: on }); this.base = lurker.root.position.y; this.reset(); }
-  reset() { this.state = null; this.trail = []; this.i = 0; this.shake = 0; this.forced = false; this.late = 0; this.crawl.stop(); this.spill?.reset(); this.rise.cap = null; this.past = false; this.ghost = this.held = this.lift = 0; this.lurker.root.position.y = this.base; }
+  reset() { this.state = null; this.trail = []; this.i = 0; this.shake = 0; this.forced = false; this.late = 0; this.crawl.stop(); this.spill?.reset(); this.rise.cap = null; this.past = false; this.dash = this.slid = 0; this.rise.lunge(false); this.ghost = this.held = this.lift = 0; this.lurker.root.position.y = this.base; }
   get on() { return !!this.state; }
   // 다시 시작할 자리: 천장으로 들어간 다음이면 1-7부터
   get deep() { return ['climb', 'above', 'drop'].includes(this.state) || this.second; }
@@ -43,7 +46,7 @@ export class Hunt {
   // 달리기 시작한다. from이 있으면 그 자리에 yaw 쪽을 보고 선 채로 (장면 보기)
   run(from = null, yaw = 0) {
     if (from) { const o = this.lurker.root.position; this.lurker.root.add(this.lurker.body); this.rise.resume({ x: from.x - o.x, z: from.z - o.z }, yaw); }
-    this.state = 'run'; this.second = false; this.soon = this.v = this.nest = this.since = this.lost = this.ghost = this.held = 0; this.past = false; this.rise.calm(); this.rise.bolt();
+    this.state = 'run'; this.second = false; this.soon = this.v = this.nest = this.since = this.lost = this.ghost = this.held = this.dash = this.slid = 0; this.past = false; this.rise.lunge(false); this.rise.calm(); this.rise.bolt();
   }
   // 천장 속으로. 보이지 않는 채 소리만 난다
   hide(since = this.since) {
@@ -73,16 +76,21 @@ export class Hunt {
     rise.cap = v;
     const nest = !this.second && cave?.smashed && this.player.crouch && p.z > NEST.z0 && p.z < NEST.z1 && Math.abs(p.x - HALL.hole.x) < NEST.w; this.nest = nest ? this.nest + dt : 0;
     if (this.second && p.x < ROOM.x0 - 0.3) this.past = true;
-    const back = this.second && p.z < ROOM.z0 && p.x > BEYOND, post = this.second && this.tell.shut(me, p), to = up ? FOOT : back ? DOOR : post || p;      // back: 플레이어가 무너진 복도로 도로 나갔다, post: 닫힌 문 앞에 설 자리
+    if (this.past && (this.dash || p.x > DASH.x && p.z < DASH.z)) {
+      this.dash = min(DASH.far, (this.dash || DASH.from) + DASH.gain * dt); v = rise.cap = this.slid === 1 ? this.dash : min(this.dash, SPEED.base + max(0, d - DASH.close) * DASH.ease);
+    }
+    const back = this.second && p.z < ROOM.z0 && p.x > BEYOND, post = this.second && this.tell.shut(me, p), slip = this.dash && !post && this.slid < 2 && this.tell.slip(me, p), to = up ? FOOT : back ? DOOR : post || slip || p;      // back: 플레이어가 무너진 복도로 도로 나갔다, post: 닫힌 문 앞에 설 자리
+    if (slip) this.slid = 1; else if (this.slid === 1) { this.slid = 2; this.dash = DASH.from; this.soon = 0; }      // 지나치고 나면 달려온 힘을 잃는다
     if ((this.soon -= dt) <= 0 || !this.goal || up) { this.soon = 0.12; this.goal = up ? FOOT : nest ? HALL.hole : this.next(me, to); }
     this.lost = back && gap(me, DOOR) < 0.6 ? this.lost + dt : 0; if (this.lost > (gap(p, HALL.hole) > 2.5 ? 2 : 5)) { this.hide(0); return; }
     const o = this.lurker.root.position, local = (q) => ({ x: q.x - o.x, z: q.z - o.z });
     this.lift += ((this.player.rise?.(me.x, me.z) || 0) - this.lift) * (1 - Math.exp(-dt * 14)); o.y = this.base + this.lift; this.ghost = max(0, this.ghost - dt);
     if (post && gap(me, post) < (this.held ? 0.7 : 0.4)) {      // 문 앞에 서서 들이받는다
-      const was = this.held; this.held += dt; rise.calm(); rise.update(dt, local(post), 0.1, local(p)); this.late = 0;
+      const was = this.held; this.held += dt; if (this.dash) this.dash = DASH.from; rise.lunge(false); rise.calm(); rise.update(dt, local(post), 0.1, local(p)); this.late = 0;
       this.tell.knock(Math.floor(was / KNOCK.every) < Math.floor(this.held / KNOCK.every), this.held > KNOCK.open); return;
     }
     if (!post) this.held = 0;
+    rise.lunge(!!this.dash && !(post && gap(me, post) < DASH.room), clamp((this.dash - DASH.from) / (DASH.top - DASH.from), 0, 1));
     rise.bolt(); rise.update(dt, local(this.goal), 0, local(p));
     if (!up && !(nest && this.nest < NEST.safe)) this.grab(p);
     // 닫힌 문 앞에서 막히면 열어젖힌다. 문도 없는데 끼었으면 잠깐은 막는 것을 무시하고 자취를 따라간다

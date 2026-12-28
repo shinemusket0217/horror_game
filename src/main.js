@@ -921,6 +921,8 @@ hunt = lurker ? new Hunt({ lurker, rise, player, cave: cavein, spill: cavein ? n
   },
   // 미술 교과실로 들어가 문을 닫으면 밖에서 들이받는다. 버티는 동안 들이받는 것은 updateSiege가 맡는다. 문이 열려 있으면 그냥 들어온다
   shut: (me, p) => { if (!artDoor || artDoor.opened || !inArt(p) && !ram.fly) return null; return me.x < artGate.x + 0.2 ? { x: artGate.x - 0.85, z: artGate.z } : null; },
+  // 두 팔을 뻗고 달려오다가 플레이어가 미술 교과실로 꺾어 들어가면, 문 앞을 지나친 데까지 달린다
+  slip: (me, p) => (inArt(p) && me.x < artGate.x - 0.4 && me.z > artGate.z - 1.1 ? { x: artGate.x - 2.1, z: artGate.z - 1.7 } : null),
   knock: (hit, open) => {
     if (!BARRICADE || artDoor.blocked) return;
     if (open) { if (artDoor.toggle(0.35)) doorBangSound(doorSpot(artDoor), 1.1); } else if (hit) { artDoor.bang(0.8); doorBangSound(doorSpot(artDoor), 0.8); }
@@ -1260,6 +1262,11 @@ const SCENES = {
   locker() {                                              // 홈베이스 서쪽 통로 앞: 올라가면 사물함이 벽과 같이 넘어진다
     SCENES.pillar(); if (!tipped) return;
     topple.finish(camera.position); player.pos.set(45.35, 0, 59.3); player.yaw = 0.04; player.pitch = -0.03;
+  },
+  dash() {                                                // 홈베이스를 막 빠져나온 복도: 괴물이 뒤에서 두 팔을 앞으로 뻗고 점점 빨리 달려온다
+    SCENES.siege(); if (!hunt) return;
+    intruder.stop(); player.pos.set(55.4, 0, 47.6); player.yaw = 0; player.pitch = -0.03;
+    lurker.show(); hunt.run({ x: 47, z: 49.2 }, Math.PI / 2); hunt.second = hunt.past = true;
   },
   siege() {                                               // 미술 교과실 앞 복도: 들어가서 문을 닫고 책상으로 막으면 괴물이 문을 들이받는다. 벽을 부수고 나간다
     SCENES.locker(); if (!breakout) return;

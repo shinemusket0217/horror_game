@@ -18,6 +18,8 @@ const RUN = { len: 1.5, time: 0.36, rest: 0, lift: 0.3, wide: 0.06, turn: 1.1, r
 const CUES = [[RISE.still, 'body_up1', 'waist'], [RISE.off.R, 'hand_lift1', 'handR'], [RISE.off.L, 'hand_lift2', 'handL'], [3.3, 'body_up2', 'chest']];
 const TALL = { waist: [0.16, 0, 0.02], chest: [0.3, 0.02, -0.03], neck: [-0.3, 0, 0.04], y: -0.05 };      // 다 일어선 자세 (조금 구부정하다)
 const DUCK = { waist: 0.44, chest: 0.22, neck: -0.4, low: 0.12, arm: -0.34 }, TUCK = { in: 0.1, fore: 0.3, swing: 0.75, bend: 0.45, still: 0.75 };      // 좁은 데를 지날 때 (squeeze.js): 더 숙이는 만큼 / 팔을 안으로 모으고 덜 흔든다. still: 흔들림이 줄어드는 정도
+// 두 팔을 앞으로 뻗고 달려들 때. arm: 위팔이 앞으로 들린 각도 (아래로 늘어뜨린 데서부터, 몸이 숙인 만큼은 따로 뺀다), fore: 굽힌 팔꿈치, pump: 달리는 박자에 번갈아 더 내미는 정도, beat: 가장 빠를 때 한 걸음에 걸리는 시간의 비율, late: 왼팔이 늦게 올라오는 정도
+const CLAW = { arm: 1.32, fore: -0.3, hand: -0.25, in: 0.05, pump: 0.2, beat: 0.7, late: 0.35, up: 1.7, down: 5, curl: [[-0.1, 0.5, 0.45], [-0.15, 0.55, 0.5], [-0.1, 0.5, 0.45], [0, 0.55, 0.5], [0.05, 0.3, 0.3]] };
 const HANG = { arm: -0.22, out: -0.03, fore: -0.42, hand: 0.1, curl: [[0.2, 0.4, 0.25], [0.25, 0.45, 0.3], [0.3, 0.5, 0.3], [0.32, 0.55, 0.35], [0.1, 0.25, 0.2]] };      // 늘어뜨린 팔
 
 const { min, max, sin, cos, PI, hypot, sqrt } = Math, clamp = (v, a, b) => min(b, max(a, v)), mix = (a, b, k) => a + (b - a) * k, wrap = (a) => Math.atan2(sin(a), cos(a));
@@ -27,7 +29,7 @@ const other = (S) => (S === 'L' ? 'R' : 'L'), sign = (S) => (S === 'L' ? 1 : -1)
 export class Rise {
   // route(a, b): a에서 b까지 가구를 피해 가는 길 [{x, z}, …] (없으면 null) · step(pos, pace): 발을 디뎠다 (교무실 좌표, 빠른 정도 0~1) · cue(소리, pos): 일어서는 소리 (월드) · land(pos): 달리다가 한 발을 디뎠다 (문틀로 넘어갈 때) · gap(pos, yaw): 좁은 데를 지나고 있으면 { duck: 숙이는 정도, tuck: 팔을 모으는 정도 }
   constructor(lurker, { route, step, cue, land, gap }) {
-    this.lurker = lurker; this.gap = gap; this.duck = this.tuck = 0; this.route = route; this.onStep = step; this.onCue = cue; this.onLand = land; this.on = false; this.wob = new Wobble();
+    this.lurker = lurker; this.gap = gap; this.duck = this.tuck = this.claw = this.haste = 0; this.grasp = false; this.route = route; this.onStep = step; this.onCue = cue; this.onLand = land; this.on = false; this.wob = new Wobble();
     this.bones = {}; for (const S of ['L', 'R']) this.bones[S] = ['arm' + S, 'fore' + S, 'hand' + S, ...[0, 1, 2, 3, 4].flatMap((i) => [1, 2, 3].map((j) => `f${i}${j}${S}`))];
     this.kept = {}; this.held = {}; for (const S of ['L', 'R']) for (const n of this.bones[S]) { this.kept[n] = new THREE.Quaternion(); this.held[n] = new THREE.Quaternion(); }
     this._v = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
@@ -53,6 +55,8 @@ export class Rise {
     this.hurry = max(1, (RISE.still + RISE.up - this.t) / BOLT); this.cue = CUES.length; this.onCue?.('bolt', this.lurker.joint.waist.getWorldPosition(new THREE.Vector3()));
   }
   calm() { this.rush = false; }
+  // 두 팔을 앞으로 뻗는다 (on), haste: 발을 놀리는 박자가 빨라진 정도 (0~1)
+  lunge(on, haste = 0) { this.grasp = on; this.haste = haste; }
   // 몸을 다 일으켰는가
   get done() { return this.on && this.t > RISE.still + RISE.up; }
 
@@ -73,7 +77,7 @@ export class Rise {
   // 걸음의 값: 느린 걸음, 빠른 걸음, 달리기 사이
   gait(k) { return mix(mix(STEP[k], FAST[k], this.pace), RUN[k], this.run); }
   // 한 걸음에 걸리는 시간 (쉬는 시간 포함). 한 걸음마다 같은 비율로 짧아져야 갑자기 빨라지는 느낌이 없다
-  beat() { const slow = STEP.time + STEP.rest; return slow * (FAST.time / slow) ** this.pace * (RUN.time / FAST.time) ** this.run; }
+  beat() { const slow = STEP.time + STEP.rest; return slow * (FAST.time / slow) ** this.pace * (RUN.time / FAST.time) ** this.run * mix(1, CLAW.beat, this.haste * this.run); }
   // 디딘 발의 발목 자리. 뒤꿈치가 들리면 발볼을 축으로 돈다
   footAt(S, p = this.heel[S]) {
     const f = this.feet[S]; if (p < 1e-3) return f;
@@ -162,10 +166,16 @@ export class Rise {
     }
 
     // ── 팔 ── 짚었던 손을 떼고 늘어뜨린다. 걸을 때는 반대쪽 다리를 따라 힘없이 흔들린다
+    this.claw = clamp(this.claw + dt * (this.grasp && !g ? CLAW.up : -CLAW.down), 0, 1 + CLAW.late); const stoop = J.waist.rotation.x + J.chest.rotation.x;      // stoop: 몸이 앞으로 숙은 각도
     for (const S of ['L', 'R']) {
       const k = ease(t, RISE.off[S], RISE.off[S] + RISE.drop), names = this.bones[S], sgn = sign(S), swing = mix(side * sgn * arc * 0.09, sgn * this.swing * mix(FAST.swing, RUN.swing, run) * o.arm[S], fast) * (1 - TUCK.swing * tuck) - o.chest[0] * 0.8, loose = 0.5 + 0.5 * o.arm[S];      // 두 팔이 따로 논다
       if (k < 1) { L.reach(S, L.hold[S]); for (const b of names) this.kept[b].copy(J[b].quaternion); }
       set('arm' + S, HANG.arm + swing - min(w[0], 0.5) * 0.5 + DUCK.arm * duck, 0, sgn * (HANG.out - TUCK.in * tuck) - o.chest[2] * 0.7); set('fore' + S, HANG.fore + swing * 0.6 - 0.35 * sin(PI * k) - RUN.bend * run * loose * (1 - TUCK.bend * tuck), 0, -sgn * TUCK.fore * tuck); set('hand' + S, HANG.hand + o.shake * 4, 0, 0); L.curl(S, HANG.curl);
+      const q = ease(this.claw - (S === 'L' ? CLAW.late : 0), 0, 1);      // 앞으로 뻗은 팔. 몸이 출렁여도 손은 앞을 향한다
+      if (q > 0) {
+        const push = sgn * this.swing * CLAW.pump * run, to = (n, x, z) => { const r = J[n].rotation; r.set(mix(r.x, x, q), 0, mix(r.z, z, q)); };
+        to('arm' + S, -CLAW.arm - stoop - push + o.shake * 3, -sgn * (CLAW.in + 0.12 * tuck) - o.chest[2] * 0.7); to('fore' + S, CLAW.fore + push * 1.4, -sgn * 0.06 * tuck); to('hand' + S, CLAW.hand + o.shake * 6, 0); L.curl(S, HANG.curl.map((f, i) => f.map((v, j) => mix(v, CLAW.curl[i][j], q))));
+      }
       if (k < 1) for (const b of names) J[b].quaternion.copy(this._q.copy(this.kept[b]).slerp(J[b].quaternion, k));
       const h = g?.hand[S];      // 문틀을 쥔 손
       if (h) {
