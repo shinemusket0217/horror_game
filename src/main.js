@@ -943,7 +943,7 @@ if (breakout) {
   Object.defineProperty(crackedWall, 'label', { get: () => (hunted() ? '벽에 몸 부딪히기' : '벽 살펴보기') });
 }
 // 문을 막고 나면 괴물이 밖에서 들이받는다. 박자는 그때그때 정해진다: 한 번에 몇 번 연달아 칠지 (combo: [번, 그럴 비율], 바로 앞과는 다르게), 연달아 칠 때의 간격, 다음까지 쉬는 시간 (초), 세기
-const BANG = { first: 0.6, combo: [[1, 0.3], [2, 0.4], [3, 0.3]], quick: [0.23, 0.43], rest: [0.78, 1.56], force: [0.6, 0.95], cry: [3.5, 10] };      // cry: 문 너머에서 비명을 지르는 때
+const BANG = { first: 0.6, combo: [[1, 0.3], [2, 0.4], [3, 0.3]], quick: [0.23, 0.43], rest: [0.78, 1.56], force: [0.6, 0.95], cry: [3.5, 10], loud: 2 };      // loud: 소리의 크기, cry: 문 너머에서 비명을 지르는 때
 // 문이 버티는 시간 (초, 괴물이 문 앞에 와서 들이받기 시작한 뒤부터): weak가 지나면 부딪힐 때마다 틈이 벌어지고, 끝나기 hush초 전부터 조용해졌다가, hold에 문을 박차고 들어온다 (open)
 const HOLD = { hold: 15, weak: 7, hush: 1.2, swing: 0.065 };
 const siege = { n: 0, wait: 0, since: 9, k: 0, told: false, time: 0, open: false, left: 0, combo: 0, cry: 0 };
@@ -963,9 +963,9 @@ function updateSiege(dt) {
     const was = siege.combo, odds = BANG.combo.filter(([n]) => n !== was); let r = Math.random() * odds.reduce((a, [, w]) => a + w, 0);
     siege.left = siege.combo = (odds.find(([, w]) => (r -= w) < 0) || odds[0])[0];
   }
-  const late = siege.time / HOLD.hold, last = --siege.left === 0, k = between(BANG.force) + 0.15 * late + (last ? 0.15 : 0), pos = doorSpot(artDoor); pos.x -= 0.4;      // 갈수록, 그리고 연달아 칠 때는 마지막이 세다
-  if (BARRICADE) { artDesk.siege = true; artDesk.bang(k); } else artDoor.bang(k, 0.09 * THREE.MathUtils.clamp((siege.time - HOLD.weak) / (HOLD.hold - HOLD.weak), 0, 1)); doorBangSound(pos, k); siege.since = 0; siege.k = k;
-  if (siege.time > BANG.cry[siege.cry]) { siege.cry++; farScreamSound(pos); }
+  const late = siege.time / HOLD.hold, last = --siege.left === 0, k = between(BANG.force) + 0.15 * late + (last ? 0.15 : 0), pos = doorSpot(artDoor); pos.x += 0.25;      // 갈수록, 그리고 연달아 칠 때는 마지막이 세다. 소리는 떨리는 문짝의 안쪽 면에서 난다 (바깥에 두면 벽에 막혀 먹먹해진다)
+  if (BARRICADE) { artDesk.siege = true; artDesk.bang(k); } else artDoor.bang(k, 0.09 * THREE.MathUtils.clamp((siege.time - HOLD.weak) / (HOLD.hold - HOLD.weak), 0, 1)); doorBangSound(pos, k * BANG.loud); siege.since = 0; siege.k = k;
+  if (siege.time > BANG.cry[siege.cry]) { siege.cry++; pos.x -= 0.65; farScreamSound(pos); }
   siege.n++; siege.wait = last ? between(BANG.rest) * (1 - 0.25 * late) : between(BANG.quick);
 }
 // 시간 안에 못 나갔다: 문이 벌컥 젖혀지고 괴물이 뛰어든다. 문은 다시 닫을 수 없지만, 잡히기 전에 벽을 마저 부수면 빠져나간다
