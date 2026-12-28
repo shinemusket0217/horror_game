@@ -6,6 +6,7 @@ const INTRO = 1213662 / 48000, LOOP = 1107692 / 48000, FROM = INTRO + 0.62, TO =
 export const HIT = 2.3;                    // 조용히 차오르다가 '쾅' 하고 시작하는 때
 let buffer = null, volume = 0.5;
 let now = null;                            // 나고 있는 음악 { src, gain, at: 시작한 자리, since: 시작한 때 (소리 시계) }
+let tail = null;                           // 줄어들며 꺼지는 중인 음악 { …now, end: 다 꺼지는 때 }
 let paused = null;                         // 일시정지한 자리
 
 // 게임을 시작하는 데에는 필요 없어서, 다른 것을 다 받은 뒤에 따로 받는다
@@ -18,8 +19,8 @@ export async function loadMusic() {
   } catch { /* 못 받으면 음악만 안 난다 */ }
 }
 
-function cut(time) {      // 나던 것을 time초에 걸쳐 줄여 끈다
-  const { src, gain } = now, a = src.context, t = a.currentTime; now = null;
+function cut(time) {      // 나던 것을 time초에 걸쳐 줄여 끈다. 이미 천천히 줄어들고 있으면 더 빨리 끈다
+  const { src, gain } = tail = now || tail, t = src.context.currentTime; now = null; tail.end = t + time;
   gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(0, t + time);
   src.stop(t + time + 0.02); setTimeout(() => gain.disconnect(), (time + 0.2) * 1000);
 }
@@ -43,7 +44,7 @@ export const music = {
     src.connect(gain).connect(out); src.start(t, at);
     now = { src, gain, at, since: t }; paused = null;
   },
-  stop(fade = 0.5) { paused = null; if (now) cut(fade); },
+  stop(fade = 0.5) { paused = null; if (now || tail && tail.src.context.currentTime + fade < tail.end) cut(fade); },
   // 일시정지하면 멎고, 이어 하면 그 자리부터 다시 난다
   hold(v) {
     if (v && now) { paused = this.at; cut(0.12); }

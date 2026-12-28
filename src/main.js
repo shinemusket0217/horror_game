@@ -867,14 +867,17 @@ function gaze() {
 }
 let fleeing = false;      // 목표 '도망치기'를 띄웠는가: 괴물을 보고 교무실을 나선 순간부터 미술 교과실에 들어갈 때까지
 function fleeGoal() { if (fleeing) return; fleeing = true; escapeIn = 0; objective.set('도망치기'); }
-// ── 추격 음악 ── 교무실을 나서서 괴물이 달려들기 시작하면 틀고, 인트로의 '쾅'을 괴물이 문턱을 넘어 튀어나오는 때에 맞춘다. 벽을 부수고 떨어지거나 잡히면 끈다
+// ── 추격 음악 ── 교무실을 나서서 괴물이 달려들기 시작하면 틀고, 인트로의 '쾅'을 괴물이 문턱을 넘어 튀어나오는 때에 맞춘다. 미술 교과실에 들어오면 서서히 줄이고, 잡히면 뚝 끊는다
 const BURST = 1.7;      // 나선 뒤 괴물이 문턱을 넘기까지 (초, 대략). 문 앞에 닿으면 남은 시간을 알게 되어 다시 맞춘다
+let score = '';         // '' 아직, 'on' 나는 중, 'done' 미술 교과실에 들어와서 껐다
 function updateMusic() {
   music.hold(!player.locked);
   if (!player.locked) return;
-  if (!fleeing || boltIn || dead || grab || breakout?.broken) { if (music.on) music.stop(dead || grab ? 0.03 : 0.6); return; }
+  if (dead || grab) { music.stop(0.03); return; }
+  if (!fleeing || boltIn || score === 'done') return;
+  if (inArt(player.pos)) { score = 'done'; music.stop(3); return; }
   const coming = lurker?.seen && !hunt.on && !doorway.out && !caveReady;      // 아직 교무실에서 나오지 않았다. 체크포인트에서 다시 시작했으면 '쾅'부터 바로
-  if (!music.on) music.play(coming ? HIT - BURST : HIT - 0.08);
+  if (!score) { music.play(coming ? HIT - BURST : HIT - 0.08); if (music.on) score = 'on'; }
   else if (coming && doorway.on && doorway.t < -0.1 && music.at < HIT && Math.abs(HIT + doorway.t - music.at) > 0.04) music.play(HIT + doorway.t);
 }
 function updateLurker(dt) {
@@ -1133,7 +1136,7 @@ function resetStory(stage) {
   roomCut.active = false;
   skipEl.classList.remove('show');
   grab = null; endMaul(); maulIn = 0;
-  stopDeathSound(); music.stop(0.1);
+  stopDeathSound(); music.stop(0.1); score = '';
   dead = false; deathEl.classList.remove('show', 'fell');
   stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9, told: false, time: 0, open: false, breach: false, left: 0, combo: 0, cry: 0 });
   intruder.stop();
