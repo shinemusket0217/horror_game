@@ -55,6 +55,8 @@ export class Rise {
     this.hurry = max(1, (RISE.still + RISE.up - this.t) / BOLT); this.cue = CUES.length; this.onCue?.('bolt', this.lurker.joint.waist.getWorldPosition(new THREE.Vector3()));
   }
   calm() { this.rush = false; }
+  // 첫걸음부터 다 빨라진 채로 달린다
+  sprint() { this.bolt(); this.pace = this.run = 1; }
   // 두 팔을 앞으로 뻗는다 (on), haste: 발을 놀리는 박자가 빨라진 정도 (0~1)
   lunge(on, haste = 0) { this.grasp = on; this.haste = haste; }
   // 몸을 다 일으켰는가
