@@ -987,6 +987,7 @@ function updateRam(dt) {
   const p = ramPose(ram.t, last, player.eye), k = THREE.MathUtils.smoothstep(ram.t, 0, RAM.ready);      // 처음에는 서 있던 자리에서 벽 앞으로
   for (const at of [0.08, 0.3, 0.6]) if (was < at && ram.t >= at) footstep({ run: at > 0.5 });
   ram.fly = !!p.fly;
+  if (!last && ram.hit && ram.t < RAM.look && siege.wait > 0) siege.wait = RAM.look - ram.t + 0.05;      // 돌아보는 순간 문이 들썩인다
   const x = breakout.x0 - p.d, turn = Math.atan2(Math.sin(east - ram.yaw), Math.cos(east - ram.yaw));
   player.crouchK *= Math.exp(-dt * 9);
   player.pos.set(mix(ram.x, x, k), 0, mix(ram.z, breakout.z, k)); player.yaw = ram.yaw + turn * k; player.pitch = mix(ram.pitch, p.pitch, k);
