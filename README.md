@@ -205,9 +205,7 @@ H 패널, 테스트 키(L K T N G), 주소 뒤에 붙이는 `?floor=` `?cut=1` `
 | `src/wallfall.js` | 홈베이스 서쪽 통로를 올라가면 키 큰 사물함이 뒤의 벽과 같이 넘어져 통로를 막고, 벽이 있던 자리(세면실과 골목 사이)에 구멍이 생긴다. 끊어지는 선은 `CUT`, 조각은 `SEEDS`, 때는 `TIP`. 떼어 둘 벽은 `homebase.js`의 `wallFall` |
 | `src/breakout.js` | 미술 교과실의 금 간 벽: 몸으로 세 번 부딪히면 벽돌이 무너져 체육관으로 떨어진다. 부서지는 칸은 벽 그림(`BRICK`)에서 뽑고, 몸을 던지는 움직임은 `KEYS`·`RAM`, 떨어지는 자리의 매트는 `MAT`. 문을 들이받는 때는 `main.js`의 `BANGS` |
 | `src/fall.js` | 무너지는 장면의 공용 장치: 떨어지는 조각, 뚫린 천장 속, 잔해 더미, 먼지 (`cavein.js`, `pillarfall.js`, `wallfall.js`, `breakout.js`가 이어받는다) |
-| `src/ceilinghand.js` | 교무실 앞 복도 천장 구멍에 늘어져 있다가 끌려 들어가는 손. 교무실에서 학생자치실 열쇠를 챙겨 나와서 (손전등을 켜고 수평이나 그 위로) 그쪽을 보면 한 번 나온다 (`main.js`의 `PEEK`) |
 | `src/lamps.js` | 천장 등: 차례로 켜기, 깜빡임, 깨진 등, 스파크 |
-| `src/figure.js` | 교무실 앞 천장에서 늘어진 손과 팔 (단면을 이어 만든 살이 관절에서 굽는다) |
 | `src/hideout.js` | 떨어지는 TV와 그 뒤의 숨는 자리 |
 | `src/glassburst.js` | TV가 바닥에 부딪힐 때 튀는 유리 파편 |
 | `src/tvstatic.js` | 떨어진 TV 화면이 군데군데 치지직거리는 노이즈 |

@@ -416,7 +416,6 @@ export function buildFloor(scene, map, floorNo) {
   let crackWall = null;        // 미술 교과실에서 몸으로 부수는 벽 (breakout.js)
   let pillarFall = null;       // 부러질 기둥과 그 둘레의 천장 (pillarfall.js)
   let fallTile = null;         // 다가가면 떨어지는 천장 타일의 자리 (falltile.js)
-  const ceilingHoles = [];     // 타일이 아예 빠진 구멍의 가운데 (ceilinghand.js가 쓴다)
   const extras = [];     // 교실이 아닌 채운 방: 가까울 때만 그린다 (main.js)
   for (const r of plain ? [] : F.rooms) {
     const make = { office: buildOffice, council: (g, o) => buildPlainRoom(g, o, 'council'), grade: (g, o) => buildPlainRoom(g, o, 'grade') }[r.interior];
@@ -656,7 +655,6 @@ export function buildFloor(scene, map, floorNo) {
     const valid = (x, z, pad) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => insidePolygon(outline, x + a * (T + pad), z + b * (T + pad)) && corridorAt(x + a * pad, z + b * pad));
     const plan = planCeiling({ area: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], valid, rand: rnd, wish: (F.ceilingDamage || []).filter((o) => o.type !== 'wires').map((o) => [o.x, o.z, o.type, o.wide]) });
     for (const o of plan.spots) if (o.type === 'miss' && FALL_SPOT.x > o.x0 && FALL_SPOT.x < o.x1 && FALL_SPOT.z > o.z0 && FALL_SPOT.z < o.z1) { o.falling = true; fallTile = { at: new THREE.Vector3((o.x0 + o.x1) / 2, Y + CH, (o.z0 + o.z1) / 2), height: CH, ceiling: M.ceiling }; }
-    for (const o of plan.spots) if (o.type === 'miss' && !o.falling) ceilingHoles.push({ x: (o.x0 + o.x1) / 2, y: Y + CH, z: (o.z0 + o.z1) / 2, w: o.x1 - o.x0, d: o.z1 - o.z0 });
     // 무너질 천장: 타일 칸에 맞춰 뚫어 둔다. 무너지기 전에는 똑같이 생긴 판이 메우고 있다 (fall.js)
     // e: 다른 타일 구멍과 모서리가 한 줄에 놓이면 넓이 없는 삼각형이 생겨 하얀 점이 찍힌다: 1 mm쯤 어긋나게. 바로 옆에 다른 구멍이 있으면 안쪽(-)으로
     const openCeiling = (c, e) => {
@@ -972,7 +970,6 @@ export function buildFloor(scene, map, floorNo) {
     shutter,
     rubble,
     mirror,
-    ceilingHoles,
     fallTile,
     caveIn,
     pillarFall, wallFall, crackWall,

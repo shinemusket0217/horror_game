@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
-import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, doorBurstSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, setVolume, samplesReady, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, slipSound, tileCrackSound, caveRumbleSound, plugSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume, rubbleHitSound, overheadSound, ceilingBurstSound, screechSound, slamDownSound } from './audio.js';
+import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, doorBurstSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, setVolume, samplesReady, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, tileCrackSound, caveRumbleSound, plugSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume, rubbleHitSound, overheadSound, ceilingBurstSound, screechSound, slamDownSound } from './audio.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -16,7 +16,6 @@ import { prefs, buildPrefs } from './prefs.js';
 import { WakeUpIntro, Objective, Quickbar, RoomCutscene } from './story.js';
 import { TV } from './hideout.js';
 import { Intruder, SHUT, AWAY } from './intruder.js';
-import { CeilingHand } from './ceilinghand.js';
 import { FallTile } from './falltile.js';
 import { Blackout } from './blackout.js';
 import { Lurker } from './lurker.js';
@@ -822,9 +821,6 @@ function updateHiding(dt) {
 const HIDE_FLASH = 0.1;                  // 코앞의 TV가 하얗게 타지 않게 줄인 비율
 
 let grab = null;                           // 괴물에게 잡혀 있는 동안 { light } (startMaul)
-// ── 교무실 앞 천장의 손 ── 교무실에서 열쇠를 챙겨 나와서 오른쪽을 보면, 천장 구멍에 늘어져 있던 손이 쓱 들어간다 (한 번만)
-const PEEK = { x: 98.6, z: 58.6, near: 8, angle: 0.5 };      // x, z: 그 구멍 근처의 좌표 (패널에 뜨는 좌표), angle: 화면 가운데에서 이 각도(라디안) 안에 들어오면
-const peekHole = (room.ceilingHoles || []).find((h) => Math.hypot(h.x - PEEK.x, h.z - PEEK.z) < 1);
 const officeDoor = (room.interactables || []).find((it) => it.kind === 'swing' && it.room === '2교무실');
 let shutOffice = false;      // 교무실 문을 닫아야 한다
 const cellBox = (room.interactables || []).find((it) => it.kind === 'battery');
@@ -904,23 +900,7 @@ function updateLurker(dt) {
   stare.on = lurker.seen && lurker.root.visible; if (stare.on) stare.at.copy(lurker.face);
 }
 const officeKey = (room.interactables || []).find((it) => it.item === 'councilKey');
-const ceilingHand = peekHole && officeDoor && officeKey
-  ? new CeilingHand(scene, new THREE.Vector3(peekHole.x, peekHole.y, peekHole.z), officeDoor.position.x > peekHole.x ? 0 : Math.PI, { hole: peekHole, onSlip: () => slipSound(ceilingHand.at) }) : null;
-let peeked = false, seenHand = 0;      // 이미 봤는지, 손이 눈에 들어온 시간
-const _hand = new THREE.Vector3(), _view = new THREE.Vector3();
-function updatePeek(dt) {
-  const hand = ceilingHand, p = player.pos;
-  hand.update(dt);
-  if (peeked || !officeKey.taken || intruder.active || hide.on) return;
-  const to = _hand.copy(hand.at).sub(camera.position), far = Math.hypot(to.x, to.z), off = to.angleTo(camera.getWorldDirection(_view));
-  // 열쇠를 챙기면 바로 늘어뜨려 둔다. 눈앞에서 갑자기 나타나지 않게, 화면 밖이거나 벽에 가려 있을 때만
-  if (!hand.hanging) { if (off > 0.98 || player.blocked(camera.position, hand.at)) hand.hang(); return; }
-  const outside = p.z > officeDoor.position.z + 0.15;
-  const raised = _view.y > -0.05;                        // 손전등이 수평이거나 그보다 위를 향할 때만 (3도까지는 수평으로 친다) (바닥 쪽을 비추고 있으면 기다린다)
-  seenHand = outside && lightOn && raised && far < PEEK.near && off < PEEK.angle && !player.blocked(camera.position, hand.at) ? seenHand + dt : 0;
-  if (seenHand > 0.12) { peeked = true; hand.slip(); }
-}
-function resetPeek() { seenHand = 0; peeked = false; ceilingHand?.off(); }
+const _view = new THREE.Vector3();
 
 // ── 복도 천장에서 떨어지는 타일 ── 바로 앞 타일쯤 다가가면 떨어지고, 전선이 늘어지며 스파크가 튄다 (한 번만)
 const fallTile = room.fallTile ? new FallTile(scene, room.fallTile.at, room.fallTile.height, room.fallTile.ceiling, { onCrack: tileCrackSound, onCrash: tileCrashSound }) : null;
@@ -1140,7 +1120,7 @@ function resetStory(stage) {
   fadeEl.classList.remove('show');
   camera.near = 0.05; camera.fov = baseFov; camera.updateProjectionMatrix();
   stopCreak(); tvDrop = null;
-  resetPeek(); fallTile?.reset(); cavein?.reset(); plug?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); hunt?.reset(); stare.on = false;
+  fallTile?.reset(); cavein?.reset(); plug?.reset(); topple?.reset(); tipped?.reset(); caveReady = false; blackout.reset(); player.frozen = player.rooted = false; player.leash = null; gotCell = shutOffice = false; doorway?.reset(); rise?.stop(); lurker?.reset(); hunt?.reset(); stare.on = false;
   leaving = tvWaiting = searching = false; escapeIn = 0; tvSeen = 0;
   player.keys.clear(); player.noclip = false;
   frontDoor.shut(); if (touring) for (const it of interactables) if (it.kind === 'door') it.shut?.();
@@ -1180,14 +1160,6 @@ const SCENES = {
     killLamps();
     placeAt(-2.2, -2.4, 4.5, 1.3, -3.4); intruder.skipTo(AWAY[1] + 0.1);
     sceneLight();
-  },
-  ceiling() {                                             // 교무실에서 막 나온 참: 오른쪽을 보면 된다
-    SCENES.gone();
-    if (!ceilingHand) return;
-    const { x, z } = officeDoor.position;
-    player.pos.set(x, 0, z + 0.75);
-    player.yaw = Math.PI; player.pitch = 0;
-    officeKey.taken = true; officeKey.object.visible = false; quickbar.add('councilKey'); takeCell();      // 열쇠와 건전지를 챙긴 다음이다
   },
   keys() {                                                // 교무실 열쇠가 든 서랍(장) 앞. 누를 때마다 바뀐다
     SCENES.gone();
@@ -1353,7 +1325,7 @@ const SCENES = {
     maulIn = 1.6;
   },
   tour() {                                                // 챕터 1이 끝난 뒤: 무너지기 전의 4층을 괴물 없이 마음대로 돌아다닌다. 안을 만들어 둔 방은 모두 열려 있다
-    resetStory('tv'); touring = peeked = gotCell = true; room.rubble?.clear(true);      // 1-5 앞의 잔해도 치워서 1-1까지 걸어갈 수 있다
+    resetStory('tv'); touring = gotCell = true; room.rubble?.clear(true);      // 1-5 앞의 잔해도 치워서 1-1까지 걸어갈 수 있다
     for (const it of interactables) {
       if (it.kind === 'pickup') { it.taken = true; it.object.visible = false; }
       if (it.kind === 'door' && it.open && !it.message.includes('막혀')) it.unlocked = true;      // 1-7 앞문은 안쪽이 막혀 있다
@@ -1683,7 +1655,6 @@ function frame(timestamp) {
   if (cavein && player.locked) updateCave(dt);
   if (maulIn > 0 && player.locked && !dead && !grab && (maulIn -= dt) <= 0) startMaul();
   if (lurker && player.locked && !dead && !grab) updateLurker(dt);
-  if (ceilingHand && player.locked && !dead && !grab) updatePeek(dt);
   camera.updateMatrixWorld();
   updateSpots();
   document.body.classList.toggle('cinema', intro.active || roomCut.active);     // 컷신 동안 목표·퀵바·안내를 숨긴다
@@ -1761,4 +1732,4 @@ document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 // 플레이어에게는 개발자용 것들이 아예 없다
 if (!DEV) for (const el of document.querySelectorAll('#panel, .dev:not(body)')) el.remove();
 // 개발/테스트용
-if (DEV) window.__test = { nudge, searched, get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, ceilingHand, fallTile, get officeKey() { return officeKey; }, get peeked() { return peeked; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+if (DEV) window.__test = { nudge, searched, get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, fallTile, get officeKey() { return officeKey; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
