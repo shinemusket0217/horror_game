@@ -204,12 +204,13 @@ function updateFlashRig(dt) {
   const want = stare.on ? (1 - THREE.MathUtils.smoothstep(away, 1.0, 1.9)) * (1 - THREE.MathUtils.smoothstep(off, 0.35, 0.8)) : 0;
   stare.k = want || stare.k > 0.001 ? stare.k + (want - stare.k) * (1 - Math.exp(-dt * 9)) : 0;
   const ramming = ram.on || breakout?.n && !breakout.broken && breakout.x0 - camera.position.x < 1.7 ? 1 : 0; ram.k = ramming || ram.k > 0.001 ? ram.k + (ramming - ram.k) * (1 - Math.exp(-dt * 7)) : 0;      // 벽을 부수는 동안에도 빛을 넓힌다
-  const wide = stare.k; if (wide || ram.k || stare.was) flash.angle = base * (1 + STARE.wide * wide + 0.9 * ram.k); stare.was = wide || ram.k;
+  const back = ram.on ? ram.back : 0, near = ram.k * (1 - back);      // back: 벽에 부딪히고 뒤를 돌아본 정도. 그동안은 빛을 모아 멀리 있는 문을 비춘다
+  const wide = stare.k; if (wide || ram.k || stare.was) flash.angle = base * (1 + STARE.wide * wide + 0.9 * near + 0.3 * back); stare.was = wide || ram.k;
   const pull = Math.max(0, 0.38 - gap, 0.4 * stare.k);
   handPull += (pull - handPull) * k;
   lensZ = LENS.z + pull;
-  if (!intruder.active) flash.position.set(mix(LENS.x, STARE.at[0], wide), mix(LENS.y, STARE.at[1], wide), mix(mix(lensZ, STARE.at[2], wide), 0.45, ram.k));      // 그동안은 복도의 사람이 이 빛을 쓴다
-  flashDim = mix(Math.min(1, (gap + pull) / 0.9) ** 1.5, STARE.dim, wide); if (ram.k) flashDim = mix(flashDim, 0.6, ram.k);
+  if (!intruder.active) flash.position.set(mix(LENS.x, STARE.at[0], wide), mix(LENS.y, STARE.at[1], wide), mix(mix(lensZ, STARE.at[2], wide), 0.45, near));      // 그동안은 복도의 사람이 이 빛을 쓴다
+  flashDim = mix(Math.min(1, (gap + pull) / 0.9) ** 1.5, STARE.dim, wide); if (ram.k) flashDim = mix(mix(flashDim, 0.6, ram.k), 2.8, back);
 }
 
 // ── 교실 천장 등 ──
@@ -912,7 +913,7 @@ if (tipped) { (clusters.home ||= []).push(tipped.root); player.rise = (x, z) => 
 // ── 추격 ── 괴물이 교무실을 빠져나온 뒤부터 (hunt.js)
 hunt = lurker ? new Hunt({ lurker, rise, player, cave: cavein, spill: cavein ? new Spill(scene, { Y: room.groundY, M: cavein.M, puff: cavein.puffMap }) : null,
   crawl: new Crawl(lurker, rise.wob, { hit: (p, k, what, where) => (where === 'climb' ? rubbleHitSound(p, k * (what === 'foot' ? 0.8 : 1)) : what === 'foot' ? distantStep(p, 0.6) : p.y > room.groundY + 2 ? gripSound(p, k) : null) }) },
-{ caught: (p) => { if (ram.fly || ram.hit && breakout.n > 2) return; startMaul(p); }, thump: overheadSound, burst: ceilingBurstSound, scream: screechSound, slam: slamDownSound,
+{ caught: (p) => { if (!spared()) startMaul(p); }, spare: () => spared(), thump: overheadSound, burst: ceilingBurstSound, scream: screechSound, slam: slamDownSound,
   // 닫힌 문을 열어젖힌다 (교실의 미닫이문, 유리문)
   door: (p) => {
     const it = interactables.find((d) => (d === frontDoor || d.kind === 'swing' || d === cavein?.exit) && d !== artDoor && !d.opened && Math.hypot(p.x - doorSpot(d).x, p.z - doorSpot(d).z) < 2.2); if (!it) return false;
@@ -945,8 +946,9 @@ if (breakout) {
 // 문을 막고 나면 괴물이 밖에서 들이받는다. 박자는 그때그때 정해진다: 한 번에 몇 번 연달아 칠지 (combo: [번, 그럴 비율], 바로 앞과는 다르게), 연달아 칠 때의 간격, 다음까지 쉬는 시간 (초), 세기
 const BANG = { first: 0.6, combo: [[1, 0.3], [2, 0.4], [3, 0.3]], quick: [0.23, 0.43], rest: [0.78, 1.56], force: [0.6, 0.95], cry: [3.5, 10], loud: 2 };      // loud: 소리의 크기, cry: 문 너머에서 비명을 지르는 때
 // 문이 버티는 시간 (초, 괴물이 문 앞에 와서 들이받기 시작한 뒤부터): weak가 지나면 부딪힐 때마다 틈이 벌어지고, 끝나기 hush초 전부터 조용해졌다가, hold에 문을 박차고 들어온다 (open)
-const HOLD = { hold: 15, weak: 7, hush: 1.2, swing: 0.065 };
-const siege = { n: 0, wait: 0, since: 9, k: 0, told: false, time: 0, open: false, left: 0, combo: 0, cry: 0 };
+// 그 전에 벽을 두 번 부딪히면, 뒤를 돌아본 순간 (RAM.look, breach) 문을 박차고 들어온다. 이때는 spare초 뒤에 닿으므로 (고개를 다시 돌리는 데 1초), 곧바로 E를 눌러 마지막으로 몸을 던지면 잡히지 않는다
+const HOLD = { hold: 15, weak: 7, hush: 1.2, swing: 0.065, spare: 2.5 };
+const siege = { n: 0, wait: 0, since: 9, k: 0, told: false, time: 0, open: false, breach: false, left: 0, combo: 0, cry: 0 };
 const between = ([a, b]) => a + (b - a) * Math.random();
 function updateSiege(dt) {
   if (!breakout) return;
@@ -955,7 +957,9 @@ function updateSiege(dt) {
   if (!siege.told && (BARRICADE ? siege.n > 1 : inArt(player.pos))) { siege.told = true; escapeIn = 0; objective.set('빠져나갈 곳 찾기'); }
   if (!holding() || !BARRICADE && hunt?.on && !hunt.held) return;      // 문 앞에 와 있어야 들이받는다
   siege.time += dt;
-  if (siege.time > HOLD.hold && !(ram.on && breakout.n > 1)) { storm(); return; }      // 이미 마지막으로 몸을 던졌으면 뚫고 나간다
+  if (siege.breach) { storm(HOLD.spare); return; }
+  if (breakout.n > 1 || siege.time > HOLD.hold && ram.on && breakout.n && !ram.hit) return;      // 두 번째로 부딪히면 돌아볼 때까지 조용하다
+  if (siege.time > HOLD.hold) { storm(); return; }
   if (siege.time > HOLD.hold - HOLD.hush) return;
   if (!siege.n && !siege.wait) siege.wait = BANG.first;
   if ((siege.wait -= dt) > 0) return;
@@ -968,17 +972,18 @@ function updateSiege(dt) {
   if (siege.time > BANG.cry[siege.cry]) { siege.cry++; pos.x -= 0.65; farScreamSound(pos); }
   siege.n++; siege.wait = last ? between(BANG.rest) * (1 - 0.25 * late) : between(BANG.quick);
 }
-// 시간 안에 못 나갔다: 문이 벌컥 젖혀지고 괴물이 뛰어든다. 문은 다시 닫을 수 없지만, 잡히기 전에 벽을 마저 부수면 빠져나간다
-function storm() {
+// 문이 벌컥 젖혀지고 괴물이 뛰어든다 (시간이 다 됐거나, 벽을 두 번 부딪혔을 때). 문은 다시 닫을 수 없지만, 잡히기 전에 마지막으로 몸을 던지면 빠져나간다
+function storm(arrive) {
   if (!hunt) return;
   if (!hunt.on) { intruder.stop(); lurker.show(); hunt.run({ x: artGate.x - 0.85, z: artGate.z }, Math.PI / 2); }
-  siege.open = true; hunt.storm(); artDoor.burst(HOLD.swing); artDoor.enabled = false; doorBurstSound(HOLD.swing, doorSpot(artDoor)); siege.since = 0; siege.k = 1.8;
+  siege.open = true; hunt.storm(arrive); artDoor.burst(HOLD.swing); artDoor.enabled = false; doorBurstSound(HOLD.swing, doorSpot(artDoor)); siege.since = 0; siege.k = 1.8;
 }
 // 벽으로 몸을 던진다. 두 번은 튕겨 나오고 세 번째에 뚫고 떨어진다
-const ram = { on: false, fly: false, t: 0, k: 0, hit: false, x: 0, z: 0, yaw: 0, pitch: 0 };
+const ram = { on: false, fly: false, next: false, back: 0, t: 0, k: 0, hit: false, x: 0, z: 0, yaw: 0, pitch: 0 };
+const spared = () => ram.on && breakout.n > 1;      // 마지막으로 몸을 던졌다: 이제는 잡히지 않는다
 function startRam() {
   if (ram.on || dead || grab || !breakout || breakout.broken) return;
-  Object.assign(ram, { on: true, fly: false, t: 0, hit: false, x: player.pos.x, z: player.pos.z, yaw: Math.atan2(Math.sin(player.yaw), Math.cos(player.yaw)), pitch: player.pitch });
+  Object.assign(ram, { on: true, fly: false, next: false, back: 0, t: 0, hit: false, x: player.pos.x, z: player.pos.z, yaw: Math.atan2(Math.sin(player.yaw), Math.cos(player.yaw)), pitch: player.pitch });
   player.frozen = true; player.vel.set(0, 0); player.crouch = false;
   objective.complete();
 }
@@ -989,7 +994,8 @@ function updateRam(dt) {
     ram.hit = true; breakout.hit(); wallHitSound(blackout.wall, breakout.n);
     if (last) fallWindSound(1.5);
   }
-  const p = ramPose(ram.t, last, player.eye), k = THREE.MathUtils.smoothstep(ram.t, 0, RAM.ready);      // 처음에는 서 있던 자리에서 벽 앞으로
+  if (breakout.n === 2 && was < RAM.look && ram.t >= RAM.look) siege.breach = true;
+  const t = ram.t - (breakout.n === 2 && siege.open ? THREE.MathUtils.clamp(ram.t - RAM.turn, 0, RAM.stay) : 0), p = ramPose(t, last, player.eye), k = THREE.MathUtils.smoothstep(ram.t, 0, RAM.ready);      // 처음에는 서 있던 자리에서 벽 앞으로
   for (const at of [0.08, 0.3, 0.6]) if (was < at && ram.t >= at) footstep({ run: at > 0.5 });
   ram.fly = !!p.fly;
   const x = breakout.x0 - p.d, turn = Math.atan2(Math.sin(east - ram.yaw), Math.cos(east - ram.yaw));
@@ -997,8 +1003,9 @@ function updateRam(dt) {
   player.pos.set(mix(ram.x, x, k), 0, mix(ram.z, breakout.z, k)); player.yaw = ram.yaw + turn * k; player.pitch = mix(ram.pitch, p.pitch, k);
   camera.position.set(player.pos.x, room.groundY + player.eye * (1 - 0.42 * player.crouchK) + p.y * k, player.pos.z);
   camera.rotation.set(player.pitch, player.yaw + p.yaw * k, p.roll * k, 'YXZ');
+  ram.back = THREE.MathUtils.smoothstep(p.yaw, 1.9, 2.8);
   if (p.over) landed();
-  else if (!last && ram.t >= RAM.end) stopRam();
+  else if (!last && t >= RAM.end) { stopRam(); if (ram.next) startRam(); }
 }
 // 체육관 바닥. 아직 짓지 않아서 여기서 끊긴다
 function landed() {
@@ -1089,7 +1096,7 @@ function resetStory(stage) {
   grab = null; endMaul(); maulIn = 0;
   stopDeathSound();
   dead = false; deathEl.classList.remove('show', 'fell');
-  stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9, told: false, time: 0, open: false, left: 0, combo: 0, cry: 0 });
+  stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9, told: false, time: 0, open: false, breach: false, left: 0, combo: 0, cry: 0 });
   intruder.stop();
   flashOn = lightOn = false;
   closeup.close();
@@ -1389,7 +1396,8 @@ function updateAim() {
 }
 function interact() {
   if (hide.on) { toggleHide(); return; }
-  if (!aimed || ram.on) return;
+  if (ram.on) { if (ram.hit && breakout.n < 3 && ram.t > RAM.turn) ram.next = true; return; }      // 고개를 다시 돌리는 동안 누른 E는 이어서 부딪히는 것으로 친다
+  if (!aimed) return;
   if (aimed.kind === 'hide') { toggleHide(); return; }
   if (aimed.kind === 'pickup') {
     const it = aimed;
