@@ -34,6 +34,9 @@ function speaker(a) {
   return master;
 }
 
+// 음악이 나갈 곳 (music.js). 첫 클릭 전이라 아직 소리를 못 내면 null
+export function musicBus() { const a = ac(); return a && a.state === 'running' ? { a, out: speaker(a) } : null; }
+
 function noiseBurst(dur, freq, q, gain, out = null) {
   const a = ac();
   if (!a || a.state !== 'running') return;      // 첫 클릭 전에 밀린 소리가 한꺼번에 나지 않게

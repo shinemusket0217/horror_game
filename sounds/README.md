@@ -29,3 +29,4 @@
 | `pillar_fall.mp3` | 부러진 기둥이 바닥을 칠 때 (둘을 겹치고 음높이를 낮춘 것) | Rock destroy (Bertsz) https://freesound.org/s/524312/ , VSH-38-pop-concrete wall-med 위와 같음 |
 | `locker_rattle.mp3` | 홈베이스의 사물함이 벽에 밀려 덜컹거릴 때 (둘을 겹친 것) | Locker (justeluis) https://freesound.org/s/185053/ , CrashingMetalObjects (Sclolex) https://freesound.org/s/178202/ |
 | `locker_fall.mp3` | 사물함과 벽이 통로로 넘어질 때 (넷을 겹치고 음높이를 낮춘 것) | snd_metal_smash (gristi) https://freesound.org/s/562198/ , CrashingMetalObjects 위와 같음, Big falling debris (crash) (xkeril) https://freesound.org/s/703247/ , Bricks/Stones/Rocks/Gravel Falling (iwanPlays) https://freesound.org/s/567249/ |
+| `chase.mp3` | 추격 음악 (인트로 25.3초, 되풀이하는 루프 23.1초, 이음매용으로 루프의 처음 0.8초를 이어 붙인 것) | 받은 파일 chase_1_intro, chase_2_loop |

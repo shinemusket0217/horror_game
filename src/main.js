@@ -5,6 +5,7 @@ import { PostFX } from './post.js';
 import { flashlightCookie } from './textures.js';
 import { SLIDERS, DEFAULTS, sanitize, loadInitialSettings, downloadSettings } from './settings.js';
 import { riseSound, boltSound, gripSound, gripOffSound, doorBangSound, doorBurstSound, farScreamSound, wallHitSound, fallWindSound, landSound, maulSound, biteSound, clickSound, switchSound, setEar, setVolume, samplesReady, updateSpots, lampSound, sparkSound, footstep, distantStep, setStepVolume, pickupSound, equipSound, doorRattleSound, fuseSound, tvCreakSound, stopCreak, tvFizzSound, tileCrackSound, caveRumbleSound, plugSound, caveCrashSound, pillarCrackSound, lockerCrackSound, lockerFallSound, pillarFallSound, doorBreakSound, tileCrashSound, tvSlamSound, tvHitSound, tvCrashSound, unlockSound, doorOpenSound, doorCloseSound, doorSound, DOOR_OPEN, DOOR_SHUT, doorSwingSound, keypadSound, dragSound, revealSound, closetSound, ovenSound, stopDeathSound, heartbeat, stopHeartbeat, setHeartVolume, rubbleHitSound, overheadSound, ceilingBurstSound, screechSound, slamDownSound } from './audio.js';
+import { music, loadMusic, HIT } from './music.js';
 import { Dust } from './dust.js';
 import { mergeStatic, mergeInstanced, dedupeMaterials, stabilizeShadowShaders } from './optimize.js';
 import { loadSchoolMap, buildFloor } from './school.js';
@@ -394,7 +395,7 @@ function apply(s) {
   player.eye = s.height - 0.11;   // 정수리에서 눈까지 약 11 cm
   player.radius = s.bodyWidth / 2;
   setStepVolume(s.stepVolume);
-  setHeartVolume(s.heartVolume);
+  setHeartVolume(s.heartVolume); music.volume = s.musicVolume;
   flash.angle = THREE.MathUtils.degToRad(s.flashAngle);
   flash.penumbra = s.flashSoftness;
   scene.fog.far = workLight ? 500 : s.fogDistance;
@@ -866,6 +867,16 @@ function gaze() {
 }
 let fleeing = false;      // 목표 '도망치기'를 띄웠는가: 괴물을 보고 교무실을 나선 순간부터 미술 교과실에 들어갈 때까지
 function fleeGoal() { if (fleeing) return; fleeing = true; escapeIn = 0; objective.set('도망치기'); }
+// ── 추격 음악 ── 교무실을 나서서 괴물이 달려들기 시작하면 틀고, 인트로의 '쾅'을 괴물이 문턱을 넘어 튀어나오는 때에 맞춘다. 벽을 부수고 떨어지거나 잡히면 끈다
+const BURST = 1.7;      // 나선 뒤 괴물이 문턱을 넘기까지 (초, 대략). 문 앞에 닿으면 남은 시간을 알게 되어 다시 맞춘다
+function updateMusic() {
+  music.hold(!player.locked);
+  if (!player.locked) return;
+  if (!fleeing || boltIn || dead || grab || breakout?.broken) { if (music.on) music.stop(dead || grab ? 0.03 : 0.6); return; }
+  const coming = lurker?.seen && !hunt.on && !doorway.out && !caveReady;      // 아직 교무실에서 나오지 않았다. 체크포인트에서 다시 시작했으면 '쾅'부터 바로
+  if (!music.on) music.play(coming ? HIT - BURST : HIT - 0.08);
+  else if (coming && doorway.on && doorway.t < -0.1 && music.at < HIT && Math.abs(HIT + doorway.t - music.at) > 0.04) music.play(HIT + doorway.t);
+}
 function updateLurker(dt) {
   const s = blackout.state, waiting = (s === 'dark' || s === 'changing' || s === 'done') && !lurker.seen;
   if (waiting !== lurker.shade.visible) { if (waiting) lurker.hide(); else if (!lurker.seen) lurker.reset(); }
@@ -1122,7 +1133,7 @@ function resetStory(stage) {
   roomCut.active = false;
   skipEl.classList.remove('show');
   grab = null; endMaul(); maulIn = 0;
-  stopDeathSound();
+  stopDeathSound(); music.stop(0.1);
   dead = false; deathEl.classList.remove('show', 'fell');
   stopRam(); breakout?.reset(); Object.assign(siege, { n: 0, wait: 0, since: 9, told: false, time: 0, open: false, breach: false, left: 0, combo: 0, cry: 0 });
   intruder.stop();
@@ -1682,6 +1693,7 @@ function frame(timestamp) {
   if (cavein && player.locked) updateCave(dt);
   if (maulIn > 0 && player.locked && !dead && !grab && (maulIn -= dt) <= 0) startMaul();
   if (lurker && player.locked && !dead && !grab) updateLurker(dt);
+  updateMusic();
   camera.updateMatrixWorld();
   updateSpots();
   document.body.classList.toggle('cinema', intro.active || roomCut.active);     // 컷신 동안 목표·퀵바·안내를 숨긴다
@@ -1745,6 +1757,7 @@ function frame(timestamp) {
 Promise.all([loadInitialSettings(), Promise.race([samplesReady, new Promise((r) => setTimeout(r, 8000))])]).then(([{ values, from }]) => {
   apply(values);
   if (DEV) toast(fresh ? '개발자 모드: H로 패널 열기' : `설정: ${from}`, fresh ? 4000 : undefined);
+  samplesReady.then(loadMusic);
   let drawn = 0;
   renderer.setAnimationLoop((t) => {
     frame(t);
@@ -1760,4 +1773,4 @@ document.getElementById('build').textContent = build ? `빌드 ${build}` : '';
 // 플레이어에게는 개발자용 것들이 아예 없다
 if (!DEV) for (const el of document.querySelectorAll('#panel, .dev:not(body)')) el.remove();
 // 개발/테스트용
-if (DEV) window.__test = { nudge, searched, get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, get reached() { return POINTS[reached]; }, HOLD, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, fallTile, get officeKey() { return officeKey; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
+if (DEV) window.__test = { nudge, searched, get touring() { return touring; }, interactables, objective, quickbar, hunt, doorway, breakout, siege, ram, startRam, artDesk, artDoor, cavein, plug, topple, tipped, closeup, blackout, lurker, stare, music, get reached() { return POINTS[reached]; }, HOLD, FESTIVAL, SCENES, room, get grab() { return grab; }, startMaul, maul, rise, get dead() { return dead; }, frontDoor, moon, searched, intro, roomCut, intruder, hide, get tvWaiting() { return tvWaiting; }, get tvDrop() { return tvDrop; }, quickbar, objective, fallTile, get officeKey() { return officeKey; }, get handLift() { return handLift; }, get lightOn() { return lightOn; }, interactables, scene, camera, player, lamps, flash, renderer, post, apply, zones, get activeZone() { return activeZone; }, get settings() { return settings; } };
